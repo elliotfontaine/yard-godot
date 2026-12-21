@@ -21,6 +21,7 @@ const H_ALIGNMENT_MARGINS = {
 	HORIZONTAL_ALIGNMENT_CENTER: 0,
 	HORIZONTAL_ALIGNMENT_RIGHT: -5,
 }
+const INT_TYPES: Array[Variant.Type] = [TYPE_INT, TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4I]
 
 
 static func matches(_column: ColumnConfig) -> bool:
@@ -116,6 +117,37 @@ static func resolve_text_color(
 
 static func resolve_texture_modulate(column: ColumnConfig, style: CellStyle) -> Color:
 	return style.readonly_texture_modulate if column.read_only else Color.WHITE
+
+
+## The step the inspector rounds numbers to, for display and input. Like the inspector,
+## a range hint without a step ("0,1,or_greater") uses the editor's default.
+static func get_step(column: ColumnConfig) -> float:
+	return column.get_cached(
+		&"step",
+		func() -> float:
+			var is_int := column.type in INT_TYPES
+			var hint_elements := column.hint_string.split(",", false)
+			var step: float
+			if (
+				column.property_hint == PROPERTY_HINT_RANGE
+				and hint_elements.size() > 2 and hint_elements[2].is_valid_float()
+			):
+				step = hint_elements[2].to_float()
+			elif is_int:
+				step = 1.0
+			else:
+				step = EditorInterface.get_editor_settings().get_setting(
+					"interface/inspector/default_float_step",
+				)
+			return roundf(step) if is_int else step,
+	)
+
+
+## A number as the inspector shows it: rounded to the column's step, with as many
+## decimals as the step has.
+static func format_number(value: float, column: ColumnConfig) -> String:
+	var step := get_step(column)
+	return String.num(snappedf(value, step), step_decimals(step))
 
 
 static func fit_texture_rect(

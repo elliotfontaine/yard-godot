@@ -56,6 +56,36 @@ func test_default_keys_are_the_value_as_text() -> void:
 	assert_that(CellType.get_filter_key(Vector2(1, 2), column)).is_equal("(1.0, 2.0)")
 	assert_str(CellType.get_tooltip(Vector2(1, 2), column)).is_equal("Vector2(1, 2)")
 
+
+func test_step_comes_from_the_range_hint() -> void:
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
+	assert_float(CellType.get_step(column)).is_equal(0.5)
+	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
+	assert_float(CellType.get_step(column)).is_equal(5.0)
+	assert_float(CellType.get_step(_column(TYPE_INT))).is_equal(1.0)
+	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,or_greater")
+	assert_float(CellType.get_step(column)).is_equal(1.0)
+
+
+@warning_ignore("unused_parameter")
+func test_float_step_falls_back_to_the_inspector_default(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var default_step: float = EditorInterface.get_editor_settings().get_setting(
+		"interface/inspector/default_float_step",
+	)
+	assert_float(CellType.get_step(_column(TYPE_FLOAT))).is_equal(default_step)
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1,or_greater")
+	assert_float(CellType.get_step(column)).is_equal(default_step)
+
+
+func test_format_number_shows_the_step_decimals() -> void:
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.01")
+	assert_str(CellType.format_number(1.23456, column)).is_equal("1.23")
+	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10,1")
+	assert_str(CellType.format_number(7, column)).is_equal("7")
+
 #endregion
 
 
@@ -70,7 +100,8 @@ func test_numeric_read_editor_value() -> void:
 	line_edit.text = "42"
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_equal(42)
 	line_edit.text = "4.5"
-	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_FLOAT))).is_equal(4.5)
+	var float_column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-100,100,0.01")
+	assert_that(NumericCellType.read_editor_value(line_edit, float_column)).is_equal(4.5)
 	line_edit.text = "abc"
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_null()
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_FLOAT))).is_null()
@@ -85,6 +116,54 @@ func test_numeric_int_rounds_decimal_input_like_the_inspector() -> void:
 	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(3)
 	line_edit.text = "-4.5"
 	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(-4)
+
+
+func test_numeric_rounds_input_to_the_hint_step() -> void:
+	var line_edit: LineEdit = auto_free(LineEdit.new())
+	line_edit.text = "1.3"
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(1.5)
+	line_edit.text = "12"
+	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(10)
+
+
+func test_numeric_editor_shows_floats_rounded_to_the_step() -> void:
+	var parent: Control = auto_free(Control.new())
+	add_child(parent)
+	var rect := Rect2(0, 0, 120, 30)
+	var on_finished := func(_save: bool) -> void:
+		pass
+
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.01")
+	var editor: LineEdit = NumericCellType.create_editor(parent, rect, 1.23456, column, on_finished)
+	assert_str(editor.text).is_equal("1.23")
+	editor = NumericCellType.create_editor(parent, rect, 42, _column(TYPE_INT), on_finished)
+	assert_str(editor.text).is_equal("42")
+
+
+@warning_ignore("unused_parameter")
+func test_numeric_float_rounds_to_the_inspector_default_step(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var parent: Control = auto_free(Control.new())
+	add_child(parent)
+	var on_finished := func(_save: bool) -> void:
+		pass
+
+	# interface/inspector/default_float_step is 0.001 unless changed in the editor settings.
+	var column := _column(TYPE_FLOAT)
+	var editor: LineEdit = NumericCellType.create_editor(
+		parent,
+		Rect2(0, 0, 120, 30),
+		1.23456,
+		column,
+		on_finished,
+	)
+	assert_str(editor.text).is_equal("1.235")
+	editor.text = "2.71828"
+	assert_that(NumericCellType.read_editor_value(editor, column)).is_equal(2.718)
 
 
 func test_boolean_sort_key() -> void:

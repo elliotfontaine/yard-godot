@@ -41,7 +41,7 @@ static func draw_cell(
 	var fill := Rect2(bar.position, Vector2(bar.size.x * clampf(progress, 0.0, 1.0), bar.size.y))
 
 	var x_margin_val: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_CENTER)
-	var numeric_text := str(snappedf(cell_value, 0.001))
+	var numeric_text := format_number(cell_value, column)
 	var display_text := _get_display_text(
 		numeric_text,
 		style.font,
@@ -208,7 +208,7 @@ static func _compute_drag_value(
 	var weight := (mouse_pos.x - bar_x) / bar_w
 	var new_value: float = snappedf(
 		lerpf(range_cfg.get(&"min"), range_cfg.get(&"max"), weight),
-		range_cfg.get(&"step"),
+		get_step(column),
 	)
 	if not range_cfg.has(&"or_greater"):
 		new_value = min(new_value, range_cfg.get(&"max"))
@@ -230,11 +230,6 @@ static func _compute_range_config(column: ColumnConfig) -> Dictionary[StringName
 	var result: Dictionary[StringName, Variant] = {
 		&"min": float(hint_elements[0]) if hint_elements.size() > 0 else 0.0,
 		&"max": float(hint_elements[1]) if hint_elements.size() > 1 else 1.0,
-		&"step": (
-			float(hint_elements[2])
-			if hint_elements.size() > 2
-			else (0.001 if column.type == TYPE_FLOAT else 1.0)
-		),
 	}
 	for hint_str in hint_elements.slice(3):
 		match hint_str:
