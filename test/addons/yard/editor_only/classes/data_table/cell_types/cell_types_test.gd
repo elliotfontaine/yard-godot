@@ -431,6 +431,19 @@ func test_bit_flags_filter_key_lists_the_set_flags() -> void:
 	assert_that(BitFlagsCellType.get_filter_key(0, column)).is_equal("")
 	assert_that(BitFlagsCellType.get_sort_key(5, column)).is_equal("5")
 
+
+func test_bit_flags_composite_flag_needs_all_its_bits() -> void:
+	var column := _column(TYPE_INT, PROPERTY_HINT_FLAGS, "A:1,B:2,AB:3,C:4")
+	assert_that(BitFlagsCellType.get_filter_key(1, column)).is_equal("A")
+	assert_that(BitFlagsCellType.get_filter_key(3, column)).is_equal("A B AB")
+	assert_that(BitFlagsCellType.get_filter_key(6, column)).is_equal("B C")
+
+
+func test_bit_flags_zero_flag_is_never_set() -> void:
+	var column := _column(TYPE_INT, PROPERTY_HINT_FLAGS, "NONE:0,A:1")
+	assert_that(BitFlagsCellType.get_filter_key(0, column)).is_equal("")
+	assert_that(BitFlagsCellType.get_filter_key(1, column)).is_equal("A")
+
 #endregion
 
 
