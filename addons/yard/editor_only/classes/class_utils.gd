@@ -7,8 +7,9 @@ extends Object
 ## Provides utility functions to handle types directly, instead of instances or variables.
 ##
 ## This class supports user-created [Script]s and Native Classes like [Object], [Resource] and [Node].
-## [br]Scripts without class_name, as inner classes or generated in runtime are [b]NOT[/b] supported,
-## they will probably show as a basic type, like [RefCounted] or [GDScript].
+## [br]Scripts without class_name, such as inner classes or scripts generated at runtime, have no
+## name of their own: they show as their first named ancestor, or as their native base class
+## (like [RefCounted]), and methods that take a class name can't refer to them.
 ## [br]Only Native Classes exposed to GDScript are supported.
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
@@ -77,6 +78,8 @@ const _IMPLICIT_CONVERSIONS: Dictionary[Variant.Type, Array] = {
 
 
 ## Returns the inheritance tree of a class type reference or name.
+## [br]The tree of a script without class_name starts at its first named ancestor, or at its
+## native base class, even if [param include_self] is [code]false[/code].
 static func get_inheritance_list(class_type: Variant, include_self: bool = false) -> Array[String]:
 	var final_class_name: String
 
@@ -86,15 +89,10 @@ static func get_inheritance_list(class_type: Variant, include_self: bool = false
 	elif class_type is Script or class_type is Object:
 		final_class_name = get_type_name(class_type)
 
-	# Script name > Base Script name > Base Native Class name
-	if final_class_name == "" and class_type is Script:
+	# Script name > Base Script name > Base Native Class name. The script itself can't be listed
+	# without a name, so the ancestor that get_type_name() returned is listed in its place.
+	if class_type is Script and _get_script_global_name(class_type).is_empty():
 		include_self = true
-		var base_script: Script = class_type.get_base_script()
-
-		if base_script:
-			final_class_name = get_type_name(base_script)
-		else:
-			final_class_name = class_type.get_instance_base_type()
 
 	var inheritance_list: Array[String]
 	if include_self:
@@ -247,6 +245,8 @@ static func is_class_property(property_info: Dictionary) -> bool:
 ## [br][br][param obj]: Accepts anything other than built-in Variant types directly.
 ## [br] This includes Native Classes, user-defined Scripts,
 ## instances of Node/Resource or any Variant value, including [code]null[/code].
+## [br]A script without class_name gets the name of its first named ancestor, or of its native base
+## class.
 static func get_type_name(obj: Variant) -> String:
 	var class_type_name: String
 
@@ -254,20 +254,15 @@ static func get_type_name(obj: Variant) -> String:
 		obj = obj.get_script()
 
 	if obj is Script:
-		if Compat.is_engine_version_equal_or_newer(4, 3):
-			class_type_name = obj.get_global_name()
-		else:
-			for inner_script in ProjectSettings.get_global_class_list():
-				if inner_script["path"] == obj.resource_path:
-					class_type_name = inner_script["class"]
-					break
+		class_type_name = _get_script_global_name(obj)
 
 		if class_type_name.is_empty() and obj.get_base_script():
 			# recursion until we get a global name or hit a built-in class
 			class_type_name = get_type_name(obj.get_base_script())
 
 		if class_type_name.is_empty():
-			class_type_name = obj.get_class()
+			# Not get_class(), which is the class of the script object itself (GDScript).
+			class_type_name = obj.get_instance_base_type()
 
 	elif obj is Object and is_native(obj):
 		# TODO: replace properly.
@@ -435,6 +430,17 @@ static func is_type_builtin(type_id: Variant.Type, exclusions: Array[int] = []) 
 ## Checks if a string represents an existing Native Class or user-defined Script
 static func is_valid(classname: String) -> bool:
 	return is_script(classname) or is_native(classname)
+
+
+## Returns the class_name declared by [param script] itself, or an empty string.
+static func _get_script_global_name(script: Script) -> String:
+	if Compat.is_engine_version_equal_or_newer(4, 3):
+		return script.get_global_name()
+
+	for global_class: Dictionary in ProjectSettings.get_global_class_list():
+		if global_class["path"] == script.resource_path:
+			return global_class["class"]
+	return ""
 
 
 static func _get_typed_array_name(value: Array) -> String:

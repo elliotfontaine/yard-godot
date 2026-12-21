@@ -12,6 +12,7 @@ const ClassUtils := Namespace.ClassUtils
 const ItemScript := preload("res://test/fixtures/scripts/yard_test_item.gd")
 const WeaponScript := preload("res://test/fixtures/scripts/yard_test_weapon.gd")
 const TrinketScript := preload("res://test/fixtures/scripts/unnamed_trinket.gd")
+const NodeScript := preload("res://test/fixtures/scripts/unnamed_node.gd")
 
 
 func test_get_inheritance_list_of_a_native_class() -> void:
@@ -30,6 +31,13 @@ func test_get_inheritance_list_of_a_named_script() -> void:
 	)
 
 
+func test_get_inheritance_list_of_an_unnamed_script_starts_at_its_native_base() -> void:
+	assert_array(ClassUtils.get_inheritance_list(TrinketScript)).is_equal(
+		["Resource", "RefCounted", "Object"],
+	)
+	assert_array(ClassUtils.get_inheritance_list(NodeScript)).is_equal(["Node", "Object"])
+
+
 func test_get_script_inheritance_list() -> void:
 	assert_array(ClassUtils.get_script_inheritance_list(WeaponScript, true)).is_equal(
 		[WeaponScript, ItemScript],
@@ -43,10 +51,11 @@ func test_get_script_inheritance_list_strings() -> void:
 	assert_array(weapon_chain.slice(0, 2)).is_equal(["YardTestWeapon", "YardTestItem"])
 	assert_str(weapon_chain.back()).is_equal("Object")
 
-	# Unnamed scripts are listed by path. Their native ancestors aren't reliable: ClassUtils doesn't
-	# support unnamed scripts (see its class description).
+	# Unnamed scripts are listed by path.
 	var trinket_chain := ClassUtils.get_script_inheritance_list_strings(TrinketScript, true)
-	assert_str(trinket_chain.front()).is_equal(Fixtures.TRINKET_SCRIPT_PATH)
+	assert_array(trinket_chain).is_equal(
+		[Fixtures.TRINKET_SCRIPT_PATH, "Resource", "RefCounted", "Object"],
+	)
 
 
 func test_sort_by_inheritance_puts_parents_first() -> void:
@@ -81,12 +90,33 @@ func test_is_class_of_accepts_scripts_and_instances() -> void:
 	assert_bool(ClassUtils.is_class_of(Gradient.new(), "Resource")).is_true()
 
 
+func test_is_class_of_unnamed_scripts_and_their_instances() -> void:
+	assert_bool(ClassUtils.is_class_of(TrinketScript, "Resource")).is_true()
+	assert_bool(ClassUtils.is_class_of(load(Fixtures.TRINKET_UID), "Resource")).is_true()
+	assert_bool(ClassUtils.is_class_of(NodeScript, "Node")).is_true()
+	assert_bool(ClassUtils.is_class_of(NodeScript, "Resource")).is_false()
+	# A script stands for the class it defines, not for the class of the script object (GDScript).
+	assert_bool(ClassUtils.is_class_of(TrinketScript, "Script")).is_false()
+	assert_bool(ClassUtils.is_class_of(load(Fixtures.TRINKET_UID), "Script")).is_false()
+
+
 func test_get_type_name() -> void:
 	assert_str(ClassUtils.get_type_name(null)).is_equal("Nil")
 	assert_str(ClassUtils.get_type_name(3)).is_equal("int")
 	assert_str(ClassUtils.get_type_name(Gradient.new())).is_equal("Gradient")
 	assert_str(ClassUtils.get_type_name(WeaponScript)).is_equal("YardTestWeapon")
 	assert_str(ClassUtils.get_type_name(load(Fixtures.SWORD_UID))).is_equal("YardTestWeapon")
+
+
+func test_get_type_name_of_an_unnamed_script_is_its_first_named_ancestor() -> void:
+	assert_str(ClassUtils.get_type_name(TrinketScript)).is_equal("Resource")
+	assert_str(ClassUtils.get_type_name(load(Fixtures.TRINKET_UID))).is_equal("Resource")
+	assert_str(ClassUtils.get_type_name(NodeScript)).is_equal("Node")
+
+	var unnamed_item_script := GDScript.new()
+	unnamed_item_script.source_code = "extends \"%s\"" % Fixtures.ITEM_SCRIPT_PATH
+	assert_int(unnamed_item_script.reload()).is_equal(OK)
+	assert_str(ClassUtils.get_type_name(unnamed_item_script)).is_equal("YardTestItem")
 
 
 func test_get_type_name_of_typed_collections() -> void:
