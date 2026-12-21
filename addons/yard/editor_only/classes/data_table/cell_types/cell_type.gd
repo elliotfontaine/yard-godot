@@ -143,11 +143,53 @@ static func get_step(column: ColumnConfig) -> float:
 	)
 
 
-## A number as the inspector shows it: rounded to the column's step, with as many
-## decimals as the step has.
+## The stored value with as many decimals as the column's step has, which hides
+## float noise. Not snapped: a value set outside the inspector (2 in a "1,10,2"
+## range, 400 in a "0,255" one) shows as is.
 static func format_number(value: float, column: ColumnConfig) -> String:
+	return String.num(value, step_decimals(get_step(column)))
+
+
+## A number as the inspector stores it. Without a range hint, rounded to the step.
+## With one, rounded to the step counted from the minimum (1, 3, 5 for "1,10,2"),
+## then kept within the bounds unless the hint has "or_greater" or "or_less".
+static func snap_number(value: float, column: ColumnConfig) -> float:
 	var step := get_step(column)
-	return String.num(snappedf(value, step), step_decimals(step))
+	if column.property_hint != PROPERTY_HINT_RANGE:
+		return snappedf(value, step)
+	var range_config := get_range_config(column)
+	var minimum: float = range_config[&"min"]
+	var maximum: float = range_config[&"max"]
+	value = snappedf(value - minimum, step) + minimum
+	if not range_config[&"or_greater"]:
+		value = minf(value, maximum)
+	if not range_config[&"or_less"]:
+		value = maxf(value, minimum)
+	return value
+
+
+## The bounds of a range hint ("min,max[,step][,or_greater][,or_less]"), and whether
+## the inspector lets values go past them.
+static func get_range_config(column: ColumnConfig) -> Dictionary[StringName, Variant]:
+	return column.get_cached(
+		&"range_config",
+		func() -> Dictionary[StringName, Variant]:
+			var hint_elements := column.hint_string.split(",", false)
+			var range_config: Dictionary[StringName, Variant] = {
+				&"min": hint_elements[0].to_float() if hint_elements.size() > 0 else 0.0,
+				&"max": hint_elements[1].to_float() if hint_elements.size() > 1 else 1.0,
+				&"or_greater": false,
+				&"or_less": false,
+			}
+			# Like the inspector, from the third element on, since the step is optional.
+			for hint_element: String in hint_elements.slice(2):
+				match hint_element.strip_edges():
+					"or_greater":
+						range_config[&"or_greater"] = true
+					"or_less":
+						range_config[&"or_less"] = true
+			return range_config,
+	)
 
 
 static func fit_texture_rect(

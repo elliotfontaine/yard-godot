@@ -121,16 +121,15 @@ static func create_editor(
 ## Components whose text doesn't parse keep their previous value.
 static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 	var vector: Variant = editor.get_meta(&"vector")
-	var is_int := column.type in INT_TYPES
-	var step := get_step(column)
 	for i: int in editor.get_child_count():
 		var text := (editor.get_child(i) as LineEdit).text.strip_edges()
 		if not text.is_valid_float():
 			continue
-		if is_int:
-			vector[i] = snappedi(text.to_float(), int(step))
+		var component := snap_number(text.to_float(), column)
+		if column.type in INT_TYPES:
+			vector[i] = int(component)
 		else:
-			vector[i] = snappedf(text.to_float(), step)
+			vector[i] = component
 	return vector
 
 

@@ -40,13 +40,13 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 	var text := line_edit.text
 	if not text.is_valid_float():
 		return null
-	var step := get_step(column)
+	var value := snap_number(text.to_float(), column)
 	if column.type == TYPE_INT:
-		return snappedi(text.to_float(), int(step))
-	return snappedf(text.to_float(), step)
+		return int(value)
+	return value
 
 
-## The text the inspector shows: floats rounded to the step, integers as they are.
+## Floats with as many decimals as the step has, integers as they are.
 static func _get_text(value: Variant, column: ColumnConfig) -> String:
 	if value == null:
 		return ""

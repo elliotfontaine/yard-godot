@@ -86,6 +86,35 @@ func test_format_number_shows_the_step_decimals() -> void:
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10,1")
 	assert_str(CellType.format_number(7, column)).is_equal("7")
 
+
+func test_format_number_shows_values_off_the_step_as_they_are() -> void:
+	var column := _column(TYPE_INT, PROPERTY_HINT_RANGE, "1,10,2")
+	assert_str(CellType.format_number(3, column)).is_equal("3")
+	assert_str(CellType.format_number(2, column)).is_equal("2")
+	assert_str(CellType.format_number(400, column)).is_equal("400")
+	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
+	assert_str(CellType.format_number(1.3, column)).is_equal("1.3")
+
+
+func test_snap_number_counts_steps_from_the_range_minimum() -> void:
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "1,10,2")
+	assert_float(CellType.snap_number(4, column)).is_equal(5.0)
+	assert_float(CellType.snap_number(5.9, column)).is_equal(5.0)
+	# Past the last step (9), the inspector stops at the maximum.
+	assert_float(CellType.snap_number(10, column)).is_equal(10.0)
+
+
+func test_snap_number_keeps_values_within_the_range() -> void:
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "1,10,2")
+	assert_float(CellType.snap_number(20, column)).is_equal(10.0)
+	assert_float(CellType.snap_number(-3, column)).is_equal(1.0)
+	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "1,10,2,or_greater,or_less")
+	assert_float(CellType.snap_number(20, column)).is_equal(21.0)
+	assert_float(CellType.snap_number(-2, column)).is_equal(-1.0)
+	# Without a step, the flags start at the third element.
+	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10,or_greater")
+	assert_float(CellType.snap_number(15, column)).is_equal(15.0)
+
 #endregion
 
 
@@ -126,6 +155,21 @@ func test_numeric_rounds_input_to_the_hint_step() -> void:
 	line_edit.text = "12"
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
 	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(10)
+	line_edit.text = "4"
+	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "1,10,2")
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(5)
+
+
+func test_numeric_keeps_input_within_the_hint_range() -> void:
+	var line_edit: LineEdit = auto_free(LineEdit.new())
+	var column := _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
+	line_edit.text = "250"
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(100)
+	line_edit.text = "-3.5"
+	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(0.0)
+	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5,or_less")
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(-3.5)
 
 
 func test_numeric_editor_shows_floats_rounded_to_the_step() -> void:
@@ -153,17 +197,22 @@ func test_numeric_float_rounds_to_the_inspector_default_step(
 		pass
 
 	# interface/inspector/default_float_step is 0.001 unless changed in the editor settings.
+	var default_step: float = EditorInterface.get_editor_settings().get_setting(
+		"interface/inspector/default_float_step",
+	)
 	var column := _column(TYPE_FLOAT)
 	var editor: LineEdit = NumericCellType.create_editor(
 		parent,
 		Rect2(0, 0, 120, 30),
-		1.23456,
+		1.234567891,
 		column,
 		on_finished,
 	)
-	assert_str(editor.text).is_equal("1.235")
-	editor.text = "2.71828"
-	assert_that(NumericCellType.read_editor_value(editor, column)).is_equal(2.718)
+	assert_str(editor.text).is_equal(String.num(1.234567891, step_decimals(default_step)))
+	editor.text = "2.718281828"
+	assert_that(NumericCellType.read_editor_value(editor, column)).is_equal(
+		snappedf(2.718281828, default_step),
+	)
 
 
 func test_boolean_sort_key() -> void:
@@ -296,6 +345,25 @@ func test_vector_editor_commits_as_soon_as_the_focus_leaves_it() -> void:
 	# Synchronously: DataTable discards the edit when the click that took the focus reaches it.
 	parent.grab_focus()
 	assert_array(saves).is_equal([true])
+
+
+func test_vector_editor_snaps_components_like_the_inspector() -> void:
+	var parent: Control = auto_free(Control.new())
+	add_child(parent)
+	var on_finished := func(_save: bool) -> void:
+		pass
+
+	var column := _column(TYPE_VECTOR2I, PROPERTY_HINT_RANGE, "1,10,2")
+	var editor := VectorCellType.create_editor(
+		parent,
+		Rect2(0, 0, 240, 30),
+		Vector2i(1, 1),
+		column,
+		on_finished,
+	)
+	(editor.get_child(0) as LineEdit).text = "4"
+	(editor.get_child(1) as LineEdit).text = "20"
+	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Vector2i(5, 10))
 
 
 func test_vector_editor_keeps_components_that_do_not_parse() -> void:
