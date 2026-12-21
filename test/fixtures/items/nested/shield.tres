@@ -1,9 +1,8 @@
 [gd_resource type="Resource" script_class="YardTestWeapon" format=3 uid="uid://yardtestshd1"]
 
-[ext_resource type="Script" path="res://test/fixtures/scripts/yard_test_weapon.gd" id="1_script"]
+[ext_resource type="Script" uid="uid://cegbvlig3i36v" path="res://test/fixtures/scripts/yard_test_weapon.gd" id="1_script"]
 
 [resource]
 script = ExtResource("1_script")
 price = 40
 kind = &"armor"
-damage = 0
