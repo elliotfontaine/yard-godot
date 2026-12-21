@@ -59,12 +59,12 @@ func test_default_keys_are_the_value_as_text() -> void:
 
 func test_step_comes_from_the_range_hint() -> void:
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
-	assert_float(CellType.get_step(column)).is_equal(0.5)
+	assert_float(CellType.get_range_config(column).step).is_equal(0.5)
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
-	assert_float(CellType.get_step(column)).is_equal(5.0)
-	assert_float(CellType.get_step(_column(TYPE_INT))).is_equal(1.0)
+	assert_float(CellType.get_range_config(column).step).is_equal(5.0)
+	assert_float(CellType.get_range_config(_column(TYPE_INT)).step).is_equal(1.0)
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,or_greater")
-	assert_float(CellType.get_step(column)).is_equal(1.0)
+	assert_float(CellType.get_range_config(column).step).is_equal(1.0)
 
 
 @warning_ignore("unused_parameter")
@@ -75,9 +75,9 @@ func test_float_step_falls_back_to_the_inspector_default(
 	var default_step: float = EditorInterface.get_editor_settings().get_setting(
 		"interface/inspector/default_float_step",
 	)
-	assert_float(CellType.get_step(_column(TYPE_FLOAT))).is_equal(default_step)
+	assert_float(CellType.get_range_config(_column(TYPE_FLOAT)).step).is_equal(default_step)
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1,or_greater")
-	assert_float(CellType.get_step(column)).is_equal(default_step)
+	assert_float(CellType.get_range_config(column).step).is_equal(default_step)
 
 
 func test_format_number_shows_the_step_decimals() -> void:

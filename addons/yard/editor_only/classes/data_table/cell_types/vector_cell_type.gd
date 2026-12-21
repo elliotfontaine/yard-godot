@@ -125,11 +125,7 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 		var text := (editor.get_child(i) as LineEdit).text.strip_edges()
 		if not text.is_valid_float():
 			continue
-		var component := snap_number(text.to_float(), column)
-		if column.type in INT_TYPES:
-			vector[i] = int(component)
-		else:
-			vector[i] = component
+		vector[i] = snap_number(text.to_float(), column)
 	return vector
 
 

@@ -21,7 +21,6 @@ const H_ALIGNMENT_MARGINS = {
 	HORIZONTAL_ALIGNMENT_CENTER: 0,
 	HORIZONTAL_ALIGNMENT_RIGHT: -5,
 }
-const INT_TYPES: Array[Variant.Type] = [TYPE_INT, TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4I]
 
 
 static func matches(_column: ColumnConfig) -> bool:
@@ -119,77 +118,49 @@ static func resolve_texture_modulate(column: ColumnConfig, style: CellStyle) -> 
 	return style.readonly_texture_modulate if column.read_only else Color.WHITE
 
 
-## The step the inspector rounds numbers to, for display and input. Like the inspector,
-## a range hint without a step ("0,1,or_greater") uses the editor's default.
-static func get_step(column: ColumnConfig) -> float:
+## The range the inspector gives a numeric column: the range hint's bounds and flags,
+## and its step, else the editor's default float step (1 for integers).
+static func get_range_config(column: ColumnConfig) -> Dictionary:
 	return column.get_cached(
-		&"step",
-		func() -> float:
-			var is_int := column.type in INT_TYPES
-			var hint_elements := column.hint_string.split(",", false)
-			var step: float
-			if (
-				column.property_hint == PROPERTY_HINT_RANGE
-				and hint_elements.size() > 2 and hint_elements[2].is_valid_float()
-			):
+		&"range_config",
+		func() -> Dictionary:
+			var hint_elements := PackedStringArray()
+			if column.property_hint == PROPERTY_HINT_RANGE:
+				hint_elements = column.hint_string.split(",", false)
+			var step := 1.0
+			if hint_elements.size() > 2 and hint_elements[2].is_valid_float():
 				step = hint_elements[2].to_float()
-			elif is_int:
-				step = 1.0
-			else:
+			elif column.type not in [TYPE_INT, TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4I]:
 				step = EditorInterface.get_editor_settings().get_setting(
 					"interface/inspector/default_float_step",
 				)
-			return roundf(step) if is_int else step,
+			return {
+				&"min": hint_elements[0].to_float() if hint_elements.size() > 0 else 0.0,
+				&"max": hint_elements[1].to_float() if hint_elements.size() > 1 else 1.0,
+				&"step": step,
+				&"or_greater": hint_elements.has("or_greater"),
+				&"or_less": hint_elements.has("or_less"),
+			},
 	)
 
 
-## The stored value with as many decimals as the column's step has, which hides
-## float noise. Not snapped: a value set outside the inspector (2 in a "1,10,2"
-## range, 400 in a "0,255" one) shows as is.
-static func format_number(value: float, column: ColumnConfig) -> String:
-	return String.num(value, step_decimals(get_step(column)))
-
-
-## A number as the inspector stores it. Without a range hint, rounded to the step.
-## With one, rounded to the step counted from the minimum (1, 3, 5 for "1,10,2"),
-## then kept within the bounds unless the hint has "or_greater" or "or_less".
+## A number as the inspector stores it: rounded to the step, counted from the range's
+## minimum, and kept within the range unless the hint has "or_greater" or "or_less".
 static func snap_number(value: float, column: ColumnConfig) -> float:
-	var step := get_step(column)
-	if column.property_hint != PROPERTY_HINT_RANGE:
-		return snappedf(value, step)
 	var range_config := get_range_config(column)
-	var minimum: float = range_config[&"min"]
-	var maximum: float = range_config[&"max"]
-	value = snappedf(value - minimum, step) + minimum
-	if not range_config[&"or_greater"]:
-		value = minf(value, maximum)
-	if not range_config[&"or_less"]:
-		value = maxf(value, minimum)
+	if column.property_hint != PROPERTY_HINT_RANGE:
+		return snappedf(value, range_config.step)
+	value = snappedf(value - range_config.min, range_config.step) + range_config.min
+	if not range_config.or_greater:
+		value = minf(value, range_config.max)
+	if not range_config.or_less:
+		value = maxf(value, range_config.min)
 	return value
 
 
-## The bounds of a range hint ("min,max[,step][,or_greater][,or_less]"), and whether
-## the inspector lets values go past them.
-static func get_range_config(column: ColumnConfig) -> Dictionary[StringName, Variant]:
-	return column.get_cached(
-		&"range_config",
-		func() -> Dictionary[StringName, Variant]:
-			var hint_elements := column.hint_string.split(",", false)
-			var range_config: Dictionary[StringName, Variant] = {
-				&"min": hint_elements[0].to_float() if hint_elements.size() > 0 else 0.0,
-				&"max": hint_elements[1].to_float() if hint_elements.size() > 1 else 1.0,
-				&"or_greater": false,
-				&"or_less": false,
-			}
-			# Like the inspector, from the third element on, since the step is optional.
-			for hint_element: String in hint_elements.slice(2):
-				match hint_element.strip_edges():
-					"or_greater":
-						range_config[&"or_greater"] = true
-					"or_less":
-						range_config[&"or_less"] = true
-			return range_config,
-	)
+## The stored value with as many decimals as the step has, which hides float noise.
+static func format_number(value: float, column: ColumnConfig) -> String:
+	return String.num(value, step_decimals(get_range_config(column).step))
 
 
 static func fit_texture_rect(

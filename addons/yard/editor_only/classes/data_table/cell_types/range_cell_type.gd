@@ -25,8 +25,8 @@ static func draw_cell(
 	style: CellStyle,
 ) -> void:
 	var cell_value: float = value
-	var range_config := get_range_config(column)
-	var progress: float = inverse_lerp(range_config[&"min"], range_config[&"max"], cell_value)
+	var range_cfg := get_range_config(column)
+	var progress: float = inverse_lerp(range_cfg.get(&"min"), range_cfg.get(&"max"), cell_value)
 	var progress_color := _get_interpolated_three_colors(
 		style.progress_bar_start_color,
 		style.progress_bar_middle_color,
@@ -204,6 +204,6 @@ static func _compute_drag_value(
 	if bar_w <= 0:
 		return null
 
-	var range_config := get_range_config(column)
+	var range_cfg := get_range_config(column)
 	var weight := (mouse_pos.x - bar_x) / bar_w
-	return snap_number(lerpf(range_config[&"min"], range_config[&"max"], weight), column)
+	return snap_number(lerpf(range_cfg.get(&"min"), range_cfg.get(&"max"), weight), column)
