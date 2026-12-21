@@ -118,6 +118,51 @@ static func resolve_texture_modulate(column: ColumnConfig, style: CellStyle) -> 
 	return style.readonly_texture_modulate if column.read_only else Color.WHITE
 
 
+## The range the inspector gives a numeric column: the range hint's bounds and flags,
+## and its step, else the editor's default float step (1 for integers).
+static func get_range_config(column: ColumnConfig) -> Dictionary:
+	return column.get_cached(
+		&"range_config",
+		func() -> Dictionary:
+			var hint_elements := PackedStringArray()
+			if column.property_hint == PROPERTY_HINT_RANGE:
+				hint_elements = column.hint_string.split(",", false)
+			var step := 1.0
+			if hint_elements.size() > 2 and hint_elements[2].is_valid_float():
+				step = hint_elements[2].to_float()
+			elif column.type not in [TYPE_INT, TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4I]:
+				step = EditorInterface.get_editor_settings().get_setting(
+					"interface/inspector/default_float_step",
+				)
+			return {
+				&"min": hint_elements[0].to_float() if hint_elements.size() > 0 else 0.0,
+				&"max": hint_elements[1].to_float() if hint_elements.size() > 1 else 1.0,
+				&"step": step,
+				&"or_greater": hint_elements.has("or_greater"),
+				&"or_less": hint_elements.has("or_less"),
+			},
+	)
+
+
+## A number as the inspector stores it: rounded to the step, counted from the range's
+## minimum, and kept within the range unless the hint has "or_greater" or "or_less".
+static func snap_number(value: float, column: ColumnConfig) -> float:
+	var range_config := get_range_config(column)
+	if column.property_hint != PROPERTY_HINT_RANGE:
+		return snappedf(value, range_config.step)
+	value = snappedf(value - range_config.min, range_config.step) + range_config.min
+	if not range_config.or_greater:
+		value = minf(value, range_config.max)
+	if not range_config.or_less:
+		value = maxf(value, range_config.min)
+	return value
+
+
+## The stored value with as many decimals as the step has, which hides float noise.
+static func format_number(value: float, column: ColumnConfig) -> String:
+	return String.num(value, step_decimals(get_range_config(column).step))
+
+
 static func fit_texture_rect(
 	texture: Texture2D,
 	container: Rect2,

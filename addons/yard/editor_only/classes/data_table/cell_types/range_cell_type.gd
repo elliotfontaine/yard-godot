@@ -25,7 +25,7 @@ static func draw_cell(
 	style: CellStyle,
 ) -> void:
 	var cell_value: float = value
-	var range_cfg := _get_range_config(column)
+	var range_cfg := get_range_config(column)
 	var progress: float = inverse_lerp(range_cfg.get(&"min"), range_cfg.get(&"max"), cell_value)
 	var progress_color := _get_interpolated_three_colors(
 		style.progress_bar_start_color,
@@ -41,7 +41,7 @@ static func draw_cell(
 	var fill := Rect2(bar.position, Vector2(bar.size.x * clampf(progress, 0.0, 1.0), bar.size.y))
 
 	var x_margin_val: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_CENTER)
-	var numeric_text := str(snappedf(cell_value, 0.001))
+	var numeric_text := format_number(cell_value, column)
 	var display_text := _get_display_text(
 		numeric_text,
 		style.font,
@@ -204,42 +204,6 @@ static func _compute_drag_value(
 	if bar_w <= 0:
 		return null
 
-	var range_cfg := _get_range_config(column)
+	var range_cfg := get_range_config(column)
 	var weight := (mouse_pos.x - bar_x) / bar_w
-	var new_value: float = snappedf(
-		lerpf(range_cfg.get(&"min"), range_cfg.get(&"max"), weight),
-		range_cfg.get(&"step"),
-	)
-	if not range_cfg.has(&"or_greater"):
-		new_value = min(new_value, range_cfg.get(&"max"))
-	if not range_cfg.has(&"or_less"):
-		new_value = max(new_value, range_cfg.get(&"min"))
-	return new_value
-
-
-static func _get_range_config(column: ColumnConfig) -> Dictionary:
-	return column.get_cached(
-		&"range_config",
-		func() -> Dictionary:
-			return _compute_range_config(column),
-	)
-
-
-static func _compute_range_config(column: ColumnConfig) -> Dictionary[StringName, Variant]:
-	var hint_elements := column.hint_string.split(",", false)
-	var result: Dictionary[StringName, Variant] = {
-		&"min": float(hint_elements[0]) if hint_elements.size() > 0 else 0.0,
-		&"max": float(hint_elements[1]) if hint_elements.size() > 1 else 1.0,
-		&"step": (
-			float(hint_elements[2])
-			if hint_elements.size() > 2
-			else (0.001 if column.type == TYPE_FLOAT else 1.0)
-		),
-	}
-	for hint_str in hint_elements.slice(3):
-		match hint_str:
-			"or_greater":
-				result[&"or_greater"] = true
-			"or_less":
-				result[&"or_less"] = true
-	return result
+	return snap_number(lerpf(range_cfg.get(&"min"), range_cfg.get(&"max"), weight), column)
