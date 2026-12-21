@@ -361,11 +361,7 @@ func test_is_resource_class_string() -> void:
 	assert_bool(RegistryIO.is_resource_class_string("\"res://test/missing.gd\"")).is_false()
 
 
-@warning_ignore("unused_parameter")
-func test_is_resource_class_string_rejects_quoted_non_resource_scripts(
-	do_skip := true,
-	skip_reason := "Known bug: ClassUtils sees any unnamed script as a GDScript, i.e. a Resource",
-) -> void:
+func test_is_resource_class_string_rejects_quoted_non_resource_scripts() -> void:
 	assert_bool(RegistryIO.is_resource_class_string("\"%s\"" % Fixtures.NODE_SCRIPT_PATH)).is_false()
 
 
@@ -381,6 +377,7 @@ func test_does_resource_match_class_restrictions() -> void:
 	assert_bool(_matches(Fixtures.GRADIENT_UID, [&"Gradient"])).is_true()
 	assert_bool(_matches(Fixtures.POTION_UID, [&"Gradient"])).is_false()
 	assert_bool(_matches(Fixtures.TRINKET_UID, [&"Resource"])).is_true()
+	assert_bool(_matches(Fixtures.TRINKET_UID, [&"Script"])).is_false()
 
 	var quoted_trinket_script := StringName("\"%s\"" % Fixtures.TRINKET_SCRIPT_PATH)
 	assert_bool(_matches(Fixtures.TRINKET_UID, [quoted_trinket_script])).is_true()
