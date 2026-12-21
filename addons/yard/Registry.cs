@@ -11,26 +11,36 @@ namespace YARD;
 
 
 /// <summary>
-/// A registry associating resources with stable, human-readable string IDs.
-/// <para><c>Registry{TResource}</c> lets you reference resources by stable string IDs
-/// (e.g. <c>"enemy_skeleton"</c>) instead of file paths, which can silently change when assets are moved.
-/// It provides a bidirectional map between string IDs and UIDs, and helpers to resolve and load
-/// entries individually or in bulk (synchronously or via threaded loading).</para>
-/// <para>It also offers an optional property index for querying entries (resources) by their
-/// properties at runtime, without loading them. Since the property index is baked into
-/// the registry at editor time, querying is fast.</para>
-/// <para>Example usage in C#:</para>
+/// Container for resource references, identified by string IDs.
+/// <para>A registry maps string IDs (such as <c>"skeleton"</c>) to resource UIDs. It doesn't load
+/// the resources itself: they are loaded on demand with <see cref="LoadEntry"/> or the
+/// <c>LoadAll*</c> methods. Properties of the resources can be indexed in the editor, to query
+/// entries with <see cref="Filter"/> and <see cref="Where"/> without loading them.</para>
+/// <para>Entries are added and edited in the YARD tab of the editor. A registry isn't meant to be
+/// modified at runtime.</para>
 /// <code>
-/// Registry&lt;Enemy&gt; ENEMIES = new Registry&lt;Enemy&gt;(&quot;res://data/enemy_registry.tres&quot;);
-/// var WeaponsResource = ResourceLoader.Load&lt;Resource&gt;(&quot;res://data/weapon_registry.tres&quot;);
-/// Registry&lt;Weapon&gt; WEAPONS = new Registry&lt;Weapon&gt;(WeaponsResource);
-/// 
-/// Enemy skeleton = ENEMIES.LoadEntry(&quot;skeleton&quot;);
-/// sprite.Texture = skeleton.CreatureSprite;
-/// var legendaryWeapons = WEAPONS.FilterByValue(&quot;rarity&quot;, Rarity.LEGENDARY);
+/// private readonly Registry&lt;Enemy&gt; _enemies = new("res://data/enemy_registry.tres");
+///
+/// public override void _Ready()
+/// {
+///     // Load a single entry.
+///     Enemy skeleton = _enemies.LoadEntry("skeleton");
+///
+///     // Query indexed properties. Returns string IDs, nothing is loaded.
+///     var bossIds = _enemies.Filter("is_boss", true);
+///     var eliteIds = _enemies.Where(new Dictionary&lt;StringName, Variant&gt;
+///     {
+///         { "weapon.rarity", (int)Rarity.Epic }, // Dot notation for subresources.
+///         { "level", Callable.From((int level) =&gt; level &gt;= 10) },
+///     });
+///
+///     // Load only the matching entries.
+///     foreach (StringName id in eliteIds)
+///     {
+///         Enemy elite = _enemies.LoadEntry(id);
+///     }
+/// }
 /// </code>
-/// <para>Registries and their entries are read-only at runtime and must be managed through
-/// the dedicated editor tab.</para>
 /// <para>See also:</para>
 /// <list type="bullet">
 ///   <item><description><see cref="Godot.Resource"/> - Base class for serializable objects.</description></item>
@@ -131,8 +141,8 @@ public class Registry<[MustBeVariant] TResource> where TResource : Resource
 
 	/// <summary>
 	/// Returns an Array of all property names that have been baked into the property index.
-	/// <para>Each entry in the returned array is a <c>StringName</c> corresponding to a property key that can be queried using 
-	/// <c>Registry.filter_by</c>, <c>Registry.filter_by_value</c>, or <c>Registry.filter_by_values</c></para>
+	/// <para>Each entry in the returned array is a <c>StringName</c> corresponding to a property key
+	/// that can be queried using <see cref="Filter"/> or <see cref="Where"/>.</para>
 	/// <para>Use this method to inspect which properties are available for fast lookup at runtime, without loading the underlying resources.</para>
 	/// </summary>
 	public Array<StringName> GetIndexedProperties() => (Array<StringName>) _registry.Call("get_indexed_properties");
@@ -184,7 +194,8 @@ public class Registry<[MustBeVariant] TResource> where TResource : Resource
 	/// Requests threaded loading for all entries and returns a <see cref="RegistryLoadTracker"/>.
 	/// <para>The returned tracker can be used to monitor progress, inspect statuses,
 	/// and retrieve loaded resources as they become available.</para>
-	/// <para>See also <see cref="ResourceLoader.LoadThreadedRequest"/>.</para>
+	/// <para><paramref name="typeHint"/>, <paramref name="useSubThreads"/> and <paramref name="cacheMode"/>
+	/// are passed down to <see cref="ResourceLoader.LoadThreadedRequest"/>: see its description for details.</para>
 	/// </summary>
 	/// <param name="typeHint">Optional type hint for ResourceLoader.</param>
 	/// <param name="useSubThreads">Whether to use sub-threads for loading.</param>
@@ -204,10 +215,10 @@ public class Registry<[MustBeVariant] TResource> where TResource : Resource
 	/// <para>Criterion is either an exact value <see cref="Variant"/> or a <see cref="Callable"/> predicate
 	/// receiving the property value and returning a <see cref="bool"/>.</para>
 	/// <para>Requires the property index to have been baked for <paramref name="property"/>.</para>
-	/// <para>Returns an empty array if the property is not indexed or no entry has that value.</para>
+	/// <para>Returns an empty array if the property is not indexed or no entry matches.</para>
 	/// </summary>
 	/// <param name="property">Property name to filter by.</param>
-	/// <param name="criterion">Criterion is either an exact value Variant or a Callable predicate</param>
+	/// <param name="criterion">Exact value to match, or predicate receiving the property value.</param>
 	public Array<StringName> Filter(StringName property, Variant criterion) => (Array<StringName>) _registry.Call("filter", property, criterion);
 
 	/// <summary>
@@ -218,7 +229,6 @@ public class Registry<[MustBeVariant] TResource> where TResource : Resource
 	/// </summary>
 	/// <param name="property">Property name to filter by.</param>
 	/// <param name="value">Value to match.</param>
-	/// DEPRECATED: This method is outdated. Use <see cref="Filter"/> instead.
 	[Obsolete("Please use Filter instead.")]
 	public Array<StringName> FilterByValue(StringName property, Variant value) => (Array<StringName>) _registry.Call("filter_by_value", property, value);
 
@@ -239,28 +249,29 @@ public class Registry<[MustBeVariant] TResource> where TResource : Resource
 	/// <para><paramref name="criteria"/> is a <c>Dictionary</c> mapping property names to their expected values.</para>
 	/// <para>Requires the property index to have been baked for each property.</para>
 	/// <para>Returns an empty array if any property is not indexed or if the intersection yields no results.</para>
-	/// DEPRECATED: This method is outdated. Use <see cref="Filter"/> instead.
+	/// DEPRECATED: This method is outdated. Use <see cref="Where"/> instead.
 	/// </summary>
 	/// <param name="criteria">Dictionary of property names and expected values.</param>
-	[Obsolete("Please use Filter instead.")]
+	[Obsolete("Please use Where instead.")]
 	public Array<StringName> FilterByValues(Dictionary<StringName, Variant> criteria) => (Array<StringName>) _registry.Call("filter_by_values", criteria);
 
 	/// <summary>
 	/// Returns true if <paramref name="property"/> has been baked into the property index.
-	/// <para>Use this to guard calls to <see cref="FilterByValue"/>, <see cref="FilterBy"/>, and <see cref="FilterByValues"/>
+	/// <para>Use this to guard calls to <see cref="Filter"/> and <see cref="Where"/>
 	/// when indexing of a given property is not guaranteed.</para>
 	/// </summary>
 	/// <param name="property">Property name to check.</param>
 	public bool IsPropertyIndexed(StringName property) => _registry.Call("is_property_indexed", property).AsBool();
 
 	/// <summary>
-	/// <para>Returns the string IDs of all entries matching all <paramref name="criteria"/> (and logic).
+	/// <para>Returns the string IDs of all entries matching all <paramref name="criteria"/> (AND logic).
 	/// Each value in <paramref name="criteria"/> is either an exact <see cref="Variant"/> to match against, or a
 	/// <see cref="Callable"/> predicate receiving the property value and returning a <see cref="bool"/>.</para>
 	/// <para>Requires the property index to have been baked for each property.</para>
 	/// <para>Returns an empty array if any property is not indexed or the intersection is empty.</para>
 	/// </summary>
-	/// <param name="criteria">Criterion is either an exact value Variant or a Callable predicate</param>
+	/// <param name="criteria">Property names mapped to an exact value to match, or to a predicate
+	/// receiving the property value.</param>
 	public Array<StringName> Where(Dictionary<StringName, Variant> criteria) => (Array<StringName>) _registry.Call("where", criteria);
 
 	// -----------------------------
@@ -268,37 +279,62 @@ public class Registry<[MustBeVariant] TResource> where TResource : Resource
 	// -----------------------------
 
 	/// <summary>
-	/// Loading tracker used with <see cref="Registry.LoadAllThreadedRequest"/>.
-	/// Provides information about asynchronous resource loading.
-	/// All its <c>Dictionary</c> properties use resource String IDs as keys:
-	/// <list type="bullet">
-	///   <item><description><c>Progress</c> is the overall load progress (0.0–1.0).</description></item>
-	///   <item><description><c>Status</c> matches an entry string ID to its current <c>ResourceLoader.ThreadLoadStatus</c>.</description></item>
-	///   <item><description><c>Resources</c> holds loaded <c>Resource</c> objects as they become ready.</description></item>
-	///   <item><description><c>Uids</c> matches an entry string ID to its UID.</description></item>
-	///   <item><description><c>Requested</c> tells if the entry was successfully requested through <c>ResourceLoader.LoadThreadedRequest</c>.</description></item>
-	/// </list>
-	/// Note: Accessors automatically poll and update internal loading states before returning.
+	/// Loading tracker used with <see cref="LoadAllThreadedRequest"/>.
+	/// <para>Returned by <see cref="LoadAllThreadedRequest"/>.
+	/// Provides information about asynchronous resource loading.</para>
+	/// <para><see cref="Requested"/>, <see cref="Status"/> and <see cref="GetLoadedResources"/> return
+	/// dictionaries with one key per registry entry: its string ID. For example,
+	/// <c>tracker.Status["skeleton"]</c> is the loading status of the <c>"skeleton"</c> entry.</para>
+	/// <code>
+	/// var tracker = _enemies.LoadAllThreadedRequest();
+	///
+	/// // Later, for example in _Process():
+	/// if (tracker.Status["skeleton"] == ResourceLoader.ThreadLoadStatus.Loaded)
+	/// {
+	///     Enemy skeleton = tracker.GetLoadedResources()["skeleton"];
+	/// }
+	/// </code>
 	/// </summary>
 	public class RegistryLoadTracker
 	{
 		private readonly GodotObject _tracker;
 
+		/// <summary>
+		/// Wraps a tracker returned by the GDScript <c>Registry</c>.
+		/// Use <see cref="LoadAllThreadedRequest"/> to get one.
+		/// </summary>
+		/// <param name="tracker">GDScript <c>RegistryLoadTracker</c> instance.</param>
 		public RegistryLoadTracker(GodotObject tracker)
 		{
 			_tracker = tracker;
 		}
 
+		/// <summary>
+		/// Overall load progress, from 0.0 to 1.0.
+		/// Updates the loading states before returning.
+		/// </summary>
 		public float Progress => (float)_tracker.Get("progress");
 
+		/// <summary>
+		/// Returns the loaded resource of each entry as it becomes ready, <c>null</c> until then.
+		/// Updates the loading states before returning.
+		/// </summary>
 		public Dictionary<StringName, TResource> GetLoadedResources()
 		{
 			var rawResources = (Dictionary)_tracker.Get("resources");
 			return new Dictionary<StringName, TResource>(rawResources);
 		}
 
+		/// <summary>
+		/// Tells, for each entry, if it was successfully requested through
+		/// <see cref="ResourceLoader.LoadThreadedRequest"/>.
+		/// </summary>
 		public Dictionary<StringName, bool> Requested => (Dictionary<StringName, bool>) _tracker.Get("requested");
 
+		/// <summary>
+		/// Matches each entry string ID to its current <see cref="ResourceLoader.ThreadLoadStatus"/>.
+		/// Updates the loading states before returning.
+		/// </summary>
 		public Dictionary<StringName, ResourceLoader.ThreadLoadStatus> Status => (Dictionary<StringName, ResourceLoader.ThreadLoadStatus>)_tracker.Get("status");
 	}
 }
