@@ -80,20 +80,28 @@ static func popup_multiple_choice(
 	for bit: int in flags:
 		popup_menu.add_check_item(flags[bit])
 		popup_menu.set_item_metadata(popup_menu.item_count - 1, bit)
-		popup_menu.set_item_checked(popup_menu.item_count - 1, (value & bit) != 0)
+	_update_checked_flags(popup_menu, value)
 
 	popup_menu.index_pressed.connect(
 		func(idx: int) -> void:
-			popup_menu.toggle_item_checked(idx)
 			var bit: int = popup_menu.get_item_metadata(idx)
 			var bitflags: int = editor.get_meta(VALUE_META)
-			if popup_menu.is_item_checked(idx):
-				editor.set_meta(VALUE_META, bitflags | bit)
-			else:
-				editor.set_meta(VALUE_META, bitflags & ~bit),
+			bitflags = bitflags & ~bit if popup_menu.is_item_checked(idx) else bitflags | bit
+			editor.set_meta(VALUE_META, bitflags)
+			_update_checked_flags(popup_menu, bitflags),
 	)
 	_popup_under_cell(popup_menu, editor, rect, on_finished.bind(true))
 	return editor
+
+
+## As in Godot's inspector, a flag made of several bits is set only when all of them are.
+static func _is_flag_set(value: int, bit: int) -> bool:
+	return bit != 0 and (value & bit) == bit
+
+
+static func _update_checked_flags(popup_menu: PopupMenu, value: int) -> void:
+	for idx in popup_menu.item_count:
+		popup_menu.set_item_checked(idx, _is_flag_set(value, popup_menu.get_item_metadata(idx)))
 
 
 ## The node DataTable keeps for the edit: it holds the menu, or what replaces it, and the value

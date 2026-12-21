@@ -76,6 +76,6 @@ static func _get_selected_labels(value: Variant, column: ColumnConfig) -> Packed
 	var flags := _get_flags(column)
 	var labels := PackedStringArray()
 	for bit: int in flags:
-		if value & bit:
+		if _is_flag_set(value, bit):
 			labels.append(flags[bit])
 	return labels
