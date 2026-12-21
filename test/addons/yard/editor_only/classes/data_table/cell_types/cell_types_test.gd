@@ -70,10 +70,21 @@ func test_numeric_read_editor_value() -> void:
 	line_edit.text = "42"
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_equal(42)
 	line_edit.text = "4.5"
-	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_null()
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_FLOAT))).is_equal(4.5)
 	line_edit.text = "abc"
+	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_null()
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_FLOAT))).is_null()
+
+
+func test_numeric_int_rounds_decimal_input_like_the_inspector() -> void:
+	var line_edit: LineEdit = auto_free(LineEdit.new())
+	var column := _column(TYPE_INT)
+	line_edit.text = "4.5"
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(5)
+	line_edit.text = "2.7"
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(3)
+	line_edit.text = "-4.5"
+	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(-4)
 
 
 func test_boolean_sort_key() -> void:
@@ -144,6 +155,26 @@ func test_vector_editor_rounds_components_to_the_hint_step() -> void:
 	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Vector3(1.01, 3, 12.35))
 
 
+func test_int_vector_editor_rounds_decimal_input_like_the_inspector() -> void:
+	var parent: Control = auto_free(Control.new())
+	add_child(parent)
+	var on_finished := func(_save: bool) -> void:
+		pass
+
+	var column := _column(TYPE_VECTOR3I)
+	var editor := VectorCellType.create_editor(
+		parent,
+		Rect2(0, 0, 240, 30),
+		Vector3i(1, 2, 3),
+		column,
+		on_finished,
+	)
+	(editor.get_child(0) as LineEdit).text = "4.5"
+	(editor.get_child(1) as LineEdit).text = "2.7"
+	(editor.get_child(2) as LineEdit).text = "-4.5"
+	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Vector3i(5, 3, -4))
+
+
 @warning_ignore("unused_parameter")
 func test_vector_editor_hides_float_noise_without_a_hint(
 	do_skip := not Engine.is_editor_hint(),
@@ -198,7 +229,7 @@ func test_vector_editor_keeps_components_that_do_not_parse() -> void:
 	var column := _column(TYPE_VECTOR3I)
 	var editor := VectorCellType.create_editor(parent, rect, Vector3i(1, 2, 3), column, on_finished)
 	(editor.get_child(1) as LineEdit).text = "7"
-	(editor.get_child(2) as LineEdit).text = "4.5"
+	(editor.get_child(2) as LineEdit).text = "abc"
 	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Vector3i(1, 7, 3))
 
 	column = _column(TYPE_VECTOR2, PROPERTY_HINT_RANGE, "0,1,0.001")

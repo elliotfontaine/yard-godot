@@ -128,9 +128,11 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 	var step := _get_step(column)
 	for i: int in editor.get_child_count():
 		var text := (editor.get_child(i) as LineEdit).text.strip_edges()
-		if is_int and text.is_valid_int():
-			vector[i] = snappedi(text.to_int(), int(step))
-		elif not is_int and text.is_valid_float():
+		if not text.is_valid_float():
+			continue
+		if is_int:
+			vector[i] = snappedi(text.to_float(), int(step))
+		else:
 			vector[i] = snappedf(text.to_float(), step)
 	return vector
 
