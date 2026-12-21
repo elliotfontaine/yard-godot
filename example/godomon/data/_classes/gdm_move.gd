@@ -50,7 +50,7 @@ enum Target {
 @export_group("Battle Stats")
 @export_range(0, 255, 1) var power: int = 0
 @export_range(0, 100, 1) var accuracy: int = 100
-@export_range(1, 40, 5) var total_pp: int = 5
+@export_range(0, 40, 5) var total_pp: int = 5
 @export_range(-6, 6, 1) var priority: int = 0
 @export_range(0, 100, 1) var effect_chance: int = 0 ## secondary effect chance in % (0 = always/n.a.)
 
