@@ -20,6 +20,8 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 	var text := line_edit.text
 	if column.type == TYPE_INT and text.is_valid_int():
 		return int(text)
+	elif column.type == TYPE_INT and text.is_valid_float():
+		return snappedi(text.to_float(), 1)
 	elif column.type == TYPE_FLOAT and text.is_valid_float():
 		return float(text)
 	return null
