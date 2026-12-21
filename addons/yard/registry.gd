@@ -8,36 +8,42 @@
 @warning_ignore_start("unused_private_class_variable")
 class_name Registry
 extends Resource
-## A catalogue of resources identified by stable, human-readable string IDs.
+## Container for resource references, identified by string IDs.
 ##
-## Each entry maps a string ID (e.g. [code]&"skeleton"[/code]) to a resource UID. At runtime,
-## [Registry] provides lookup, loading, and optional property-index queries — without ever loading
-## resources you didn't ask for.[br][br]
+## A registry maps string IDs (such as [code]&"skeleton"[/code]) to resource UIDs. It doesn't load
+## the resources itself: they are loaded on demand with [method load_entry] or the
+## [code]load_all_*[/code] methods. Properties of the resources can be indexed in the editor, to query
+## entries with [method filter] and [method where] without loading them.[br][br]
 ##
-## Entries are managed through the YARD editor tab and stored in a [code].tres[/code] file.
-## The registry should be considered read-only at runtime.
+## Entries are added and edited in the YARD tab of the editor. A registry isn't meant to be modified
+## at runtime.
 ##
 ## [codeblock]
 ## const ENEMIES: Registry = preload("res://data/enemy_registry.tres")
-## const WEAPONS: Registry = preload("res://data/weapon_registry.tres")
 ##
-## # Load a single entry
-## var skeleton: Enemy = ENEMIES.load_entry(&"skeleton")
 ##
-## # Query the property index (baked in the editor)
-## var legendaries := WEAPONS.filter(&"rarity", Rarity.LEGENDARY)
-## var result := ENEMIES.where({
-##     &"weapon.rarity": Rarity.LEGENDARY,  # dot notation for subresources
-##     &"level": func(v): return v >= 10,
-## })
+## func _ready() -> void:
+##     # Load a single entry.
+##     var skeleton: Enemy = ENEMIES.load_entry(&"skeleton")
+##
+##     # Query indexed properties. Returns string IDs, nothing is loaded.
+##     var boss_ids := ENEMIES.filter(&"is_boss", true)
+##     var elite_ids := ENEMIES.where({
+##         &"weapon.rarity": Rarity.EPIC, # Dot notation for subresources.
+##         &"level": func(level): return level >= 10,
+##     })
+##
+##     # Load only the matching entries.
+##     for id in elite_ids:
+##         var elite: Enemy = ENEMIES.load_entry(id)
 ## [/codeblock][br]
 ##
 ## [b]See also:[/b] [Resource], [ResourceLoader]
 
 ## Constant to be used with [annotation @GDScript.@export_custom] instead of a [enum PropertyHint] value.
-## Enables a dropdown in the inspector for any [StringName] or [String] property, populated with the
-## string IDs of a [Registry]. Also works on the elements of a typed [Array] or a [PackedStringArray],
-## and on the keys or values of a typed [Dictionary].
+## Enables a dropdown in the inspector and the YARD table for any [StringName] or [String] property,
+## populated with the string IDs of a [Registry]. Also works with collections (typed [Array],
+## [PackedStringArray], typed [Dictionary]).
 ## [br][br]
 ## The hint string accepts up to two comma-separated values:
 ## [br] • [b]registry[/b] (required): [code]res://[/code] or [code]uid://[/code] path to the registry
@@ -100,8 +106,8 @@ func is_empty() -> bool:
 
 ## Returns [code]true[/code] if [param property] has been baked into the property index.[br][br]
 ##
-## Use this to guard calls to [method filter] and [method where].
-## when indexing of a given property is not guaranteed.
+## Use this to guard calls to [method filter] and [method where] when indexing of
+## a given property is not guaranteed.
 func is_property_indexed(property: StringName) -> bool:
 	return _property_index.has(property)
 
@@ -223,7 +229,9 @@ func load_all_blocking(
 ## Requests threaded loading for all entries and returns a [Registry.RegistryLoadTracker].
 ## The returned tracker can be used to monitor progress, inspect statuses,
 ## and retrieve loaded resources as they become available.[br][br]
-## See also [method ResourceLoader.load_threaded_request].
+##
+## [param type_hint], [param use_sub_threads] and [param cache_mode] are passed down to
+## [method ResourceLoader.load_threaded_request]: see its description for details.
 func load_all_threaded_request(
 	type_hint: String = "",
 	use_sub_threads: bool = false,
@@ -375,37 +383,49 @@ static func _intersect(base: Array[StringName], other: Array[StringName]) -> Arr
 	return result
 
 
-## Loading tracker used with [method Registry.load_all_threaded_request]
+## Loading tracker used with [method Registry.load_all_threaded_request].
 ##
 ## Returned by [method Registry.load_all_threaded_request].
 ## Provides information about asynchronous resource loading.[br][br]
-## All its [Dictionary] properties use resources String IDs as keys :[br][br]
-##  - [member progress] is the overall load progress ([code]0.0[/code]–[code]1.0[/code]).[br]
-##  - [member status] matches an entry string ID to its current [enum ResourceLoader.ThreadLoadStatus].[br]
-##  - [member resources] holds loaded [Resource] objects as they become ready.[br]
-##  - [member uids] matches an entry string ID to its UID.[br]
-##  - [member requested] tells if the entry was successfully requested through [method ResourceLoader.load_threaded_request].[br][br]
 ##
-## [b]Note:[/b] Accessors automatically poll and update internal loading states before returning.
+## [member uids], [member requested], [member status] and [member resources] are dictionaries with
+## one key per registry entry: its string ID. For example, [code]tracker.resources[&"skeleton"][/code]
+## is the loaded resource of the [code]&"skeleton"[/code] entry.
+## [codeblock]
+## var tracker := ENEMIES.load_all_threaded_request()
+##
+## # Later, for example in _process():
+## if tracker.status[&"skeleton"] == ResourceLoader.THREAD_LOAD_LOADED:
+##     var skeleton: Enemy = tracker.resources[&"skeleton"]
+## [/codeblock]
 class RegistryLoadTracker extends RefCounted:
+	## Overall load progress, from [code]0.0[/code] to [code]1.0[/code].
+	## Updates the loading states before returning.
 	var progress: float:
 		get:
 			_poll()
 			return __progress
 
+	## Matches each entry string ID to its UID.
 	var uids: Dictionary[StringName, StringName]:
 		get:
 			return __uids.duplicate()
 
+	## Tells, for each entry, if it was successfully requested through
+	## [method ResourceLoader.load_threaded_request].
 	var requested: Dictionary[StringName, bool]:
 		get:
 			return __requested.duplicate()
 
+	## Matches each entry string ID to its current [enum ResourceLoader.ThreadLoadStatus].
+	## Updates the loading states before returning.
 	var status: Dictionary[StringName, ResourceLoader.ThreadLoadStatus]:
 		get:
 			_poll()
 			return __status.duplicate()
 
+	## Holds the loaded [Resource] of each entry as it becomes ready, [code]null[/code] until then.
+	## Updates the loading states before returning.
 	var resources: Dictionary[StringName, Resource]:
 		get:
 			_poll()
