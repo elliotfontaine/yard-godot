@@ -372,8 +372,12 @@ func _validate_fields() -> void:
 			for ruleset_editor in _all_ruleset_editors:
 				var ruleset_unique_class_strings := ruleset_editor.get_unique_class_strings()
 				for class_string in ruleset_unique_class_strings:
-					if not props_per_class.has(class_string):
-						props_per_class[class_string] = _get_class_property_names(class_string)
+					if (
+						props_per_class.has(class_string)
+						or not RegistryIO.is_resource_class_string(class_string)
+					):
+						continue
+					props_per_class[class_string] = _get_class_property_names(class_string)
 
 			for prop: String in indexed_props:
 				var classes_without_prop := []
@@ -439,9 +443,11 @@ func _fill_info_label(info_messages: Array[Array]) -> void:
 		var message: Array = info_messages[i]
 		var text: String = message[0]
 		var color: Color = message[1]
-		var applicable_ruleset_editors_count: int = message[2] if (
-			show_ruleset_editors_count and message.size() >= 3
-		) else -1
+		var applicable_ruleset_editors_count: int = (
+			message[2]
+			if (show_ruleset_editors_count and message.size() >= 3)
+			else -1
+		)
 
 		info_label.push_color(color)
 		info_label.append_text("• " + tr(text))
