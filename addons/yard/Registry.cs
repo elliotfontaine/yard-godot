@@ -11,6 +11,93 @@ namespace YARD;
 
 
 /// <summary>
+/// Members of <see cref="Registry{TResource}"/> that don't depend on its resource type.
+/// </summary>
+public static class Registry
+{
+	/// <summary>
+	/// Constant to be used with <see cref="ExportAttribute"/> instead of a <see cref="PropertyHint"/> value.
+	/// <para>Enables a dropdown in the inspector and the YARD table for any <see cref="StringName"/> or
+	/// <c>string</c> property, populated with the string IDs of a registry. Also works on the elements of a
+	/// <c>string[]</c>.</para>
+	/// <para><b>Note:</b> Typed <see cref="Array{T}"/> and <see cref="Dictionary{TKey, TValue}"/> exports
+	/// ignore this hint, as Godot replaces it with the hint of their element types. Use
+	/// <see cref="ApplyHint"/> for them.</para>
+	/// <para>The hint string accepts up to two comma-separated values:</para>
+	/// <list type="bullet">
+	///   <item><description><b>registry</b> (required): <c>res://</c> or <c>uid://</c> path to the registry.</description></item>
+	///   <item><description><b>suggestion</b> (optional, default <c>false</c>): only suggests the string IDs, like
+	///   <see cref="PropertyHint.EnumSuggestion"/>. Adds an empty option and allows typing any value.</description></item>
+	/// </list>
+	/// <para>Named options can follow them:</para>
+	/// <list type="bullet">
+	///   <item><description><c>sort=property</c>: orders the dropdown by an indexed property instead of registry order.
+	///   Prefix the property with <c>-</c> for descending order. Entries without a value for that property come last.</description></item>
+	/// </list>
+	/// <code>
+	/// private const string ItemRegistry = "res://data/registries/item_registry.tres";
+	///
+	/// [Export(Registry.PropertyHintCustom, ItemRegistry)]
+	/// public StringName Item { get; set; }
+	///
+	/// [Export(Registry.PropertyHintCustom, ItemRegistry + ",true")]
+	/// public StringName ItemOrCustom { get; set; }
+	///
+	/// [Export(Registry.PropertyHintCustom, ItemRegistry + ",sort=-price")]
+	/// public StringName PriciestFirst { get; set; }
+	///
+	/// [Export(Registry.PropertyHintCustom, ItemRegistry)]
+	/// public string[] Loot { get; set; }
+	/// </code>
+	/// </summary>
+	public const PropertyHint PropertyHintCustom = (PropertyHint)1024; // Same value as PROPERTY_HINT_CUSTOM in registry.gd.
+
+	/// <summary>
+	/// Gives <paramref name="property"/> the <see cref="PropertyHintCustom"/> hint if it is the one named
+	/// <paramref name="propertyName"/>. Call it from <see cref="GodotObject._ValidateProperty"/>.
+	/// <para>Use it for typed <see cref="Array{T}"/> and <see cref="Dictionary{TKey, TValue}"/> exports,
+	/// whose hint set in <see cref="ExportAttribute"/> is replaced by Godot. The class must have the
+	/// <see cref="ToolAttribute"/>, as the editor doesn't run the code of other scripts, and the
+	/// collection must not be <c>null</c>.</para>
+	/// <code>
+	/// [Tool]
+	/// [GlobalClass]
+	/// public partial class Shop : Resource
+	/// {
+	///     private const string ItemRegistry = "res://data/registries/item_registry.tres";
+	///
+	///     [Export]
+	///     public Array&lt;StringName&gt; Loot { get; set; } = new();
+	///
+	///     [Export]
+	///     public Dictionary&lt;StringName, int&gt; Prices { get; set; } = new();
+	///
+	///     public override void _ValidateProperty(Dictionary property)
+	///     {
+	///         Registry.ApplyHint(property, nameof(Loot), ItemRegistry);
+	///         Registry.ApplyHint(property, nameof(Prices), ItemRegistry);
+	///     }
+	/// }
+	/// </code>
+	/// </summary>
+	/// <param name="property">Property dictionary received by <see cref="GodotObject._ValidateProperty"/>.</param>
+	/// <param name="propertyName">Name of the property to give the hint to.</param>
+	/// <param name="hintString">Hint string, in the format described in <see cref="PropertyHintCustom"/>.</param>
+	/// <returns><c>true</c> if <paramref name="property"/> is the one named <paramref name="propertyName"/>.</returns>
+	public static bool ApplyHint(Dictionary property, string propertyName, string hintString)
+	{
+		if (property["name"].AsString() != propertyName)
+		{
+			return false;
+		}
+		property["hint"] = (int)PropertyHintCustom;
+		property["hint_string"] = hintString;
+		return true;
+	}
+}
+
+
+/// <summary>
 /// Container for resource references, identified by string IDs.
 /// <para>A registry maps string IDs (such as <c>"skeleton"</c>) to resource UIDs. It doesn't load
 /// the resources itself: they are loaded on demand with <see cref="LoadEntry"/> or the

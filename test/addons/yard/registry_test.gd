@@ -163,3 +163,13 @@ func test_deprecated_filters_match_their_replacements() -> void:
 	assert_array(_shop.filter_by_values({ &"kind": &"consumable", &"stats.power": 8 })).is_equal(
 		[&"elixir"],
 	)
+
+
+# The C# wrapper can't read the GDScript constant: Export attributes need a compile-time value.
+func test_property_hint_custom_matches_csharp_wrapper() -> void:
+	var csharp_source := FileAccess.get_file_as_string("res://addons/yard/Registry.cs")
+	var regex := RegEx.create_from_string("PropertyHintCustom\\s*=\\s*\\(PropertyHint\\)\\s*(\\d+)")
+	var hint_match := regex.search(csharp_source)
+	assert_object(hint_match).is_not_null()
+	if hint_match:
+		assert_int(hint_match.get_string(1).to_int()).is_equal(Registry.PROPERTY_HINT_CUSTOM)

@@ -66,7 +66,7 @@ extends Resource
 ## @export_custom(REGISTRY_HINT, ITEM_REGISTRY) var prices: Dictionary[StringName, int]
 ## @export_custom(REGISTRY_HINT, "%s,sort=-price" % ITEM_REGISTRY) var priciest_first: StringName
 ## [/codeblock]
-const PROPERTY_HINT_CUSTOM: int = 1024
+const PROPERTY_HINT_CUSTOM: int = 1024 # Same value as Registry.PropertyHintCustom in Registry.cs.
 
 const _REGISTRY_FORMAT_VERSION: int = 2
 
