@@ -103,6 +103,7 @@ static func create_editor(
 
 	if column.property_hint in [PROPERTY_HINT_FILE, PROPERTY_HINT_FILE_PATH]:
 		editor.file_mode = EditorFileDialog.FILE_MODE_OPEN_FILE
+		editor.filters = get_file_filters(column)
 	if column.property_hint in [PROPERTY_HINT_DIR]:
 		editor.file_mode = EditorFileDialog.FILE_MODE_OPEN_DIR
 
@@ -128,3 +129,15 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 	if column.property_hint == PROPERTY_HINT_FILE:
 		return Compat.path_to_uid(raw)
 	return raw
+
+
+## The dialog filters of a file column, as in Godot's inspector: "*.png,*.webp" from
+## `@export_file("*.png", "*.webp")` gives ["*.png", "*.webp"]. A filter may name its files
+## after a semicolon, as in "*.png ; PNG Images".
+static func get_file_filters(column: ColumnConfig) -> PackedStringArray:
+	var filters := PackedStringArray()
+	for filter: String in column.hint_string.split(","):
+		filter = filter.strip_edges()
+		if filter:
+			filters.append(filter)
+	return filters
