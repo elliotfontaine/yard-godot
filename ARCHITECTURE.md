@@ -112,7 +112,8 @@ A cell type only produces a value: `DataTable` emits `cell_edited`, and
 
 ### Adding a cell type
 
-1. Create `cell_types/<name>_cell_type.gd`, extending `cell_type.gd` by path.
+1. Create `cell_types/<name>_cell_type.gd`, extending by path `cell_type.gd` or the
+   base of its family: `text_`, `numeric_`, `thumbnail_` or `popup_menu_cell_type.gd`.
 2. Implement `matches()` and override only the methods you need.
 3. Register the script in `namespace.gd`.
 4. Add it to `CELL_TYPES_PRIORITY_LIST` in `column_config.gd`, before any more
