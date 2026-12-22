@@ -19,6 +19,7 @@ const ColorCellType := Namespace.ColorCellType
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
 const EnumCellType := Namespace.EnumCellType
+const InputNameCellType := Namespace.InputNameCellType
 const BitFlagsCellType := Namespace.BitFlagsCellType
 const RegistryEntryCellType := Namespace.RegistryEntryCellType
 const CollectionCellType := Namespace.CollectionCellType
@@ -82,6 +83,8 @@ func test_get_cell_type_picks_the_most_specific_type() -> void:
 		[_column(TYPE_INT, PROPERTY_HINT_ENUM, "Low,High"), EnumCellType],
 		[_column(TYPE_STRING, PROPERTY_HINT_ENUM, "red,green"), EnumCellType],
 		[_column(TYPE_STRING_NAME, PROPERTY_HINT_ENUM_SUGGESTION, "a,b"), EnumCellType],
+		[_column(TYPE_STRING, PROPERTY_HINT_INPUT_NAME), InputNameCellType],
+		[_column(TYPE_STRING_NAME, PROPERTY_HINT_INPUT_NAME, "show_builtin"), InputNameCellType],
 		[_column(TYPE_INT, PROPERTY_HINT_FLAGS, "A,B,C"), BitFlagsCellType],
 		[_column(TYPE_ARRAY), CollectionCellType],
 		[_column(TYPE_PACKED_STRING_ARRAY), CollectionCellType],
@@ -105,6 +108,11 @@ func test_get_cell_type_picks_the_most_specific_type() -> void:
 
 func test_enum_suggestion_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, PROPERTY_HINT_ENUM_SUGGESTION, "1,2")
+	assert_object(column.get_cell_type()).is_same(NumericCellType)
+
+
+func test_input_name_only_applies_to_strings() -> void:
+	var column := _column(TYPE_INT, PROPERTY_HINT_INPUT_NAME)
 	assert_object(column.get_cell_type()).is_same(NumericCellType)
 
 

@@ -21,6 +21,7 @@ const ColorCellType := Namespace.ColorCellType
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
 const EnumCellType := Namespace.EnumCellType
+const InputNameCellType := Namespace.InputNameCellType
 const BitFlagsCellType := Namespace.BitFlagsCellType
 const RegistryEntryCellType := Namespace.RegistryEntryCellType
 const CollectionCellType := Namespace.CollectionCellType
@@ -33,6 +34,7 @@ const CELL_TYPES_PRIORITY_LIST: Array[GDScript] = [
 	PathCellType,
 	RegistryEntryCellType,
 	EnumCellType,
+	InputNameCellType,
 	BitFlagsCellType,
 	CollectionCellType,
 	MultilineCellType,

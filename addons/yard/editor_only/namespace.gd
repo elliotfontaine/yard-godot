@@ -96,6 +96,9 @@ const PathCellType := preload(
 const EnumCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/enum_cell_type.gd"
 )
+const InputNameCellType := preload(
+	"res://addons/yard/editor_only/classes/data_table/cell_types/input_name_cell_type.gd"
+)
 const BitFlagsCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/bitflags_cell_type.gd"
 )
