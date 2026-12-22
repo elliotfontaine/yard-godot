@@ -119,16 +119,6 @@ static func get_summary_lines(res: Resource) -> Array[String]:
 	return lines
 
 
-## Empty unless the script overrides _to_string() and is a @tool: in the editor,
-## other scripts only get a placeholder instance, which never runs it. Newlines
-## are flattened since cells draw a single line.
-static func _get_to_string_label(res: Resource) -> String:
-	var script: Script = res.get_script()
-	if not script or not script.is_tool() or not res.has_method(&"_to_string"):
-		return ""
-	return res.to_string().replace("\n", " ").strip_edges()
-
-
 static func create_editor(
 	owner: Control,
 	_rect: Rect2,
@@ -173,6 +163,16 @@ static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
 		if _can_display_property(prop):
 			lines.append('    "%s": %s' % [prop.name, var_to_str(res.get(prop.name))])
 	return "\n".join(lines)
+
+
+## Empty unless the script overrides _to_string() and is a @tool: in the editor,
+## other scripts only get a placeholder instance, which never runs it. Newlines
+## are flattened since cells draw a single line.
+static func _get_to_string_label(res: Resource) -> String:
+	var script: Script = res.get_script()
+	if not script or not script.is_tool() or not res.has_method(&"_to_string"):
+		return ""
+	return res.to_string().replace("\n", " ").strip_edges()
 
 
 static func _can_display_property(property_info: Dictionary) -> bool:

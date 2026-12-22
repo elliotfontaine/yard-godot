@@ -100,6 +100,46 @@ static func draw_cell(
 	canvas.draw_rect(bar, style.progress_border_color, false, 1.0 * scale)
 
 
+static func suppresses_tooltip() -> bool:
+	return true
+
+
+static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+	return float(value)
+
+
+static func handle_input(
+	event: InputEvent,
+	rect: Rect2,
+	_value: Variant,
+	column: ColumnConfig,
+	_style: CellStyle,
+	state: Dictionary,
+) -> Dictionary:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			# claim the drag; value doesn't move until motion leaves the dead zone
+			return { &"commit": false, &"state": { &"press_position": event.position } }
+		return { &"commit": true } # motion already applied the value
+
+	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		var is_dragging: bool = state.get(&"is_dragging", false)
+		var press_position: Vector2 = state.get(&"press_position", event.position)
+		if not is_dragging and event.position.distance_to(press_position) < _DRAG_DEAD_ZONE:
+			return { }
+		var new_value: Variant = _compute_drag_value(
+			event.position,
+			column,
+			rect.position.x,
+			rect.size.x,
+		)
+		if new_value == null:
+			return { }
+		return { &"value": new_value, &"commit": false, &"state": { &"is_dragging": true } }
+
+	return { }
+
+
 static func _get_covered_text(text: String, font: Font, size: int, covered_width: float) -> String:
 	var count := 0
 	while count < text.length():
@@ -150,46 +190,6 @@ static func _get_interpolated_three_colors(
 		return start_color.lerp(mid_color, clamped_t * 2.0)
 	else:
 		return mid_color.lerp(end_color, (clamped_t - 0.5) * 2.0)
-
-
-static func suppresses_tooltip() -> bool:
-	return true
-
-
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
-	return float(value)
-
-
-static func handle_input(
-	event: InputEvent,
-	rect: Rect2,
-	_value: Variant,
-	column: ColumnConfig,
-	_style: CellStyle,
-	state: Dictionary,
-) -> Dictionary:
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if event.pressed:
-			# claim the drag; value doesn't move until motion leaves the dead zone
-			return { &"commit": false, &"state": { &"press_position": event.position } }
-		return { &"commit": true } # motion already applied the value
-
-	if event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
-		var is_dragging: bool = state.get(&"is_dragging", false)
-		var press_position: Vector2 = state.get(&"press_position", event.position)
-		if not is_dragging and event.position.distance_to(press_position) < _DRAG_DEAD_ZONE:
-			return { }
-		var new_value: Variant = _compute_drag_value(
-			event.position,
-			column,
-			rect.position.x,
-			rect.size.x,
-		)
-		if new_value == null:
-			return { }
-		return { &"value": new_value, &"commit": false, &"state": { &"is_dragging": true } }
-
-	return { }
 
 
 static func _compute_drag_value(
