@@ -18,6 +18,7 @@ const BooleanCellType := Namespace.BooleanCellType
 const ColorCellType := Namespace.ColorCellType
 const ResourceCellType := Namespace.ResourceCellType
 const EnumCellType := Namespace.EnumCellType
+const InputNameCellType := Namespace.InputNameCellType
 const BitFlagsCellType := Namespace.BitFlagsCellType
 const RegistryEntryCellType := Namespace.RegistryEntryCellType
 const CollectionCellType := Namespace.CollectionCellType
@@ -418,6 +419,23 @@ func test_string_enum_choices() -> void:
 	var column := _column(TYPE_STRING, PROPERTY_HINT_ENUM, "red,green")
 	assert_dict(EnumCellType._get_choices(column)).is_equal({ "red": "red", "green": "green" })
 	assert_that(EnumCellType.get_sort_key("red", column)).is_equal("red")
+
+
+func test_input_actions_list_project_actions_before_builtin_ones() -> void:
+	const SETTING := "input/yard_test_action"
+	ProjectSettings.set_setting(SETTING, { "deadzone": 0.2, "events": [] })
+	ProjectSettings.set_setting(SETTING + ".macos", { "deadzone": 0.2, "events": [] })
+
+	var actions := InputNameCellType.get_input_actions(false)
+	var actions_with_builtin := InputNameCellType.get_input_actions(true)
+
+	ProjectSettings.set_setting(SETTING, null)
+	ProjectSettings.set_setting(SETTING + ".macos", null)
+	assert_array(actions).contains(["yard_test_action"]).not_contains(["ui_accept"])
+	assert_array(actions).not_contains(["yard_test_action.macos"])
+	assert_array(actions_with_builtin).contains(["yard_test_action", "ui_accept"])
+	assert_int(actions_with_builtin.find("yard_test_action")) \
+			.is_less(actions_with_builtin.find("ui_accept"))
 
 
 func test_bit_flags_implicit_values_follow_item_position() -> void:
