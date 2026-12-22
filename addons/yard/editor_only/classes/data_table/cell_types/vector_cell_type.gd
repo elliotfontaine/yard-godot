@@ -44,10 +44,11 @@ static func draw_cell(
 			HORIZONTAL_ALIGNMENT_LEFT,
 			resolve_text_color(column, style, _get_axis_color(canvas, axis)),
 		)
-		draw_text(
+		draw_number_with_suffix(
 			canvas,
 			slot.grow_side(SIDE_LEFT, -_get_axis_label_width(axis, font, style.font_size)),
 			format_number(value[i], column),
+			get_suffix(column),
 			font,
 			style.font_size,
 			HORIZONTAL_ALIGNMENT_LEFT,

@@ -98,6 +98,40 @@ func test_format_number_shows_values_off_the_step_as_they_are() -> void:
 	assert_str(CellType.format_number(1.3, column)).is_equal("1.3")
 
 
+func test_suffix_comes_from_the_hint_string_whatever_the_hint() -> void:
+	assert_str(CellType.get_suffix(_column(TYPE_FLOAT, PROPERTY_HINT_NONE, "suffix:°C"))) \
+			.is_equal(" °C")
+	var column := _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,1,or_greater, suffix: %")
+	assert_str(CellType.get_suffix(column)).is_equal(" %")
+	assert_bool(CellType.get_range_config(column).or_greater).is_true()
+	assert_str(CellType.get_suffix(_column(TYPE_VECTOR2, PROPERTY_HINT_NONE, "suffix:px"))) \
+			.is_equal(" px")
+	assert_str(CellType.get_suffix(_column(TYPE_INT))).is_empty()
+
+
+func test_degrees_options_show_a_degree_sign_unless_a_suffix_is_given() -> void:
+	assert_str(CellType.get_suffix(_column(TYPE_INT, PROPERTY_HINT_NONE, "degrees"))) \
+			.is_equal("°")
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-180,180,0.1,radians_as_degrees")
+	assert_str(CellType.get_suffix(column)).is_equal("°")
+	column = _column(TYPE_FLOAT, PROPERTY_HINT_NONE, "radians_as_degrees,suffix:deg")
+	assert_str(CellType.get_suffix(column)).is_equal(" deg")
+
+
+func test_only_floats_convert_radians_to_degrees() -> void:
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-180,180,0.1,radians_as_degrees")
+	assert_bool(CellType.shows_radians_as_degrees(column)).is_true()
+	assert_float(CellType.to_displayed_number(PI, column)).is_equal_approx(180.0, 0.0001)
+	assert_float(CellType.from_displayed_number(90.0, column)).is_equal_approx(PI / 2, 0.0001)
+	column = _column(TYPE_FLOAT, PROPERTY_HINT_NONE, "radians")
+	assert_bool(CellType.shows_radians_as_degrees(column)).is_true()
+	column = _column(TYPE_FLOAT, PROPERTY_HINT_NONE, "degrees")
+	assert_bool(CellType.shows_radians_as_degrees(column)).is_false()
+	column = _column(TYPE_VECTOR2, PROPERTY_HINT_NONE, "radians_as_degrees")
+	assert_bool(CellType.shows_radians_as_degrees(column)).is_false()
+	assert_float(CellType.to_displayed_number(PI, column)).is_equal(PI)
+
+
 func test_snap_number_counts_steps_from_the_range_minimum() -> void:
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "1,10,2")
 	assert_float(CellType.snap_number(4, column)).is_equal(5.0)
@@ -136,6 +170,22 @@ func test_numeric_read_editor_value() -> void:
 	line_edit.text = "abc"
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_null()
 	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_FLOAT))).is_null()
+
+
+func test_numeric_edits_radians_in_degrees_like_the_inspector() -> void:
+	var parent: Control = auto_free(Control.new())
+	add_child(parent)
+	var on_finished := func(_save: bool) -> void:
+		pass
+	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-180,180,0.1,radians_as_degrees")
+	var rect := Rect2(0, 0, 120, 30)
+	var editor: LineEdit = NumericCellType.create_editor(parent, rect, PI / 4, column, on_finished)
+	assert_str(editor.text).is_equal("45.0")
+	# The range and step apply in degrees: 45.04° rounds to 45° before going back to radians.
+	editor.text = "45.04"
+	assert_float(NumericCellType.read_editor_value(editor, column)).is_equal_approx(PI / 4, 0.0001)
+	editor.text = "400"
+	assert_float(NumericCellType.read_editor_value(editor, column)).is_equal_approx(PI, 0.0001)
 
 
 func test_numeric_int_rounds_decimal_input_like_the_inspector() -> void:
