@@ -53,17 +53,7 @@ jobs:
         os:
           - ubuntu-latest
 
-        include:
-          - version: *min_stable_version
-            os: macos-latest
-          - version: *min_stable_version
-            os: windows-latest
-          - version: *max_stable_version
-            os: macos-latest
-          - version: *max_stable_version
-            os: windows-latest
-
-    steps:
+    steps: &smoke_steps
       - name: Checkout
         uses: actions/checkout@v5
 
@@ -113,6 +103,25 @@ jobs:
             echo "::error::Godot reported an error or warning."
             exit 1
           fi
+
+  # Kept apart from the Linux smoke job so that the tests do not wait for the macOS runner queue.
+  smoke-cross-platform:
+    name: Smoke · Godot ${{ matrix.version }} / ${{ matrix.os }}
+
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: *min_stable_version
+            os: windows-latest
+          - version: *max_stable_version
+            os: windows-latest
+          - version: *max_stable_version
+            os: macos-latest
+
+    steps: *smoke_steps
 
   tests:
     name: Tests · Godot ${{ matrix.version }}
