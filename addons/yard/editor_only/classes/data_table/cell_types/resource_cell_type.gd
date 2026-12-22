@@ -3,9 +3,8 @@
 #
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/thumbnail_cell_type.gd"
-## Resource columns: a thumbnail + label (see get_label()), edited via Godot's
-## own EditorResourcePicker. Clicking away does not commit; the picker manages
-## its own commit/cancel through its popup.
+## Resource columns: a thumbnail + label (see get_label()), edited through the
+## editor's Quick Open dialog. Picking a file commits; closing the dialog cancels.
 
 const ClassUtils := Namespace.ClassUtils
 const YardSettings := Namespace.YardSettings
@@ -106,30 +105,31 @@ static func create_editor(
 	column: ColumnConfig,
 	on_finished: Callable,
 ) -> Node:
-	var editor := EditorResourcePicker.new()
+	# Not a Control: the dialog belongs to the editor, so nothing shows in the table.
+	var editor := PickedResourceHolder.new()
 	owner.add_child(editor)
-	editor.edited_resource = null
-	editor.base_type = "Resource"
-	if not column.hint_string.is_empty():
-		var valid_types := Array(column.hint_string.split(",", false)).filter(ClassUtils.is_valid)
-		if not valid_types.is_empty():
-			editor.base_type = ",".join(valid_types)
-	editor.resource_changed.connect(
-		func(_res: Resource) -> void:
-			on_finished.call(true),
-	)
 
-	for child in editor.get_children(true):
-		if child is Button and child.tooltip_text == "Quick Load":
-			child.pressed.emit()
-			break
+	var base_types: Array[StringName] = []
+	for type_name in column.hint_string.split(",", false):
+		if ClassUtils.is_valid(type_name):
+			base_types.append(StringName(type_name))
+
+	# Unlike the Quick Load button of EditorResourcePicker, popup_quick_open()
+	# also calls back when the dialog is closed, with an empty path.
+	var on_path_picked := func(path: String) -> void:
+		if not is_instance_valid(editor) or editor.is_queued_for_deletion():
+			return # The edit already ended some other way.
+		if not path.is_empty():
+			editor.resource = load(path)
+		on_finished.call(editor.resource != null)
+	EditorInterface.popup_quick_open(on_path_picked, base_types)
 
 	return editor
 
 
 static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
-	var resource_picker: EditorResourcePicker = editor
-	return resource_picker.edited_resource
+	var holder: PickedResourceHolder = editor
+	return holder.resource
 
 
 static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
@@ -160,3 +160,9 @@ static func _can_display_property(property_info: Dictionary) -> bool:
 		property_info[&"type"] not in [TYPE_CALLABLE, TYPE_SIGNAL]
 		and property_info[&"usage"] & PROPERTY_USAGE_EDITOR != 0
 	)
+
+
+## The editor node DataTable keeps while the Quick Open dialog is up: it only
+## holds the picked resource until read_editor_value() reads it back.
+class PickedResourceHolder extends Node:
+	var resource: Resource
