@@ -88,6 +88,7 @@ static func create_editor(
 		on_finished.call(true)
 	editor.dir_selected.connect(on_path_selected)
 	editor.file_selected.connect(on_path_selected)
+	editor.canceled.connect(on_finished.bind(false))
 
 	editor.popup_centered_ratio(0.55)
 	return editor
