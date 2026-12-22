@@ -12,6 +12,7 @@ const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const ColumnConfig := Namespace.ColumnConfig
 const CellStyle := Namespace.CellStyle
 const CellType := Namespace.CellType
+const NumericCellType := Namespace.NumericCellType
 const NumberCellType := Namespace.NumberCellType
 const VectorCellType := Namespace.VectorCellType
 const BooleanCellType := Namespace.BooleanCellType
@@ -51,15 +52,19 @@ func test_default_keys_are_the_value_as_text() -> void:
 	assert_that(CellType.get_filter_key(Vector2(1, 2), column)).is_equal("(1.0, 2.0)")
 	assert_str(CellType.get_tooltip(Vector2(1, 2), column)).is_equal("Vector2(1, 2)")
 
+#endregion
+
+
+#region Numeric
 
 func test_step_comes_from_the_range_hint() -> void:
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
-	assert_float(CellType.get_range_config(column).step).is_equal(0.5)
+	assert_float(NumericCellType.get_range_config(column).step).is_equal(0.5)
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
-	assert_float(CellType.get_range_config(column).step).is_equal(5.0)
-	assert_float(CellType.get_range_config(_column(TYPE_INT)).step).is_equal(1.0)
+	assert_float(NumericCellType.get_range_config(column).step).is_equal(5.0)
+	assert_float(NumericCellType.get_range_config(_column(TYPE_INT)).step).is_equal(1.0)
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,or_greater")
-	assert_float(CellType.get_range_config(column).step).is_equal(1.0)
+	assert_float(NumericCellType.get_range_config(column).step).is_equal(1.0)
 
 
 @warning_ignore("unused_parameter")
@@ -70,79 +75,80 @@ func test_float_step_falls_back_to_the_inspector_default(
 	var default_step: float = EditorInterface.get_editor_settings().get_setting(
 		"interface/inspector/default_float_step",
 	)
-	assert_float(CellType.get_range_config(_column(TYPE_FLOAT)).step).is_equal(default_step)
+	assert_float(NumericCellType.get_range_config(_column(TYPE_FLOAT)).step).is_equal(default_step)
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1,or_greater")
-	assert_float(CellType.get_range_config(column).step).is_equal(default_step)
+	assert_float(NumericCellType.get_range_config(column).step).is_equal(default_step)
 
 
 func test_format_number_shows_the_step_decimals() -> void:
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.01")
-	assert_str(CellType.format_number(1.23456, column)).is_equal("1.23")
+	assert_str(NumericCellType.format_number(1.23456, column)).is_equal("1.23")
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10,1")
-	assert_str(CellType.format_number(7, column)).is_equal("7")
+	assert_str(NumericCellType.format_number(7, column)).is_equal("7")
 
 
 func test_format_number_shows_values_off_the_step_as_they_are() -> void:
 	var column := _column(TYPE_INT, PROPERTY_HINT_RANGE, "1,10,2")
-	assert_str(CellType.format_number(3, column)).is_equal("3")
-	assert_str(CellType.format_number(2, column)).is_equal("2")
-	assert_str(CellType.format_number(400, column)).is_equal("400")
+	assert_str(NumericCellType.format_number(3, column)).is_equal("3")
+	assert_str(NumericCellType.format_number(2, column)).is_equal("2")
+	assert_str(NumericCellType.format_number(400, column)).is_equal("400")
 	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
-	assert_str(CellType.format_number(1.3, column)).is_equal("1.3")
+	assert_str(NumericCellType.format_number(1.3, column)).is_equal("1.3")
 
 
 func test_suffix_comes_from_the_hint_string_whatever_the_hint() -> void:
-	assert_str(CellType.get_suffix(_column(TYPE_FLOAT, PROPERTY_HINT_NONE, "suffix:°C"))) \
+	assert_str(NumericCellType.get_suffix(_column(TYPE_FLOAT, PROPERTY_HINT_NONE, "suffix:°C"))) \
 			.is_equal(" °C")
 	var column := _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,1,or_greater, suffix: %")
-	assert_str(CellType.get_suffix(column)).is_equal(" %")
-	assert_bool(CellType.get_range_config(column).or_greater).is_true()
-	assert_str(CellType.get_suffix(_column(TYPE_VECTOR2, PROPERTY_HINT_NONE, "suffix:px"))) \
+	assert_str(NumericCellType.get_suffix(column)).is_equal(" %")
+	assert_bool(NumericCellType.get_range_config(column).or_greater).is_true()
+	assert_str(NumericCellType.get_suffix(_column(TYPE_VECTOR2, PROPERTY_HINT_NONE, "suffix:px"))) \
 			.is_equal(" px")
-	assert_str(CellType.get_suffix(_column(TYPE_INT))).is_empty()
+	assert_str(NumericCellType.get_suffix(_column(TYPE_INT))).is_empty()
 
 
 func test_degrees_options_show_a_degree_sign_unless_a_suffix_is_given() -> void:
-	assert_str(CellType.get_suffix(_column(TYPE_INT, PROPERTY_HINT_NONE, "degrees"))) \
+	assert_str(NumericCellType.get_suffix(_column(TYPE_INT, PROPERTY_HINT_NONE, "degrees"))) \
 			.is_equal("°")
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-180,180,0.1,radians_as_degrees")
-	assert_str(CellType.get_suffix(column)).is_equal("°")
+	assert_str(NumericCellType.get_suffix(column)).is_equal("°")
 	column = _column(TYPE_FLOAT, PROPERTY_HINT_NONE, "radians_as_degrees,suffix:deg")
-	assert_str(CellType.get_suffix(column)).is_equal(" deg")
+	assert_str(NumericCellType.get_suffix(column)).is_equal(" deg")
 
 
 func test_only_floats_convert_radians_to_degrees() -> void:
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-180,180,0.1,radians_as_degrees")
-	assert_bool(CellType.shows_radians_as_degrees(column)).is_true()
-	assert_float(CellType.to_displayed_number(PI, column)).is_equal_approx(180.0, 0.0001)
-	assert_float(CellType.from_displayed_number(90.0, column)).is_equal_approx(PI / 2, 0.0001)
+	assert_bool(NumericCellType.shows_radians_as_degrees(column)).is_true()
+	assert_float(NumericCellType.to_displayed_number(PI, column)).is_equal_approx(180.0, 0.0001)
+	assert_float(NumericCellType.from_displayed_number(90.0, column)) \
+			.is_equal_approx(PI / 2, 0.0001)
 	column = _column(TYPE_FLOAT, PROPERTY_HINT_NONE, "radians")
-	assert_bool(CellType.shows_radians_as_degrees(column)).is_true()
+	assert_bool(NumericCellType.shows_radians_as_degrees(column)).is_true()
 	column = _column(TYPE_FLOAT, PROPERTY_HINT_NONE, "degrees")
-	assert_bool(CellType.shows_radians_as_degrees(column)).is_false()
+	assert_bool(NumericCellType.shows_radians_as_degrees(column)).is_false()
 	column = _column(TYPE_VECTOR2, PROPERTY_HINT_NONE, "radians_as_degrees")
-	assert_bool(CellType.shows_radians_as_degrees(column)).is_false()
-	assert_float(CellType.to_displayed_number(PI, column)).is_equal(PI)
+	assert_bool(NumericCellType.shows_radians_as_degrees(column)).is_false()
+	assert_float(NumericCellType.to_displayed_number(PI, column)).is_equal(PI)
 
 
 func test_snap_number_counts_steps_from_the_range_minimum() -> void:
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "1,10,2")
-	assert_float(CellType.snap_number(4, column)).is_equal(5.0)
-	assert_float(CellType.snap_number(5.9, column)).is_equal(5.0)
+	assert_float(NumericCellType.snap_number(4, column)).is_equal(5.0)
+	assert_float(NumericCellType.snap_number(5.9, column)).is_equal(5.0)
 	# Past the last step (9), the inspector stops at the maximum.
-	assert_float(CellType.snap_number(10, column)).is_equal(10.0)
+	assert_float(NumericCellType.snap_number(10, column)).is_equal(10.0)
 
 
 func test_snap_number_keeps_values_within_the_range() -> void:
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "1,10,2")
-	assert_float(CellType.snap_number(20, column)).is_equal(10.0)
-	assert_float(CellType.snap_number(-3, column)).is_equal(1.0)
+	assert_float(NumericCellType.snap_number(20, column)).is_equal(10.0)
+	assert_float(NumericCellType.snap_number(-3, column)).is_equal(1.0)
 	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "1,10,2,or_greater,or_less")
-	assert_float(CellType.snap_number(20, column)).is_equal(21.0)
-	assert_float(CellType.snap_number(-2, column)).is_equal(-1.0)
+	assert_float(NumericCellType.snap_number(20, column)).is_equal(21.0)
+	assert_float(NumericCellType.snap_number(-2, column)).is_equal(-1.0)
 	# Without a step, the flags start at the third element.
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10,or_greater")
-	assert_float(CellType.snap_number(15, column)).is_equal(15.0)
+	assert_float(NumericCellType.snap_number(15, column)).is_equal(15.0)
 
 #endregion
 

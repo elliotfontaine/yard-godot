@@ -63,6 +63,9 @@ const CellStyle := preload("res://addons/yard/editor_only/classes/data_table/cel
 const CellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
 )
+const TextCellType := preload(
+	"res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_type.gd"
+)
 const StringCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/string_cell_type.gd"
 )
@@ -71,6 +74,9 @@ const StringNameCellType := preload(
 )
 const MultilineCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/multiline_cell_type.gd"
+)
+const NumericCellType := preload(
+	"res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
 )
 const NumberCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/number_cell_type.gd"

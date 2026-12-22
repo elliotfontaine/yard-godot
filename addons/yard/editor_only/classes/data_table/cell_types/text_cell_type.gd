@@ -3,9 +3,8 @@
 #
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
-## Shared LineEdit-based editor for StringCellType and NumberCellType. Not used
-## directly as a handler; the two subclasses only differ in how the committed
-## text is parsed back into a value.
+## LineEdit editor shared by StringCellType, StringNameCellType and NumberCellType. Not used
+## directly as a handler.
 
 
 static func has_editor() -> bool:

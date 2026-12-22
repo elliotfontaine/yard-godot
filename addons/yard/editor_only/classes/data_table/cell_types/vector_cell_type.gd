@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
 ## Vector2/3/4 and Vector2i/3i/4i columns. Components are drawn and edited side
 ## by side, one LineEdit each.
 
