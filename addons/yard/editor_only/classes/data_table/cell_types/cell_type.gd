@@ -151,10 +151,6 @@ static func resolve_text_color(
 	return style.default_font_color
 
 
-static func resolve_texture_modulate(column: ColumnConfig, style: CellStyle) -> Color:
-	return style.readonly_texture_modulate if column.read_only else Color.WHITE
-
-
 ## The range the inspector gives a numeric column: the range hint's bounds and flags,
 ## and its step, else the editor's default float step (1 for integers).
 static func get_range_config(column: ColumnConfig) -> Dictionary:
@@ -243,57 +239,6 @@ static func snap_number(value: float, column: ColumnConfig) -> float:
 ## The stored value with as many decimals as the step has, which hides float noise.
 static func format_number(value: float, column: ColumnConfig) -> String:
 	return String.num(value, step_decimals(get_range_config(column).step))
-
-
-static func fit_texture_rect(
-	texture: Texture2D,
-	container: Rect2,
-	anchor_to_left := false,
-) -> Rect2:
-	var tex_size := texture.get_size()
-	var tex_aspect := tex_size.x / tex_size.y
-	var cell_aspect := container.size.x / container.size.y
-	var thumb_size: Vector2
-	if tex_aspect > cell_aspect:
-		thumb_size = Vector2(container.size.x, container.size.x / tex_aspect)
-	else:
-		thumb_size = Vector2(container.size.y * tex_aspect, container.size.y)
-	var offset_x := 0.0 if anchor_to_left else (container.size.x - thumb_size.x) / 2.0
-	var offset_y := (container.size.y - thumb_size.y) / 2.0
-	return Rect2(container.position + Vector2(offset_x, offset_y), thumb_size)
-
-
-static func draw_filtered_texture_rect(
-	canvas: CanvasItem,
-	pixelated_canvas_rid: RID,
-	texture: Texture2D,
-	rect: Rect2,
-	frozen_width: float,
-	modulate := Color.WHITE,
-) -> void:
-	var ratio := rect.size / texture.get_size()
-	if (
-		minf(ratio.x, ratio.y) > 1.5 * EditorInterface.get_editor_scale()
-		and rect.end.x > frozen_width
-	):
-		if texture is AtlasTexture:
-			RenderingServer.canvas_item_add_texture_rect_region(
-				pixelated_canvas_rid,
-				rect,
-				texture.get_rid(),
-				texture.region,
-				modulate,
-			)
-		else:
-			RenderingServer.canvas_item_add_texture_rect(
-				pixelated_canvas_rid,
-				rect,
-				texture.get_rid(),
-				false,
-				modulate,
-			)
-	else:
-		canvas.draw_texture_rect(texture, rect, false, modulate)
 
 
 # Editing: stateless factory. create_editor builds a fresh Node each time,
