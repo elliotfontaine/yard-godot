@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/popup_menu_cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_types/enum_cell_type.gd"
 
 const RegistryIO := Namespace.RegistryIO
 
@@ -61,7 +61,7 @@ static func create_editor(
 	on_finished: Callable,
 ) -> Node:
 	var custom_hint := RegistryIO.CustomHint.parse(column.hint_string)
-	var choices := _get_choices(custom_hint)
+	var choices := _get_registry_choices(custom_hint)
 	var allow_custom := custom_hint.suggestion
 	return popup_single_choice(owner, rect, value, column, on_finished, choices, allow_custom)
 
@@ -80,7 +80,7 @@ static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
 
 
 ## The registry's string IDs in dropdown order, each one its own label.
-static func _get_choices(custom_hint: RegistryIO.CustomHint) -> Dictionary:
+static func _get_registry_choices(custom_hint: RegistryIO.CustomHint) -> Dictionary:
 	var registry := custom_hint.load_registry()
 	if not registry:
 		return { }
