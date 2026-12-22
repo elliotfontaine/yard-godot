@@ -3,7 +3,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## Shared PopupMenu-based editor for EnumCellType, BitFlagsCellType, etc.
 ## Subclasses describe their choices in their create_editor(), then open them with
 ## popup_single_choice() or popup_multiple_choice(). The editor keeps the value being edited
