@@ -11,7 +11,7 @@ const CellType := Namespace.CellType
 const StringCellType := Namespace.StringCellType
 const StringNameCellType := Namespace.StringNameCellType
 const MultilineCellType := Namespace.MultilineCellType
-const NumericCellType := Namespace.NumericCellType
+const NumberCellType := Namespace.NumberCellType
 const VectorCellType := Namespace.VectorCellType
 const BooleanCellType := Namespace.BooleanCellType
 const RangeCellType := Namespace.RangeCellType
@@ -95,8 +95,8 @@ func test_get_cell_type_picks_the_most_specific_type() -> void:
 		[_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), MultilineCellType],
 		[_column(TYPE_STRING_NAME), StringNameCellType],
 		[_column(TYPE_STRING), StringCellType],
-		[_column(TYPE_INT), NumericCellType],
-		[_column(TYPE_FLOAT), NumericCellType],
+		[_column(TYPE_INT), NumberCellType],
+		[_column(TYPE_FLOAT), NumberCellType],
 		[_column(TYPE_VECTOR2), VectorCellType],
 		[_column(TYPE_VECTOR4I), VectorCellType],
 		[_column(TYPE_OBJECT), CellType],
@@ -111,17 +111,17 @@ func test_get_cell_type_picks_the_most_specific_type() -> void:
 
 func test_enum_suggestion_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, PROPERTY_HINT_ENUM_SUGGESTION, "1,2")
-	assert_object(column.get_cell_type()).is_same(NumericCellType)
+	assert_object(column.get_cell_type()).is_same(NumberCellType)
 
 
 func test_input_name_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, INPUT_NAME_HINT)
-	assert_object(column.get_cell_type()).is_same(NumericCellType)
+	assert_object(column.get_cell_type()).is_same(NumberCellType)
 
 
 func test_get_editor_cell_type_falls_back_to_text_editors() -> void:
 	assert_object(_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10").get_editor_cell_type()).is_same(
-		NumericCellType,
+		NumberCellType,
 	)
 	assert_object(_column(TYPE_COLOR).get_editor_cell_type()).is_same(ColorCellType)
 	assert_object(_column(TYPE_STRING).get_editor_cell_type()).is_same(StringCellType)

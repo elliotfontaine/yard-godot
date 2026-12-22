@@ -13,7 +13,7 @@ const CellType := Namespace.CellType
 const StringCellType := Namespace.StringCellType
 const StringNameCellType := Namespace.StringNameCellType
 const MultilineCellType := Namespace.MultilineCellType
-const NumericCellType := Namespace.NumericCellType
+const NumberCellType := Namespace.NumberCellType
 const VectorCellType := Namespace.VectorCellType
 const BooleanCellType := Namespace.BooleanCellType
 const RangeCellType := Namespace.RangeCellType
@@ -40,7 +40,7 @@ const CELL_TYPES_PRIORITY_LIST: Array[GDScript] = [
 	MultilineCellType,
 	StringNameCellType,
 	StringCellType,
-	NumericCellType,
+	NumberCellType,
 	VectorCellType,
 ]
 
@@ -94,14 +94,14 @@ func get_cell_type() -> GDScript:
 	return get_cached(&"cell_type", _resolve_cell_type) as GDScript
 
 
-## Like get_cell_type(), but falls back to the generic text editor (Numeric/
+## Like get_cell_type(), but falls back to the generic text editor (Number/
 ## String) for columns whose own CellType has no editor of its own (e.g. Range).
 func get_editor_cell_type() -> GDScript:
 	var handler := get_cell_type()
 	if handler.has_editor():
 		return handler
-	if NumericCellType.matches(self):
-		return NumericCellType
+	if NumberCellType.matches(self):
+		return NumberCellType
 	if StringCellType.matches(self):
 		return StringCellType
 	return handler
