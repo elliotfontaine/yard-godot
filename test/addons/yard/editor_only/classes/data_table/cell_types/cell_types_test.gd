@@ -12,7 +12,7 @@ const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const ColumnConfig := Namespace.ColumnConfig
 const CellStyle := Namespace.CellStyle
 const CellType := Namespace.CellType
-const NumericCellType := Namespace.NumericCellType
+const NumberCellType := Namespace.NumberCellType
 const VectorCellType := Namespace.VectorCellType
 const BooleanCellType := Namespace.BooleanCellType
 const ColorCellType := Namespace.ColorCellType
@@ -147,22 +147,22 @@ func test_snap_number_keeps_values_within_the_range() -> void:
 #endregion
 
 
-#region Numeric and boolean
+#region Number and boolean
 
 func test_numeric_sort_key_is_a_float() -> void:
-	assert_that(NumericCellType.get_sort_key(3, _column(TYPE_INT))).is_equal(3.0)
+	assert_that(NumberCellType.get_sort_key(3, _column(TYPE_INT))).is_equal(3.0)
 
 
 func test_numeric_read_editor_value() -> void:
 	var line_edit: LineEdit = auto_free(LineEdit.new())
 	line_edit.text = "42"
-	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_equal(42)
+	assert_that(NumberCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_equal(42)
 	line_edit.text = "4.5"
 	var float_column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-100,100,0.01")
-	assert_that(NumericCellType.read_editor_value(line_edit, float_column)).is_equal(4.5)
+	assert_that(NumberCellType.read_editor_value(line_edit, float_column)).is_equal(4.5)
 	line_edit.text = "abc"
-	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_null()
-	assert_that(NumericCellType.read_editor_value(line_edit, _column(TYPE_FLOAT))).is_null()
+	assert_that(NumberCellType.read_editor_value(line_edit, _column(TYPE_INT))).is_null()
+	assert_that(NumberCellType.read_editor_value(line_edit, _column(TYPE_FLOAT))).is_null()
 
 
 func test_numeric_edits_radians_in_degrees_like_the_inspector() -> void:
@@ -172,49 +172,49 @@ func test_numeric_edits_radians_in_degrees_like_the_inspector() -> void:
 		pass
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-180,180,0.1,radians_as_degrees")
 	var rect := Rect2(0, 0, 120, 30)
-	var editor: LineEdit = NumericCellType.create_editor(parent, rect, PI / 4, column, on_finished)
+	var editor: LineEdit = NumberCellType.create_editor(parent, rect, PI / 4, column, on_finished)
 	assert_str(editor.text).is_equal("45.0")
 	# The range and step apply in degrees: 45.04° rounds to 45° before going back to radians.
 	editor.text = "45.04"
-	assert_float(NumericCellType.read_editor_value(editor, column)).is_equal_approx(PI / 4, 0.0001)
+	assert_float(NumberCellType.read_editor_value(editor, column)).is_equal_approx(PI / 4, 0.0001)
 	editor.text = "400"
-	assert_float(NumericCellType.read_editor_value(editor, column)).is_equal_approx(PI, 0.0001)
+	assert_float(NumberCellType.read_editor_value(editor, column)).is_equal_approx(PI, 0.0001)
 
 
 func test_numeric_int_rounds_decimal_input_like_the_inspector() -> void:
 	var line_edit: LineEdit = auto_free(LineEdit.new())
 	var column := _column(TYPE_INT)
 	line_edit.text = "4.5"
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(5)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(5)
 	line_edit.text = "2.7"
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(3)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(3)
 	line_edit.text = "-4.5"
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(-4)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(-4)
 
 
 func test_numeric_rounds_input_to_the_hint_step() -> void:
 	var line_edit: LineEdit = auto_free(LineEdit.new())
 	line_edit.text = "1.3"
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(1.5)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(1.5)
 	line_edit.text = "12"
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(10)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(10)
 	line_edit.text = "4"
 	column = _column(TYPE_INT, PROPERTY_HINT_RANGE, "1,10,2")
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(5)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(5)
 
 
 func test_numeric_keeps_input_within_the_hint_range() -> void:
 	var line_edit: LineEdit = auto_free(LineEdit.new())
 	var column := _column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
 	line_edit.text = "250"
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(100)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(100)
 	line_edit.text = "-3.5"
 	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(0.0)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(0.0)
 	column = _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5,or_less")
-	assert_that(NumericCellType.read_editor_value(line_edit, column)).is_equal(-3.5)
+	assert_that(NumberCellType.read_editor_value(line_edit, column)).is_equal(-3.5)
 
 
 func test_numeric_editor_shows_floats_rounded_to_the_step() -> void:
@@ -225,9 +225,9 @@ func test_numeric_editor_shows_floats_rounded_to_the_step() -> void:
 		pass
 
 	var column := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.01")
-	var editor: LineEdit = NumericCellType.create_editor(parent, rect, 1.23456, column, on_finished)
+	var editor: LineEdit = NumberCellType.create_editor(parent, rect, 1.23456, column, on_finished)
 	assert_str(editor.text).is_equal("1.23")
-	editor = NumericCellType.create_editor(parent, rect, 42, _column(TYPE_INT), on_finished)
+	editor = NumberCellType.create_editor(parent, rect, 42, _column(TYPE_INT), on_finished)
 	assert_str(editor.text).is_equal("42")
 
 
@@ -246,7 +246,7 @@ func test_numeric_float_rounds_to_the_inspector_default_step(
 		"interface/inspector/default_float_step",
 	)
 	var column := _column(TYPE_FLOAT)
-	var editor: LineEdit = NumericCellType.create_editor(
+	var editor: LineEdit = NumberCellType.create_editor(
 		parent,
 		Rect2(0, 0, 120, 30),
 		1.234567891,
@@ -255,7 +255,7 @@ func test_numeric_float_rounds_to_the_inspector_default_step(
 	)
 	assert_str(editor.text).is_equal(String.num(1.234567891, step_decimals(default_step)))
 	editor.text = "2.718281828"
-	assert_that(NumericCellType.read_editor_value(editor, column)).is_equal(
+	assert_that(NumberCellType.read_editor_value(editor, column)).is_equal(
 		snappedf(2.718281828, default_step),
 	)
 
