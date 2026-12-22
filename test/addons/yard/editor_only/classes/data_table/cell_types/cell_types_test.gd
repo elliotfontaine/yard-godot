@@ -45,13 +45,6 @@ func _column(
 
 #region CellType
 
-func test_parse_enum_hint_string() -> void:
-	assert_dict(CellType.parse_enum_hint_string("A,B,C")).is_equal({ 0: "A", 1: "B", 2: "C" })
-	assert_dict(CellType.parse_enum_hint_string("A,B:4,C")).is_equal({ 0: "A", 4: "B", 5: "C" })
-	assert_dict(CellType.parse_enum_hint_string("Low:-1,High")).is_equal({ -1: "Low", 0: "High" })
-	assert_dict(CellType.parse_enum_hint_string("")).is_empty()
-
-
 func test_default_keys_are_the_value_as_text() -> void:
 	var column := _column(TYPE_VECTOR2)
 	assert_that(CellType.get_sort_key(Vector2(1, 2), column)).is_equal("(1.0, 2.0)")
@@ -459,6 +452,14 @@ func test_color_tooltip() -> void:
 
 
 #region Enum and bit flags
+
+func test_parse_enum_hint_string() -> void:
+	assert_dict(EnumCellType.parse_enum_hint_string("A,B,C")).is_equal({ 0: "A", 1: "B", 2: "C" })
+	assert_dict(EnumCellType.parse_enum_hint_string("A,B:4,C")).is_equal({ 0: "A", 4: "B", 5: "C" })
+	assert_dict(EnumCellType.parse_enum_hint_string("Low:-1,High")) \
+			.is_equal({ -1: "Low", 0: "High" })
+	assert_dict(EnumCellType.parse_enum_hint_string("")).is_empty()
+
 
 func test_numeric_enum_choices() -> void:
 	var column := _column(TYPE_INT, PROPERTY_HINT_ENUM, "Low,High:5")

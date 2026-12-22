@@ -357,21 +357,3 @@ static func get_filter_key(value: Variant, _column: ColumnConfig) -> Variant:
 ## translations. Cell types are static, so they can't use Object.tr().
 static func editor_tr(message: StringName) -> String:
 	return TranslationServer.get_or_add_domain(&"godot.editor").translate(message)
-
-
-## Shared enum hint_string parser: "A,B:1,C" -> {0:"A", 1:"B", 2:"C"}. Used by
-## EnumCellType directly, and by CollectionCellType after it extracts the
-## relevant sub-hint from a compound array/dictionary hint_string.
-static func parse_enum_hint_string(enum_hint_string: String) -> Dictionary[int, String]:
-	var map: Dictionary[int, String] = { }
-	var next_implicit := 0
-	for entry: String in enum_hint_string.split(",", false):
-		var colon := entry.rfind(":")
-		if colon == -1:
-			map[next_implicit] = entry
-			next_implicit += 1
-		else:
-			var explicit_val := entry.substr(colon + 1).to_int()
-			map[explicit_val] = entry.substr(0, colon)
-			next_implicit = explicit_val + 1
-	return map

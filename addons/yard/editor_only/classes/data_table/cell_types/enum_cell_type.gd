@@ -56,6 +56,22 @@ static func create_editor(
 	return popup_single_choice(owner, rect, value, column, on_finished, choices, suggestion)
 
 
+## "A,B:4,C" gives {0: "A", 4: "B", 5: "C"}.
+static func parse_enum_hint_string(enum_hint_string: String) -> Dictionary[int, String]:
+	var map: Dictionary[int, String] = { }
+	var next_implicit := 0
+	for entry: String in enum_hint_string.split(",", false):
+		var colon := entry.rfind(":")
+		if colon == -1:
+			map[next_implicit] = entry
+			next_implicit += 1
+		else:
+			var explicit_val := entry.substr(colon + 1).to_int()
+			map[explicit_val] = entry.substr(0, colon)
+			next_implicit = explicit_val + 1
+	return map
+
+
 ## Ordered value -> label pairs, cached on the column. Only numeric enums have values of their
 ## own ("A,B:4" -> {0:"A", 4:"B"}). String ones store the label itself.
 static func _get_choices(column: ColumnConfig) -> Dictionary:
