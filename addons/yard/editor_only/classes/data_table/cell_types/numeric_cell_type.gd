@@ -18,7 +18,18 @@ static func draw_cell(
 	column: ColumnConfig,
 	style: CellStyle,
 ) -> void:
-	super(canvas, rect, _get_text(value, column), column, style)
+	if value == null:
+		return
+	draw_number_with_suffix(
+		canvas,
+		rect,
+		str(_get_text(value, column)),
+		get_suffix(column),
+		resolve_font(column, style.font),
+		style.font_size,
+		column.h_alignment,
+		resolve_text_color(column, style),
+	)
 
 
 static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
@@ -40,11 +51,12 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 	var text := line_edit.text
 	if not text.is_valid_float():
 		return null
-	return type_convert(snap_number(text.to_float(), column), column.type)
+	var number := from_displayed_number(snap_number(text.to_float(), column), column)
+	return type_convert(number, column.type)
 
 
-## Floats show as many decimals as their step has.
+## Floats show as many decimals as their step has, in degrees for radians shown as degrees.
 static func _get_text(value: Variant, column: ColumnConfig) -> Variant:
 	if column.type == TYPE_FLOAT and value != null:
-		return format_number(value, column)
+		return format_number(to_displayed_number(value, column), column)
 	return value

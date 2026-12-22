@@ -21,6 +21,10 @@ const H_ALIGNMENT_MARGINS = {
 	HORIZONTAL_ALIGNMENT_CENTER: 0,
 	HORIZONTAL_ALIGNMENT_RIGHT: -5,
 }
+## As in the inspector's EditorSpinSlider: a thin space separates a number from its suffix,
+## drawn at this opacity.
+const SUFFIX_SEPARATOR := "\u2009"
+const SUFFIX_ALPHA := 0.4
 
 
 static func matches(_column: ColumnConfig) -> bool:
@@ -83,6 +87,39 @@ static func draw_text(
 	line.draw(canvas.get_canvas_item(), Vector2(rect.position.x + x_margin, top_y), color)
 
 
+## Draws a number followed by its suffix, dimmed as in the inspector. When both don't fit, the
+## number is drawn alone, cut short like any text.
+static func draw_number_with_suffix(
+	canvas: CanvasItem,
+	rect: Rect2,
+	number_text: String,
+	suffix: String,
+	font: Font,
+	font_size: int,
+	h_align: HorizontalAlignment,
+	color: Color,
+) -> void:
+	if suffix.is_empty():
+		draw_text(canvas, rect, number_text, font, font_size, h_align, color)
+		return
+	var suffix_text := SUFFIX_SEPARATOR + suffix
+	var number_width := font.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var suffix_width := font.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var x_margin: int = H_ALIGNMENT_MARGINS.get(h_align)
+	if number_width + suffix_width > rect.size.x - absf(x_margin):
+		draw_text(canvas, rect, number_text, font, font_size, h_align, color)
+		return
+	# With the same alignment, each part lands right where the other one ends.
+	var number_rect := rect.grow_side(SIDE_RIGHT, -suffix_width)
+	var suffix_rect := rect.grow_side(SIDE_LEFT, -number_width)
+	draw_text(canvas, number_rect, number_text, font, font_size, h_align, color)
+	draw_text(canvas, suffix_rect, suffix_text, font, font_size, h_align, get_suffix_color(color))
+
+
+static func get_suffix_color(text_color: Color) -> Color:
+	return Color(text_color, text_color.a * SUFFIX_ALPHA)
+
+
 static func get_text_baseline_y(
 	font: Font,
 	font_size: int,
@@ -141,6 +178,51 @@ static func get_range_config(column: ColumnConfig) -> Dictionary:
 				&"or_greater": hint_elements.has("or_greater"),
 				&"or_less": hint_elements.has("or_less"),
 			},
+	)
+
+
+## The suffix the inspector shows after a number or vector component, read from the hint
+## string whatever the hint, as the inspector does. "suffix:°C" gives " °C", the last one
+## winning. Without it, "degrees" and "radians_as_degrees" give "°".
+static func get_suffix(column: ColumnConfig) -> String:
+	return _get_number_display(column).suffix
+
+
+## Whether the inspector shows this column's radians in degrees: a float with the
+## "radians_as_degrees" option ("radians" before Godot 4.2). Its range and step are in degrees.
+## Other types only get the "°" suffix.
+static func shows_radians_as_degrees(column: ColumnConfig) -> bool:
+	return column.type == TYPE_FLOAT and _get_number_display(column).radians_as_degrees
+
+
+## A stored number as the inspector shows it: in degrees for radians shown as degrees.
+static func to_displayed_number(value: float, column: ColumnConfig) -> float:
+	return rad_to_deg(value) if shows_radians_as_degrees(column) else value
+
+
+## A number shown by the inspector as it gets stored: in radians for radians shown as degrees.
+static func from_displayed_number(value: float, column: ColumnConfig) -> float:
+	return deg_to_rad(value) if shows_radians_as_degrees(column) else value
+
+
+static func _get_number_display(column: ColumnConfig) -> Dictionary:
+	return column.get_cached(
+		&"number_display",
+		func() -> Dictionary:
+			var suffix := ""
+			var radians_as_degrees := false
+			var degrees := false
+			for element: String in column.hint_string.split(","):
+				element = element.strip_edges()
+				if element in ["radians_as_degrees", "radians"]:
+					radians_as_degrees = true
+				elif element == "degrees":
+					degrees = true
+				elif element.begins_with("suffix:"):
+					suffix = " " + element.trim_prefix("suffix:").strip_edges()
+			if (radians_as_degrees or degrees) and suffix.is_empty():
+				suffix = "°"
+			return { &"suffix": suffix, &"radians_as_degrees": radians_as_degrees },
 	)
 
 

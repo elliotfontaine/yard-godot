@@ -24,7 +24,7 @@ static func draw_cell(
 	column: ColumnConfig,
 	style: CellStyle,
 ) -> void:
-	var cell_value: float = value
+	var cell_value := to_displayed_number(value, column)
 	var range_cfg := get_range_config(column)
 	var progress: float = inverse_lerp(range_cfg.get(&"min"), range_cfg.get(&"max"), cell_value)
 	var progress_color := _get_interpolated_three_colors(
@@ -41,9 +41,9 @@ static func draw_cell(
 	var fill := Rect2(bar.position, Vector2(bar.size.x * clampf(progress, 0.0, 1.0), bar.size.y))
 
 	var x_margin_val: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_CENTER)
-	var numeric_text := format_number(cell_value, column)
+	var suffix := get_suffix(column)
 	var display_text := _get_display_text(
-		numeric_text,
+		format_number(cell_value, column) + (SUFFIX_SEPARATOR + suffix if suffix else ""),
 		style.font,
 		style.font_size,
 		rect.size.x - absf(x_margin_val),
@@ -206,4 +206,5 @@ static func _compute_drag_value(
 
 	var range_cfg := get_range_config(column)
 	var weight := (mouse_pos.x - bar_x) / bar_w
-	return snap_number(lerpf(range_cfg.get(&"min"), range_cfg.get(&"max"), weight), column)
+	var number := snap_number(lerpf(range_cfg.get(&"min"), range_cfg.get(&"max"), weight), column)
+	return from_displayed_number(number, column)
