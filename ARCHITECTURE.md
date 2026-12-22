@@ -91,7 +91,7 @@ in `DataTable`; plugin-level operations (top-level menus, file I/O) in `Registry
 ## Column and cell types
 
 `DataTable` never branches on value types. Type-specific behavior (drawing,
-editing, sorting, filtering, tooltips) lives in the `CellType` scripts under
+editing, sorting, filtering, tooltips) lives in the `CellType` subclasses under
 `classes/data_table/cell_types/`.
 
 Each column is described by a `ColumnConfig`, built from the property's type and

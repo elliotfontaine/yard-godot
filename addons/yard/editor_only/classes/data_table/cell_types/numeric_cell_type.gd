@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## Number and vector columns, which follow the inspector's range, step and suffix hints.
 
 ## As in the inspector's EditorSpinSlider: a thin space separates a number from its suffix,

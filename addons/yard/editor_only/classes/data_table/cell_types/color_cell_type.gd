@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## Color columns. Clicking away from an open editor still commits the current
 ## color (it behaves like an inline picker, despite the dialog-like buttons
 ## shown at the bottom of the cell editor).

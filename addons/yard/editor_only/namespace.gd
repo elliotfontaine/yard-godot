@@ -60,9 +60,7 @@ const EditorIconTextureButton = preload(
 const DataTable := preload("res://addons/yard/editor_only/classes/data_table/data_table.gd")
 const ColumnConfig := preload("res://addons/yard/editor_only/classes/data_table/column_config.gd")
 const CellStyle := preload("res://addons/yard/editor_only/classes/data_table/cell_style.gd")
-const CellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
-)
+const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
 const TextCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_type.gd"
 )
