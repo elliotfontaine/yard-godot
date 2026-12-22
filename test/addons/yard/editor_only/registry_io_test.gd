@@ -13,6 +13,7 @@ const RegistryIO := Namespace.RegistryIO
 
 # create_registry_file() only accepts paths under res://.
 const CREATED_REGISTRY_PATH := "res://test/fixtures/registries/created_by_test.tres"
+const REQUIRES_EDITOR := "Requires the editor: run test/tools/run_tests_in_editor.gd"
 
 var _registry: Registry
 
@@ -348,6 +349,12 @@ func test_is_valid_registry_output_path() -> void:
 	assert_bool(RegistryIO.is_valid_registry_output_path("  ")).is_false()
 
 
+func test_to_resource_path() -> void:
+	assert_str(RegistryIO.to_resource_path("res://data/items.tres")).is_equal("res://data/items.tres")
+	assert_str(RegistryIO.to_resource_path("data/items.tres")).is_equal("res://data/items.tres")
+	assert_str(RegistryIO.to_resource_path(" items.tres ")).is_equal("res://items.tres")
+
+
 func test_is_resource_class_string() -> void:
 	assert_bool(RegistryIO.is_resource_class_string("Resource")).is_true()
 	assert_bool(RegistryIO.is_resource_class_string(" Texture2D ")).is_true()
@@ -473,6 +480,20 @@ func test_create_registry_file() -> void:
 	assert_int(created._version).is_equal(Registry._REGISTRY_FORMAT_VERSION)
 	assert_bool(created.is_empty()).is_true()
 	assert_bool(created.is_property_indexed(&"price")).is_true()
+
+
+@warning_ignore("unused_parameter")
+func test_create_registry_file_registers_uid_of_path_without_prefix(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var relative_path := CREATED_REGISTRY_PATH.trim_prefix("res://")
+	assert_int(RegistryIO.create_registry_file(relative_path)).is_equal(OK)
+
+	assert_bool(FileAccess.file_exists(CREATED_REGISTRY_PATH)).is_true()
+	var uid := ResourceLoader.get_resource_uid(CREATED_REGISTRY_PATH)
+	assert_bool(ResourceUID.has_id(uid)).is_true()
+	assert_str(ResourceUID.get_id_path(uid)).is_equal(CREATED_REGISTRY_PATH)
 
 
 func test_create_registry_file_does_not_overwrite() -> void:

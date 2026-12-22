@@ -190,7 +190,7 @@ func _ready() -> void:
 	hide()
 
 
-func popup_with_state(state: RegistryDialogState, dir: String = "") -> void:
+func popup_with_state(state: RegistryDialogState, dir: String = "res://") -> void:
 	for existing_additional_ruleset_editor in _additional_scan_ruleset_editors_list:
 		scan_rulesets_tab_container.remove_child(existing_additional_ruleset_editor)
 		existing_additional_ruleset_editor.queue_free()
@@ -564,7 +564,7 @@ func _on_confirmed() -> void:
 	match _state:
 		RegistryDialogState.NEW_REGISTRY:
 			hide()
-			var registry_path := registry_path_line_edit.text.strip_edges()
+			var registry_path := RegistryIO.to_resource_path(registry_path_line_edit.text)
 			var err := RegistryIO.create_registry_file(registry_path, _build_settings())
 			if err != OK:
 				YardLogger.error(error_string(err))

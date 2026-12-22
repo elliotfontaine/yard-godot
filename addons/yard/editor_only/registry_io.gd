@@ -20,6 +20,8 @@ static func create_registry_file(path: String, settings: RegistrySettings = null
 	if path.is_empty() or not is_valid_registry_output_path(path):
 		return ERR_FILE_BAD_PATH
 
+	path = to_resource_path(path)
+
 	if ResourceLoader.exists(path):
 		return ERR_FILE_CANT_WRITE
 
@@ -35,8 +37,6 @@ static func create_registry_file(path: String, settings: RegistrySettings = null
 	if save_err != OK:
 		YardLogger.error("Could not create registry file (%s)" % error_string(save_err))
 
-	if Engine.is_editor_hint():
-		EditorInterface.get_resource_filesystem().scan()
 	return save_err
 
 
@@ -515,6 +515,15 @@ static func is_valid_registry_output_path(path: String) -> bool:
 
 	var dir_abs := "res://" + dir_rel
 	return DirAccess.dir_exists_absolute(dir_abs)
+
+
+## Returns [param path] with the [code]res://[/code] prefix. A path without it is relative to
+## [code]res://[/code], as [method is_valid_registry_output_path] reads it.
+static func to_resource_path(path: String) -> String:
+	path = path.strip_edges()
+	if path.begins_with("res://"):
+		return path
+	return "res://" + path
 
 
 ## Returns true if [param res] matches the defined [class_restrictions].
