@@ -17,6 +17,7 @@ const VectorCellType := Namespace.VectorCellType
 const BooleanCellType := Namespace.BooleanCellType
 const ColorCellType := Namespace.ColorCellType
 const ResourceCellType := Namespace.ResourceCellType
+const PathCellType := Namespace.PathCellType
 const EnumCellType := Namespace.EnumCellType
 const InputNameCellType := Namespace.InputNameCellType
 const BitFlagsCellType := Namespace.BitFlagsCellType
@@ -510,6 +511,18 @@ func test_collection_tooltip_is_indented() -> void:
 	assert_str(CollectionCellType.get_tooltip([1, [2]], column)).is_equal(
 		"[\n    1,\n    [\n        2\n    ]\n]",
 	)
+
+#endregion
+
+
+#region Paths
+
+func test_file_filters_come_from_the_hint_string() -> void:
+	var column := _column(TYPE_STRING, PROPERTY_HINT_FILE, "*.png, *.webp ; WebP Images,")
+	assert_array(PathCellType.get_file_filters(column)) \
+			.contains_exactly(["*.png", "*.webp ; WebP Images"])
+	var unfiltered_column := _column(TYPE_STRING, PROPERTY_HINT_FILE)
+	assert_array(PathCellType.get_file_filters(unfiltered_column)).is_empty()
 
 #endregion
 
