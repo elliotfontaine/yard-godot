@@ -76,6 +76,7 @@ func test_load_all_blocking() -> void:
 
 
 func test_load_all_threaded_request() -> void:
+	var _cached_entries := _shop.load_all_blocking()
 	var tracker := _shop.load_all_threaded_request()
 	assert_array(tracker.requested.values()).contains_exactly([true, true, true])
 
