@@ -9,6 +9,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_types/enum_cell_t
 ## "show_builtin" also lists the built-in ui_* actions, after the project's own, and
 ## "loose_mode" adds an empty choice and allows typing any value.
 
+const PROPERTY_HINT_INPUT_NAME := 43 # This global scope const doesn't exist in Godot 4.4
 const SHOW_BUILTIN_OPTION := "show_builtin"
 const LOOSE_MODE_OPTION := "loose_mode"
 
