@@ -2,9 +2,11 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
 ## Integer and float columns. Shares the LineEdit editor with StringCellType via
 ## TextCellType, but parses the committed text back into an int or float.
+
+const TextCellType := Namespace.TextCellType
 
 
 static func matches(column: ColumnConfig) -> bool:
@@ -36,6 +38,10 @@ static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
 	return float(value)
 
 
+static func has_editor() -> bool:
+	return true
+
+
 static func create_editor(
 	owner: Control,
 	rect: Rect2,
@@ -43,7 +49,7 @@ static func create_editor(
 	column: ColumnConfig,
 	on_finished: Callable,
 ) -> Node:
-	return super(owner, rect, _get_text(value, column), column, on_finished)
+	return TextCellType.create_editor(owner, rect, _get_text(value, column), column, on_finished)
 
 
 static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
