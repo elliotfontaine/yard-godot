@@ -165,8 +165,8 @@ const ABILITIES := "res://example/godomon/data/abilities.tres"
 @export var overworld_shiny: CompressedTexture2D
 @export var dex_footprint: CompressedTexture2D
 @export_subgroup("Metrics")
-@export var front_offset: Vector2i
-@export var back_offset: Vector2i
+@export_custom(PROPERTY_HINT_NONE, "suffix:px") var front_offset: Vector2i
+@export_custom(PROPERTY_HINT_NONE, "suffix:px") var back_offset: Vector2i
 
 @export_group("Audio")
 @export var cry: AudioStream
