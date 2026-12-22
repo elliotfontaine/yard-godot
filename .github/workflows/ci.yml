@@ -118,8 +118,11 @@ jobs:
             os: windows-latest
           - version: *max_stable_version
             os: windows-latest
-          - version: *max_stable_version
-            os: macos-latest
+          # Disabled: the macOS runners stay queued and never start on GitHub.
+          # - version: *min_stable_version
+          #   os: macos-latest
+          # - version: *max_stable_version
+          #   os: macos-latest
 
     steps: *smoke_steps
 
