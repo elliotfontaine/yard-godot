@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_types/thumbnail_cell_type.gd"
 ## Resource columns: a thumbnail + label (see get_label()), edited via Godot's
 ## own EditorResourcePicker. Clicking away does not commit; the picker manages
 ## its own commit/cancel through its popup.
@@ -34,41 +34,21 @@ static func draw_cell(
 		)
 		return
 
-	var inner := rect.grow(-2.0)
-	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
-		return
-
 	var res: Resource = value
-	var label := get_label(res)
-	var x_margin_val: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_LEFT)
-	var thumb_width := 0.0
 	var texture: Texture2D = (
 		res
 		if res is Texture2D
 		else style.get_thumbnail.call(res.resource_path, ClassUtils.get_type_name(res))
 	)
-	if texture != null:
-		var thumb_rect := fit_texture_rect(texture, inner, true)
-		thumb_rect.position.x += x_margin_val
-		thumb_width = thumb_rect.size.x
-		draw_filtered_texture_rect(
-			canvas,
-			style.pixelated_canvas_rid,
-			texture,
-			thumb_rect,
-			style.frozen_width,
-			resolve_texture_modulate(column, style),
-		)
-
-	var text_rect := inner.grow_individual(-thumb_width - x_margin_val, 0, 0, 0)
-	draw_text(
+	draw_thumbnail_and_text(
 		canvas,
-		text_rect,
-		label,
+		rect,
+		texture,
+		get_label(res),
 		resolve_font(column, style.font),
-		style.font_size,
-		column.h_alignment,
 		resolve_text_color(column, style),
+		column,
+		style,
 	)
 
 

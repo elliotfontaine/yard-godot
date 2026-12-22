@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/cell_type.gd"
+extends "res://addons/yard/editor_only/classes/data_table/cell_types/thumbnail_cell_type.gd"
 ## Path/file columns, edited via Godot's own EditorFileDialog. Only the FILE
 ## hint gets thumbnail + invalid-UID rendering; FILE_PATH/DIR fall back to
 ## plain (mono-font) text.
@@ -38,52 +38,21 @@ static func draw_cell(
 		return
 
 	var is_invalid_uid: bool = value == INVALID_UID
-	var inner := rect.grow(-2.0)
-	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
-		return
-
-	var x_margin_val: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_LEFT)
-	var thumb_width := 0.0
 	var texture: Texture2D
 	if is_invalid_uid:
 		texture = style.file_dead_icon
 	elif ResourceLoader.exists(value) and Compat.is_engine_version_equal_or_newer(4, 5):
 		texture = style.get_thumbnail.call(value)
-
-	if texture != null:
-		var thumb_rect := fit_texture_rect(texture, inner, true)
-		thumb_rect.position.x += x_margin_val
-		thumb_width = thumb_rect.size.x
-		draw_filtered_texture_rect(
-			canvas,
-			style.pixelated_canvas_rid,
-			texture,
-			thumb_rect,
-			style.frozen_width,
-			resolve_texture_modulate(column, style),
-		)
-
-	var text_rect := inner.grow_individual(-thumb_width - x_margin_val, 0, 0, 0)
-	if is_invalid_uid:
-		draw_text(
-			canvas,
-			text_rect,
-			str(value),
-			resolve_font(column, style.mono_font),
-			style.font_size,
-			column.h_alignment,
-			style.error_color,
-		)
-	else:
-		draw_text(
-			canvas,
-			text_rect,
-			str(value) if value != null else "",
-			resolve_font(column, style.mono_font),
-			style.font_size,
-			column.h_alignment,
-			resolve_text_color(column, style),
-		)
+	draw_thumbnail_and_text(
+		canvas,
+		rect,
+		texture,
+		str(value) if value != null else "",
+		resolve_font(column, style.mono_font),
+		style.error_color if is_invalid_uid else resolve_text_color(column, style),
+		column,
+		style,
+	)
 
 
 static func has_editor() -> bool:
