@@ -19,7 +19,8 @@ CellType
 ├─ NumericCellType
 │  ├─ NumberCellType     calls TextCellType.create_editor()
 │  ├─ RangeCellType
-│  └─ VectorCellType
+│  └─ MathCellType
+│     └─ VectorCellType
 ├─ ThumbnailCellType
 │  ├─ ResourceCellType
 │  └─ PathCellType
@@ -33,5 +34,6 @@ CellType
 └─ CollectionCellType    calls EnumCellType.parse_enum_hint_string(), ResourceCellType.get_label() / get_inline_summary()
 ```
 
-`TextCellType`, `NumericCellType`, `ThumbnailCellType` and `PopupMenuCellType` only
-share code: they are not in `CELL_TYPES_PRIORITY_LIST`, so no column uses them.
+`TextCellType`, `NumericCellType`, `MathCellType`, `ThumbnailCellType` and
+`PopupMenuCellType` only share code: they are not in `CELL_TYPES_PRIORITY_LIST`,
+so no column uses them.

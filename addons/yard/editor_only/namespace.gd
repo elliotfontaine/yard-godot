@@ -79,6 +79,9 @@ const NumericCellType := preload(
 const NumberCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/number_cell_type.gd"
 )
+const MathCellType := preload(
+	"res://addons/yard/editor_only/classes/data_table/cell_types/math_cell_type.gd"
+)
 const VectorCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/vector_cell_type.gd"
 )
