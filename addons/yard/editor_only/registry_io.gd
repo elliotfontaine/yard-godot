@@ -224,15 +224,20 @@ static func change_entry_uid(registry: Registry, id: StringName, new_uid: String
 	return ResourceSaver.save(registry)
 
 
-static func sync_from_scan_directories(registry: Registry) -> void:
+## Adds the resources matching the scan rulesets, removes the unmatched entries if the registry
+## asks for it, and saves the registry once if anything changed.[br][br]
+##
+## Returns the number of entries [code]"added"[/code] and [code]"removed"[/code], or an empty
+## dictionary if the registry has no scan directory or one of them does not exist.
+static func sync_from_scan_directories(registry: Registry) -> Dictionary[String, int]:
 	var settings := get_registry_settings(registry)
 	var all_scan_dirs := settings.get_all_scan_directories()
 	if all_scan_dirs.is_empty():
-		return
+		return { }
 	# Validate before applying new settings
 	for scan_dir in all_scan_dirs:
 		if not scan_dir or not DirAccess.dir_exists_absolute(scan_dir):
-			return
+			return { }
 
 	var n_added := 0
 	var n_removed := 0
@@ -293,6 +298,8 @@ static func sync_from_scan_directories(registry: Registry) -> void:
 				"Could not save %s (%s)."
 				% [registry.resource_path.get_file(), error_string(save_error)],
 			)
+
+	return { "added": n_added, "removed": n_removed }
 
 
 ## Rebuilds the property index by loading every registered resource and reading

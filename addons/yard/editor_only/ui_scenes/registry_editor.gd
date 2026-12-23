@@ -998,10 +998,38 @@ func _on_reindex_button_pressed() -> void:
 
 func _on_rescan_button_pressed() -> void:
 	var registry := registry_table_view.current_registry
-	if registry:
-		RegistryIO.sync_from_scan_directories(registry)
+	if not registry:
+		return
+
+	var rescan_text := rescan_button.text
+	rescan_button.disabled = true
+	rescan_button.text = tr("Scanning…")
+	# The scan blocks the editor: wait until a frame has drawn the button before starting it.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var result := RegistryIO.sync_from_scan_directories(registry)
+	rescan_button.text = rescan_text
+	rescan_button.disabled = false
+
 	registry_table_view.update_view()
 	_update_registries_itemlist()
+
+	var toaster := EditorInterface.get_editor_toaster()
+	var registry_name := registry.resource_path.get_file()
+	if result.is_empty():
+		toaster.push_toast(
+			tr("Could not rescan %s: a scan directory does not exist.") % registry_name,
+			EditorToaster.SEVERITY_WARNING,
+		)
+	elif result["added"] or result["removed"]:
+		toaster.push_toast(
+			tr("Rescanned %s: %d added, %d removed.")
+			% [registry_name, result["added"], result["removed"]],
+		)
+	else:
+		toaster.push_toast(
+			tr("%s is already up to date (%d entries).") % [registry_name, registry.size()]
+		)
 
 
 func _on_report_issue_button_pressed() -> void:
