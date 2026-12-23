@@ -127,13 +127,7 @@ static func add_entry(registry: Registry, uid: StringName, string_id: String = "
 	):
 		return ERR_DATABASE_CANT_WRITE
 
-	if not string_id:
-		string_id = ResourceUID.get_id_path(cache_id).get_file().get_basename().replace(",", "_")
-
-	string_id = _make_string_id_unique(registry, string_id)
-	registry._uids_to_string_ids[uid] = string_id as StringName
-	registry._string_ids_to_uids[string_id] = uid
-
+	_insert_entry(registry, uid, string_id)
 	return ResourceSaver.save(registry)
 
 
@@ -142,9 +136,7 @@ static func erase_entry(registry: Registry, id: StringName) -> Error:
 	if not uid:
 		return ERR_INVALID_PARAMETER
 
-	registry._string_ids_to_uids.erase(registry.get_string_id(uid))
-	registry._uids_to_string_ids.erase(uid)
-
+	_remove_entry(registry, uid)
 	return ResourceSaver.save(registry)
 
 
@@ -267,13 +259,15 @@ static func sync_from_scan_directories(registry: Registry) -> void:
 				],
 			)
 
-	# Add
+	# Add. The registry is saved once at the end: saving after each entry makes big scans quadratic.
 	for scan_ruleset in settings.get_compiled_rulesets():
 		for scan_dir in scan_ruleset.scan_directories:
 			for res in dir_get_matching_resources(scan_dir, scan_ruleset, scan_dir):
-				var uid := Compat.path_to_uid(res.resource_path)
+				var uid := StringName(Compat.path_to_uid(res.resource_path))
 				scanned_uids[uid] = true
-				if add_entry(registry, uid) == OK:
+				# The scan has already checked the class restrictions.
+				if is_uid_valid(uid) and not registry._uids_to_string_ids.has(uid):
+					_insert_entry(registry, uid)
 					n_added += 1
 					if n_added == 1:
 						first_added = registry.get_string_id(uid)
@@ -281,23 +275,24 @@ static func sync_from_scan_directories(registry: Registry) -> void:
 	_log.call("added", "to", n_added, first_added)
 
 	# Remove
-	if not registry._scan_remove:
-		return
-
-	for uid in registry.get_all_uids():
-		if scanned_uids.has(uid):
-			continue
-		var string_id := registry.get_string_id(uid)
-		if erase_entry(registry, StringName(uid)) == OK:
+	if registry._scan_remove:
+		for uid in registry.get_all_uids():
+			if scanned_uids.has(uid):
+				continue
 			n_removed += 1
 			if n_removed == 1:
-				first_removed = string_id
-		else:
-			YardLogger.warn(
-				"Failed to remove %s from %s." % [string_id, registry.resource_path.get_file()]
-			)
+				first_removed = registry.get_string_id(uid)
+			_remove_entry(registry, uid)
 
-	_log.call("removed", "from", n_removed, first_removed)
+		_log.call("removed", "from", n_removed, first_removed)
+
+	if n_added or n_removed:
+		var save_error := ResourceSaver.save(registry)
+		if save_error != OK:
+			YardLogger.error(
+				"Could not save %s (%s)."
+				% [registry.resource_path.get_file(), error_string(save_error)],
+			)
 
 
 ## Rebuilds the property index by loading every registered resource and reading
@@ -670,6 +665,24 @@ static func _apply_settings(registry: Registry, settings: RegistrySettings) -> E
 	_replace_indexed_properties_list(registry, props)
 
 	return OK
+
+
+## Adds [param uid] without checking it nor saving the registry. [param uid] must be valid and
+## not in the registry yet. Without [param string_id], it uses the file basename.
+static func _insert_entry(registry: Registry, uid: StringName, string_id: String = "") -> void:
+	if not string_id:
+		var path := ResourceUID.get_id_path(ResourceUID.text_to_id(uid))
+		string_id = path.get_file().get_basename().replace(",", "_")
+
+	string_id = _make_string_id_unique(registry, string_id)
+	registry._uids_to_string_ids[uid] = string_id as StringName
+	registry._string_ids_to_uids[string_id] = uid
+
+
+## Removes [param uid] without saving the registry.
+static func _remove_entry(registry: Registry, uid: StringName) -> void:
+	registry._string_ids_to_uids.erase(registry.get_string_id(uid))
+	registry._uids_to_string_ids.erase(uid)
 
 
 static func _make_string_id_unique(registry: Registry, string_id: String) -> String:
