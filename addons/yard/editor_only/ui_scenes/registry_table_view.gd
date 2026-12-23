@@ -885,12 +885,13 @@ func _add_breadcrumb_crumb(label: String, depth: int, is_current: bool) -> void:
 
 
 ## Sets a property of the resource shown in [param row_id], as an undo-able action.
+## Returns [code]true[/code] if the action was committed: it has then refreshed the view itself.
 func _apply_property_edit(
 	row_id: StringName,
 	property: StringName,
 	old_value: Variant,
 	new_value: Variant,
-) -> void:
+) -> bool:
 	var res: Resource
 	var display_id: String
 	var file_resource: Resource
@@ -906,10 +907,10 @@ func _apply_property_edit(
 		display_id = row_id
 
 	if not res:
-		return
+		return false
 	if not property in res:
 		YardLogger.error("Property %s not in resource" % property)
-		return
+		return false
 
 	if new_value == null:
 		if res.get_script():
@@ -929,7 +930,7 @@ func _apply_property_edit(
 			"Invalid type. Couldn't set %s (%s) to %s (%s)"
 			% [property, ", ".join(prop_types), var_to_str(new_value), new_value_type_name],
 		)
-		return
+		return false
 
 	var undo_redo := EditorInterface.get_editor_undo_redo()
 	undo_redo.create_action("Set %s—>%s" % [display_id, property])
@@ -940,8 +941,11 @@ func _apply_property_edit(
 		# files. The action also keeps file_resource loaded until it is saved.
 		undo_redo.add_do_method(EditorInterface, &"set_object_edited", file_resource, true)
 		undo_redo.add_undo_method(EditorInterface, &"set_object_edited", file_resource, true)
+	# The table shows a copy of the values (DataTable._rows): refresh it on redo as well as undo.
+	undo_redo.add_do_method(self, &"update_view")
 	undo_redo.add_undo_method(self, &"update_view")
 	undo_redo.commit_action()
+	return true
 
 
 func _ask_confirm_delete_entries() -> void:
@@ -1131,14 +1135,19 @@ func _on_cell_edited(
 			YardLogger.warn(
 				"String ID is read-only in sub-resource view. Go back to the main view to rename entries."
 			)
-		else:
-			_apply_property_edit(row_id, column, old_value, new_value)
-		update_view()
+			update_view()
+		elif not _apply_property_edit(row_id, column, old_value, new_value):
+			# The table already shows new_value: put the previous one back.
+			data_table.update_cell(row_id, column, old_value)
 		return
 
 	if column not in [UID_COLUMN, STRINGID_COLUMN]:
-		_apply_property_edit(row_id, column, old_value, new_value)
-	elif column == STRINGID_COLUMN and new_value:
+		if not _apply_property_edit(row_id, column, old_value, new_value):
+			# The table already shows new_value: put the previous one back.
+			data_table.update_cell(row_id, column, old_value)
+		return
+
+	if column == STRINGID_COLUMN and new_value:
 		RegistryIO.rename_entry(current_registry, row_id, new_value)
 	elif column == UID_COLUMN and new_value:
 		var uid := current_registry.get_uid(row_id)
