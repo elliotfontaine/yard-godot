@@ -5,8 +5,8 @@
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
 ## Vectors and the other math types, drawn component by component, side by side, each after
 ## its label as in the inspector. A matrix has one component per column vector.
-## AABB, Transform2D, Basis, Transform3D and Projection columns are only drawn: they have too
-## many numbers to edit in a cell, the inspector edits them. VectorCellType edits the others.
+## Matrix columns use it as is: they're only drawn, the inspector edits them. VectorCellType
+## edits the other types, one field per component.
 
 ## Each type's components in the inspector's order, mapped to the axis whose color the
 ## inspector gives their label.
@@ -27,9 +27,9 @@ const COMPONENT_AXES: Dictionary[Variant.Type, Dictionary] = {
 	TYPE_TRANSFORM3D: { "x": "x", "y": "y", "z": "z", "o": "w" },
 	TYPE_PROJECTION: { "x": "x", "y": "y", "z": "z", "w": "w" },
 }
-## The types with too many numbers to edit in a cell.
-const DISPLAY_ONLY_TYPES: Array[Variant.Type] = [
-	TYPE_AABB,
+## The types whose components are column vectors: each slot merges several fields of the
+## inspector into one vector, which a field can't edit.
+const MATRIX_TYPES: Array[Variant.Type] = [
 	TYPE_TRANSFORM2D,
 	TYPE_BASIS,
 	TYPE_TRANSFORM3D,
@@ -45,7 +45,7 @@ const LAST_COMPONENT_SUFFIX_TYPES: Array[Variant.Type] = [
 
 
 static func matches(column: ColumnConfig) -> bool:
-	return column.type in DISPLAY_ONLY_TYPES
+	return column.type in MATRIX_TYPES
 
 
 static func draw_cell(

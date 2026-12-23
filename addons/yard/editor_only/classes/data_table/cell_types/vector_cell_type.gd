@@ -3,15 +3,16 @@
 #
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/math_cell_type.gd"
-## Vector2/3/4, Vector2i/3i/4i, Rect2, Rect2i, Quaternion and Plane columns. Components are
-## drawn and edited side by side, one LineEdit each.
+## Vector2/3/4, Vector2i/3i/4i, Rect2, Rect2i, Quaternion, Plane and AABB columns: the math
+## types whose components are numbers. Components are drawn and edited side by side, one
+## LineEdit each.
 
 ## The value being edited, whose components read_editor_value() replaces.
 const VALUE_META := &"value"
 
 
 static func matches(column: ColumnConfig) -> bool:
-	return COMPONENT_AXES.has(column.type) and column.type not in DISPLAY_ONLY_TYPES
+	return COMPONENT_AXES.has(column.type) and column.type not in MATRIX_TYPES
 
 
 ## A few numbers read well as code, as in the other cells.
@@ -97,6 +98,11 @@ static func make_value(type: Variant.Type, components: Array) -> Variant:
 			return Rect2i(components[0], components[1], components[2], components[3])
 		TYPE_PLANE:
 			return Plane(components[0], components[1], components[2], components[3])
+		TYPE_AABB:
+			return AABB(
+				Vector3(components[0], components[1], components[2]),
+				Vector3(components[3], components[4], components[5]),
+			)
 	# Vectors and quaternions index their components.
 	var value: Variant = type_convert(null, type)
 	for i: int in components.size():

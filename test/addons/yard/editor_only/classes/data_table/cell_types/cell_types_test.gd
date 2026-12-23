@@ -557,6 +557,15 @@ func test_aabb_lists_its_six_numbers_like_the_inspector() -> void:
 	assert_array(MathCellType.get_components(aabb, column)).is_equal([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
 
 
+func test_aabb_editor_edits_position_and_size() -> void:
+	var column := _column(TYPE_AABB, PROPERTY_HINT_RANGE, "-100,100,0.5")
+	var editor := _vector_editor(AABB(Vector3(1, 2, 3), Vector3(4, 5, 6)), column)
+	assert_array(_field_texts(editor)).is_equal(["1.0", "2.0", "3.0", "4.0", "5.0", "6.0"])
+	(editor.get_child(4) as LineEdit).text = "7.3"
+	assert_that(VectorCellType.read_editor_value(editor, column)) \
+			.is_equal(AABB(Vector3(1, 2, 3), Vector3(4, 7.5, 6)))
+
+
 func test_matrix_component_shows_the_numbers_of_its_vector() -> void:
 	var column := _column(TYPE_BASIS, PROPERTY_HINT_RANGE, "-1,1,0.001")
 	assert_str(MathCellType.format_component(Vector3(1, 0.70710678, 0), column)) \
@@ -573,7 +582,7 @@ func test_transform_suffix_only_follows_the_origin() -> void:
 	assert_str(MathCellType.get_component_suffix(column, 0)).is_equal(" m")
 
 
-func test_display_only_tooltip_shows_every_component_in_full() -> void:
+func test_matrix_tooltip_shows_every_component_in_full() -> void:
 	var transform := Transform2D(Vector2(1, 2), Vector2(3, 4), Vector2(5, 6))
 	assert_str(MathCellType.get_tooltip(transform, _column(TYPE_TRANSFORM2D))) \
 			.is_equal("x: (1.0, 2.0)\ny: (3.0, 4.0)\no: (5.0, 6.0)")
