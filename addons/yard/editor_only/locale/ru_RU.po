@@ -325,6 +325,22 @@ msgstr ""
 "Переупорядочивает столбцы так, чтобы свойства родительского класса отображались перед свойствами подклассов.\n"
 "По умолчанию столбцы следуют порядку инспектора (свойства подкласса первыми)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Scanning…"
+msgstr "Сканирование…"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not rescan %s: a scan directory does not exist."
+msgstr "Не удалось пересканировать %s: директория сканирования не существует."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Rescanned %s: %d added, %d removed."
+msgstr "%s пересканирован: добавлено %d, удалено %d."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "%s is already up to date (entries: %d)."
+msgstr "%s уже актуален (записей: %d)."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "Новый реестр…"

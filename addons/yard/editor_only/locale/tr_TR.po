@@ -326,6 +326,22 @@ msgstr ""
 "Sütunları, üst sınıf özelliklerinin alt sınıf özelliklerinden önce görünmesi için yeniden sıralar.\n"
 "Varsayılan olarak sütunlar inspector sırasını takip eder (alt sınıf özellikleri önce)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Scanning…"
+msgstr "Taranıyor…"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not rescan %s: a scan directory does not exist."
+msgstr "%s yeniden taranamadı: taranacak bir dizin mevcut değil."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Rescanned %s: %d added, %d removed."
+msgstr "%s yeniden tarandı: %d eklendi, %d kaldırıldı."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "%s is already up to date (entries: %d)."
+msgstr "%s zaten güncel (%d girdi)."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "Yeni kayıt defteri…"

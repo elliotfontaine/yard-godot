@@ -322,6 +322,22 @@ msgstr ""
 "Reorder columns so parent class properties appear before subclass ones.\n"
 "By default, columns follow the inspector order (subclass properties first)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Scanning…"
+msgstr "Scanning…"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not rescan %s: a scan directory does not exist."
+msgstr "Could not rescan %s: a scan directory does not exist."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Rescanned %s: %d added, %d removed."
+msgstr "Rescanned %s: %d added, %d removed."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "%s is already up to date (entries: %d)."
+msgstr "%s is already up to date (entries: %d)."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "New Registry..."

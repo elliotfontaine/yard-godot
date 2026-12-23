@@ -313,6 +313,22 @@ msgstr ""
 "重新排列列，使父类属性显示在子类属性之前。\n"
 "默认情况下，列遵循检查器顺序（子类属性优先）。"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Scanning…"
+msgstr "正在扫描…"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not rescan %s: a scan directory does not exist."
+msgstr "无法重新扫描 %s：扫描目录不存在。"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Rescanned %s: %d added, %d removed."
+msgstr "已重新扫描 %s：添加 %d 个条目，删除 %d 个。"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "%s is already up to date (entries: %d)."
+msgstr "%s 已是最新（共 %d 个条目）。"
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "新建注册表…"

@@ -324,6 +324,22 @@ msgstr ""
 "Zmienia kolejność kolumn tak, aby właściwości klasy nadrzędnej pojawiały się przed właściwościami podklas.\n"
 "Domyślnie kolumny odpowiadają kolejności inspektora (właściwości podklasy jako pierwsze)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Scanning…"
+msgstr "Skanowanie…"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not rescan %s: a scan directory does not exist."
+msgstr "Nie można ponownie przeskanować %s: katalog do skanowania nie istnieje."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Rescanned %s: %d added, %d removed."
+msgstr "Ponownie przeskanowano %s: dodano %d, usunięto %d."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "%s is already up to date (entries: %d)."
+msgstr "%s jest już aktualny (liczba wpisów: %d)."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "Nowy rejestr…"

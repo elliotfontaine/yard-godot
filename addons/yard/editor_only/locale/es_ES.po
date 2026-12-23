@@ -331,6 +331,22 @@ msgstr ""
 "Reordena las columnas para que las propiedades de la clase padre aparezcan antes que las de las subclases.\n"
 "Por defecto, las columnas siguen el orden del inspector (propiedades de la subclase primero)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Scanning…"
+msgstr "Analizando…"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not rescan %s: a scan directory does not exist."
+msgstr "No se pudo reanalizar %s: un directorio a analizar no existe."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Rescanned %s: %d added, %d removed."
+msgstr "%s reanalizado (entradas añadidas: %d, eliminadas: %d)."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "%s is already up to date (entries: %d)."
+msgstr "%s ya está actualizado (entradas: %d)."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "Nuevo registro…"

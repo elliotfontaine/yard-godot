@@ -1028,7 +1028,7 @@ func _on_rescan_button_pressed() -> void:
 		)
 	else:
 		toaster.push_toast(
-			tr("%s is already up to date (%d entries).") % [registry_name, registry.size()]
+			tr("%s is already up to date (entries: %d).") % [registry_name, registry.size()]
 		)
 
 

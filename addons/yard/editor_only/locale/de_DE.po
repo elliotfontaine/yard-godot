@@ -331,6 +331,22 @@ msgstr ""
 "Spalten neu anordnen, sodass Eigenschaften der Elternklasse vor denen der Unterklassen erscheinen.\n"
 "Standardmäßig folgen die Spalten der Inspektor-Reihenfolge (Unterklassen-Eigenschaften zuerst)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Scanning…"
+msgstr "Wird gescannt…"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not rescan %s: a scan directory does not exist."
+msgstr "%s konnte nicht erneut gescannt werden: Ein Scan-Verzeichnis existiert nicht."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Rescanned %s: %d added, %d removed."
+msgstr "%s erneut gescannt: %d hinzugefügt, %d entfernt."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "%s is already up to date (entries: %d)."
+msgstr "%s ist bereits auf dem neuesten Stand (Einträge: %d)."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "Neue Registrierung…"
