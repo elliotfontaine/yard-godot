@@ -262,8 +262,8 @@ static func sync_from_scan_directories(registry: Registry) -> void:
 	# Add. The registry is saved once at the end: saving after each entry makes big scans quadratic.
 	for scan_ruleset in settings.get_compiled_rulesets():
 		for scan_dir in scan_ruleset.scan_directories:
-			for res in dir_get_matching_resources(scan_dir, scan_ruleset, scan_dir):
-				var uid := StringName(Compat.path_to_uid(res.resource_path))
+			for path in dir_get_matching_resource_paths(scan_dir, scan_ruleset, scan_dir):
+				var uid := StringName(Compat.path_to_uid(path))
 				scanned_uids[uid] = true
 				# The scan has already checked the class restrictions.
 				if is_uid_valid(uid) and not registry._uids_to_string_ids.has(uid):
@@ -432,16 +432,19 @@ static func dir_has_matching_resource(
 	return false
 
 
+## Returns the paths of the resources of [param path] that match [param scan_ruleset]. Files are
+## loaded only to check the ruleset's class restrictions.[br][br]
+##
 ## NOTE: Only one of the ruleset's scan directories can be checked at a time! When multiple are
 ## defined, they should be iterated through in a parent scope.
-static func dir_get_matching_resources(
+static func dir_get_matching_resource_paths(
 	path: String,
 	scan_ruleset: RegistryScanRuleset,
 	base_scan_dir: String,
 	ignore_scan_filters: bool = false,
 	compiled_re_in: RegEx = null,
 	compiled_re_ex: RegEx = null,
-) -> Array[Resource]:
+) -> PackedStringArray:
 	var recursive := scan_ruleset.recursive_scan
 	var re_include := _compile_regex(scan_ruleset.scan_regex_include) if not compiled_re_in else compiled_re_in
 	var re_exclude := _compile_regex(scan_ruleset.scan_regex_exclude) if not compiled_re_ex else compiled_re_ex
@@ -451,7 +454,7 @@ static func dir_get_matching_resources(
 
 	dir.list_dir_begin()
 	var next: String = dir.get_next()
-	var matching_resources: Array[Resource] = []
+	var matching_paths := PackedStringArray()
 
 	while next != "":
 		var abs_next_path: String = dir.get_current_dir().path_join(next)
@@ -464,7 +467,7 @@ static func dir_get_matching_resources(
 			recursive and dir.current_is_dir()
 			and (ignore_scan_filters or _path_passes_scan_filters(rel_next_path, null, re_exclude))
 		):
-			matching_resources += dir_get_matching_resources(
+			matching_paths += dir_get_matching_resource_paths(
 				abs_next_path,
 				scan_ruleset,
 				base_scan_dir,
@@ -484,14 +487,19 @@ static func dir_get_matching_resources(
 				)
 			)
 		):
-			var res := load(abs_next_path)
-			if does_resource_match_class_restrictions(res, scan_ruleset.class_restrictions):
-				matching_resources.append(res)
+			if (
+				scan_ruleset.class_restrictions.is_empty()
+				or does_resource_match_class_restrictions(
+					load(abs_next_path),
+					scan_ruleset.class_restrictions,
+				)
+			):
+				matching_paths.append(abs_next_path)
 
 		next = dir.get_next()
 
 	dir.list_dir_end()
-	return matching_resources
+	return matching_paths
 
 
 static func is_valid_registry_output_path(path: String) -> bool:

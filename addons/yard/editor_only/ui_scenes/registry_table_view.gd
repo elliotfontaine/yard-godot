@@ -214,16 +214,16 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 
 		elif path.ends_with("/"):
 			for scan_ruleset in scan_rulesets:
-				var matching_resources := RegistryIO.dir_get_matching_resources(
+				var matching_paths := RegistryIO.dir_get_matching_resource_paths(
 					path,
 					scan_ruleset,
 					"",
 					true,
 				)
-				for res in matching_resources:
+				for matching_path in matching_paths:
 					var status := RegistryIO.add_entry(
 						current_registry,
-						Compat.path_to_uid(res.resource_path),
+						Compat.path_to_uid(matching_path),
 					)
 					n_added += int(status == OK)
 
