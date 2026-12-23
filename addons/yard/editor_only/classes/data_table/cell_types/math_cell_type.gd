@@ -3,18 +3,26 @@
 #
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
-## Vector columns, drawn component by component, side by side, each after its axis label as
-## in the inspector.
+## Vectors and the other math types, drawn component by component, side by side, each after
+## its label as in the inspector.
 
-const COMPONENT_COUNTS: Dictionary[Variant.Type, int] = {
-	TYPE_VECTOR2: 2,
-	TYPE_VECTOR2I: 2,
-	TYPE_VECTOR3: 3,
-	TYPE_VECTOR3I: 3,
-	TYPE_VECTOR4: 4,
-	TYPE_VECTOR4I: 4,
+## Each type's components in the inspector's order, mapped to the axis whose color the
+## inspector gives their label.
+const COMPONENT_AXES: Dictionary[Variant.Type, Dictionary] = {
+	TYPE_VECTOR2: { "x": "x", "y": "y" },
+	TYPE_VECTOR2I: { "x": "x", "y": "y" },
+	TYPE_VECTOR3: { "x": "x", "y": "y", "z": "z" },
+	TYPE_VECTOR3I: { "x": "x", "y": "y", "z": "z" },
+	TYPE_VECTOR4: { "x": "x", "y": "y", "z": "z", "w": "w" },
+	TYPE_VECTOR4I: { "x": "x", "y": "y", "z": "z", "w": "w" },
+	TYPE_RECT2: { "x": "x", "y": "y", "w": "x", "h": "y" },
+	TYPE_RECT2I: { "x": "x", "y": "y", "w": "x", "h": "y" },
+	TYPE_QUATERNION: { "x": "x", "y": "y", "z": "z", "w": "w" },
+	TYPE_PLANE: { "x": "x", "y": "y", "z": "z", "d": "w" },
 }
-const AXES: Array[String] = ["x", "y", "z", "w"]
+## The types whose suffix the inspector only shows after their last component: a plane's
+## distance.
+const LAST_COMPONENT_SUFFIX_TYPES: Array[Variant.Type] = [TYPE_PLANE]
 
 
 static func draw_cell(
@@ -24,27 +32,26 @@ static func draw_cell(
 	column: ColumnConfig,
 	style: CellStyle,
 ) -> void:
-	if value == null:
-		return
-	var count := _get_count(column)
+	var components := get_components(value, column)
+	var labels := get_labels(column)
 	var font := resolve_font(column, style.font)
-	for i: int in count:
-		var slot := _get_slot_rect(rect, i, count)
-		var axis: String = AXES[i]
+	for i: int in components.size():
+		var slot := _get_slot_rect(rect, i, components.size())
+		var label: String = labels[i]
 		draw_text(
 			canvas,
 			slot,
-			axis,
+			label,
 			font,
 			style.font_size,
 			HORIZONTAL_ALIGNMENT_LEFT,
-			resolve_text_color(column, style, _get_axis_color(canvas, axis)),
+			resolve_text_color(column, style, _get_label_color(canvas, column, i)),
 		)
 		draw_number_with_suffix(
 			canvas,
-			slot.grow_side(SIDE_LEFT, -_get_axis_label_width(axis, font, style.font_size)),
-			format_number(value[i], column),
-			get_suffix(column),
+			slot.grow_side(SIDE_LEFT, -_get_label_width(label, font, style.font_size)),
+			format_number(components[i], column),
+			get_component_suffix(column, i),
 			font,
 			style.font_size,
 			HORIZONTAL_ALIGNMENT_LEFT,
@@ -53,26 +60,49 @@ static func draw_cell(
 
 
 static func get_sort_key(value: Variant, column: ColumnConfig) -> Variant:
-	var components: Array = []
-	for i: int in _get_count(column):
+	return get_components(value, column)
+
+
+## The labels of the column's components, as the inspector shows them.
+static func get_labels(column: ColumnConfig) -> Array:
+	return COMPONENT_AXES[column.type].keys()
+
+
+## The value's components, in the inspector's order. Empty when the value isn't of the
+## column's type, as when it's null.
+static func get_components(value: Variant, column: ColumnConfig) -> Array:
+	if typeof(value) != column.type:
+		return []
+	match column.type:
+		TYPE_RECT2, TYPE_RECT2I:
+			return [value.position.x, value.position.y, value.size.x, value.size.y]
+		TYPE_PLANE:
+			return [value.x, value.y, value.z, value.d]
+	# Vectors and quaternions index their components.
+	var components := []
+	for i: int in COMPONENT_AXES[column.type].size():
 		components.append(value[i])
 	return components
 
 
-static func _get_count(column: ColumnConfig) -> int:
-	return COMPONENT_COUNTS[column.type]
+## The suffix after a component: the hint's, which some types only show after their last one.
+static func get_component_suffix(column: ColumnConfig, index: int) -> String:
+	if column.type in LAST_COMPONENT_SUFFIX_TYPES and index < get_labels(column).size() - 1:
+		return ""
+	return get_suffix(column)
 
 
-## The inspector's vector editors draw their axis labels in this color, at half opacity.
-static func _get_axis_color(canvas: CanvasItem, axis: String) -> Color:
+## The inspector draws a component's label in its axis color, at half opacity.
+static func _get_label_color(canvas: CanvasItem, column: ColumnConfig, index: int) -> Color:
+	var axis: String = COMPONENT_AXES[column.type].values()[index]
 	var axis_color: Color = canvas.get_theme_color(StringName("property_color_" + axis), &"Editor")
 	return axis_color * Color(1, 1, 1, 0.5)
 
 
-## Horizontal space the axis label takes at the start of its slot, left margin included.
-static func _get_axis_label_width(axis: String, font: Font, font_size: int) -> float:
+## Horizontal space a label takes at the start of its slot, left margin included.
+static func _get_label_width(label: String, font: Font, font_size: int) -> float:
 	var x_margin: int = H_ALIGNMENT_MARGINS[HORIZONTAL_ALIGNMENT_LEFT]
-	return x_margin + font.get_string_size(axis, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	return x_margin + font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
 static func _get_slot_rect(rect: Rect2, index: int, count: int) -> Rect2:

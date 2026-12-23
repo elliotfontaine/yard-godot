@@ -3,12 +3,15 @@
 #
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/math_cell_type.gd"
-## Vector2/3/4 and Vector2i/3i/4i columns. Components are drawn and edited side
-## by side, one LineEdit each.
+## Vector2/3/4, Vector2i/3i/4i, Rect2, Rect2i, Quaternion and Plane columns. Components are
+## drawn and edited side by side, one LineEdit each.
+
+## The value being edited, whose components read_editor_value() replaces.
+const VALUE_META := &"value"
 
 
 static func matches(column: ColumnConfig) -> bool:
-	return COMPONENT_COUNTS.has(column.type)
+	return COMPONENT_AXES.has(column.type)
 
 
 static func has_editor() -> bool:
@@ -22,9 +25,9 @@ static func create_editor(
 	column: ColumnConfig,
 	on_finished: Callable,
 ) -> Node:
-	var vector: Variant = type_convert(value, column.type)
+	var edited_value: Variant = type_convert(value, column.type)
 	var editor := HBoxContainer.new()
-	editor.set_meta(&"vector", vector)
+	editor.set_meta(VALUE_META, edited_value)
 	editor.add_theme_constant_override(&"separation", 0)
 	owner.add_child(editor)
 	editor.position = rect.position
@@ -41,12 +44,13 @@ static func create_editor(
 			viewport.gui_focus_changed.disconnect(finish_if_focus_left),
 	)
 
-	var count := _get_count(column)
-	for i: int in count:
+	var components := get_components(edited_value, column)
+	var labels := get_labels(column)
+	for i: int in components.size():
 		var line_edit := LineEdit.new()
 		editor.add_child(line_edit)
-		_add_axis_label(line_edit, AXES[i])
-		line_edit.text = format_number(vector[i], column)
+		_add_label(line_edit, labels[i], _get_label_color(line_edit, column, i))
+		line_edit.text = format_number(components[i], column)
 		line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		line_edit.add_theme_constant_override(&"minimum_character_width", 2)
@@ -61,7 +65,9 @@ static func create_editor(
 		)
 		line_edit.select_all_on_focus = true
 
-	var focused_field: LineEdit = editor.get_child(_get_clicked_index(owner, rect, count))
+	var focused_field: LineEdit = editor.get_child(
+		_get_clicked_index(owner, rect, components.size()),
+	)
 	focused_field.grab_focus()
 	focused_field.select_all()
 	return editor
@@ -69,35 +75,49 @@ static func create_editor(
 
 ## Components whose text doesn't parse keep their previous value.
 static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
-	var vector: Variant = editor.get_meta(&"vector")
+	var components := get_components(editor.get_meta(VALUE_META), column)
 	for i: int in editor.get_child_count():
 		var text := (editor.get_child(i) as LineEdit).text.strip_edges()
-		if not text.is_valid_float():
-			continue
-		vector[i] = snap_number(text.to_float(), column)
-	return vector
+		if text.is_valid_float():
+			components[i] = snap_number(text.to_float(), column)
+	return make_value(column.type, components)
 
 
-## Draws the axis label inside the field, where draw_cell puts it, and starts the
-## text right after it, so editing doesn't move the label or the value.
-static func _add_axis_label(line_edit: LineEdit, axis: String) -> void:
+## The value made of these components: the reverse of get_components().
+static func make_value(type: Variant.Type, components: Array) -> Variant:
+	match type:
+		TYPE_RECT2:
+			return Rect2(components[0], components[1], components[2], components[3])
+		TYPE_RECT2I:
+			return Rect2i(components[0], components[1], components[2], components[3])
+		TYPE_PLANE:
+			return Plane(components[0], components[1], components[2], components[3])
+	# Vectors and quaternions index their components.
+	var value: Variant = type_convert(null, type)
+	for i: int in components.size():
+		value[i] = components[i]
+	return value
+
+
+## Draws the label inside the field, where draw_cell puts it, and starts the text right
+## after it, so editing doesn't move the label or the value.
+static func _add_label(line_edit: LineEdit, label: String, color: Color) -> void:
 	var font := line_edit.get_theme_font(&"font")
 	var font_size := line_edit.get_theme_font_size(&"font_size")
-	var axis_color := _get_axis_color(line_edit, axis)
 	var x_margin: int = H_ALIGNMENT_MARGINS[HORIZONTAL_ALIGNMENT_LEFT]
 	var style := line_edit.get_theme_stylebox(&"normal").duplicate() as StyleBox
-	style.content_margin_left = _get_axis_label_width(axis, font, font_size) + x_margin
+	style.content_margin_left = _get_label_width(label, font, font_size) + x_margin
 	line_edit.add_theme_stylebox_override(&"normal", style)
 	line_edit.draw.connect(
 		func() -> void:
 			draw_text(
 				line_edit,
 				Rect2(Vector2.ZERO, line_edit.size),
-				axis,
+				label,
 				font,
 				font_size,
 				HORIZONTAL_ALIGNMENT_LEFT,
-				axis_color,
+				color,
 			),
 	)
 

@@ -102,6 +102,10 @@ func test_get_cell_type_picks_the_most_specific_type() -> void:
 		[_column(TYPE_FLOAT), NumberCellType],
 		[_column(TYPE_VECTOR2), VectorCellType],
 		[_column(TYPE_VECTOR4I), VectorCellType],
+		[_column(TYPE_RECT2), VectorCellType],
+		[_column(TYPE_RECT2I), VectorCellType],
+		[_column(TYPE_QUATERNION), VectorCellType],
+		[_column(TYPE_PLANE), VectorCellType],
 		[_column(TYPE_OBJECT), CellType],
 	]
 	for expected: Array in expected_cell_types:

@@ -14,6 +14,7 @@ const CellStyle := Namespace.CellStyle
 const CellType := Namespace.CellType
 const NumericCellType := Namespace.NumericCellType
 const NumberCellType := Namespace.NumberCellType
+const MathCellType := Namespace.MathCellType
 const VectorCellType := Namespace.VectorCellType
 const BooleanCellType := Namespace.BooleanCellType
 const ColorCellType := Namespace.ColorCellType
@@ -67,6 +68,27 @@ func _pick_color(editor: ColorCellType.EditedColor, color: Color) -> void:
 	var picker := editor.button.get_picker()
 	picker.color = color
 	picker.color_changed.emit(color)
+
+
+## Opens the editor of a vector-like cell, which saves nothing.
+func _vector_editor(value: Variant, column: ColumnConfig) -> HBoxContainer:
+	var parent: Control = auto_free(Control.new())
+	add_child(parent)
+	return VectorCellType.create_editor(
+		parent,
+		Rect2(0, 0, 240, 30),
+		value,
+		column,
+		func(_save: bool) -> void:
+			pass,
+	)
+
+
+func _field_texts(editor: HBoxContainer) -> Array[String]:
+	var texts: Array[String] = []
+	for line_edit: LineEdit in editor.get_children():
+		texts.append(line_edit.text)
+	return texts
 
 
 #region CellType
@@ -461,6 +483,55 @@ func test_vector_editor_keeps_components_that_do_not_parse() -> void:
 	(editor.get_child(0) as LineEdit).text = "0.5"
 	(editor.get_child(1) as LineEdit).text = "abc"
 	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Vector2(0.5, 0))
+
+
+func test_math_types_list_their_components_like_the_inspector() -> void:
+	assert_array(MathCellType.get_labels(_column(TYPE_RECT2I))).is_equal(["x", "y", "w", "h"])
+	assert_array(MathCellType.get_labels(_column(TYPE_PLANE))).is_equal(["x", "y", "z", "d"])
+	assert_array(VectorCellType.get_sort_key(Rect2i(1, 2, 3, 4), _column(TYPE_RECT2I))) \
+			.is_equal([1, 2, 3, 4])
+	assert_array(VectorCellType.get_sort_key(Plane(0, 1, 0, 2.5), _column(TYPE_PLANE))) \
+			.is_equal([0.0, 1.0, 0.0, 2.5])
+	assert_array(MathCellType.get_components(null, _column(TYPE_QUATERNION))).is_empty()
+
+
+func test_plane_suffix_only_follows_the_distance() -> void:
+	var column := _column(TYPE_PLANE, PROPERTY_HINT_NONE, "suffix:m")
+	assert_str(MathCellType.get_component_suffix(column, 0)).is_empty()
+	assert_str(MathCellType.get_component_suffix(column, 3)).is_equal(" m")
+	column = _column(TYPE_RECT2, PROPERTY_HINT_NONE, "suffix:px")
+	assert_str(MathCellType.get_component_suffix(column, 0)).is_equal(" px")
+
+
+func test_rect_editor_edits_position_and_size() -> void:
+	var column := _column(TYPE_RECT2, PROPERTY_HINT_RANGE, "0,100,0.5")
+	var editor := _vector_editor(Rect2(1, 2, 3, 4), column)
+	assert_array(_field_texts(editor)).is_equal(["1.0", "2.0", "3.0", "4.0"])
+	(editor.get_child(2) as LineEdit).text = "7.3"
+	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Rect2(1, 2, 7.5, 4))
+
+
+func test_int_rect_editor_rounds_decimal_input_like_the_inspector() -> void:
+	var column := _column(TYPE_RECT2I)
+	var editor := _vector_editor(Rect2i(1, 2, 3, 4), column)
+	assert_array(_field_texts(editor)).is_equal(["1", "2", "3", "4"])
+	(editor.get_child(3) as LineEdit).text = "5.6"
+	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Rect2i(1, 2, 3, 6))
+
+
+func test_plane_and_quaternion_editors_edit_their_four_numbers() -> void:
+	var column := _column(TYPE_PLANE, PROPERTY_HINT_RANGE, "-10,10,0.01")
+	var editor := _vector_editor(Plane(0, 1, 0, 2.5), column)
+	assert_array(_field_texts(editor)).is_equal(["0.0", "1.0", "0.0", "2.5"])
+	(editor.get_child(3) as LineEdit).text = "-1"
+	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Plane(0, 1, 0, -1))
+
+	column = _column(TYPE_QUATERNION, PROPERTY_HINT_RANGE, "-1,1,0.001")
+	editor = _vector_editor(null, column)
+	assert_array(_field_texts(editor)).is_equal(["0.0", "0.0", "0.0", "1.0"])
+	(editor.get_child(1) as LineEdit).text = "0.5"
+	assert_that(VectorCellType.read_editor_value(editor, column)) \
+			.is_equal(Quaternion(0, 0.5, 0, 1))
 
 #endregion
 

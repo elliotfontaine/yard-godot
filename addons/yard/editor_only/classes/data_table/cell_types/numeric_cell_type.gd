@@ -3,12 +3,21 @@
 #
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
-## Number and vector columns, which follow the inspector's range, step and suffix hints.
+## Number, vector and other math type columns, which follow the inspector's range, step and
+## suffix hints.
 
 ## As in the inspector's EditorSpinSlider: a thin space separates a number from its suffix,
 ## drawn at this opacity.
 const SUFFIX_SEPARATOR := "\u2009"
 const SUFFIX_ALPHA := 0.4
+## The types made of integers, which the inspector steps by 1 by default.
+const INTEGER_TYPES: Array[Variant.Type] = [
+	TYPE_INT,
+	TYPE_VECTOR2I,
+	TYPE_VECTOR3I,
+	TYPE_VECTOR4I,
+	TYPE_RECT2I,
+]
 
 
 ## Draws a number followed by its suffix, dimmed as in the inspector. When both don't fit, the
@@ -56,7 +65,7 @@ static func get_range_config(column: ColumnConfig) -> Dictionary:
 			var step := 1.0
 			if hint_elements.size() > 2 and hint_elements[2].is_valid_float():
 				step = hint_elements[2].to_float()
-			elif column.type not in [TYPE_INT, TYPE_VECTOR2I, TYPE_VECTOR3I, TYPE_VECTOR4I]:
+			elif column.type not in INTEGER_TYPES:
 				step = EditorInterface.get_editor_settings().get_setting(
 					"interface/inspector/default_float_step",
 				)
@@ -96,7 +105,8 @@ static func from_displayed_number(value: float, column: ColumnConfig) -> float:
 
 ## A number as the inspector stores it: rounded to the step, counted from the range's
 ## minimum, and kept within the range unless the hint has "or_greater" or "or_less".
-## Vector components can go past the range: the inspector only takes its step.
+## Components of vectors and other math types can go past the range: the inspector only takes
+## its step.
 static func snap_number(value: float, column: ColumnConfig) -> float:
 	var range_config := get_range_config(column)
 	if column.property_hint != PROPERTY_HINT_RANGE:
