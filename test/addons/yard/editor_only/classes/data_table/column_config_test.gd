@@ -13,6 +13,7 @@ const StringNameCellType := Namespace.StringNameCellType
 const MultilineCellType := Namespace.MultilineCellType
 const NumberCellType := Namespace.NumberCellType
 const VectorCellType := Namespace.VectorCellType
+const MathCellType := Namespace.MathCellType
 const BooleanCellType := Namespace.BooleanCellType
 const RangeCellType := Namespace.RangeCellType
 const ColorCellType := Namespace.ColorCellType
@@ -106,6 +107,11 @@ func test_get_cell_type_picks_the_most_specific_type() -> void:
 		[_column(TYPE_RECT2I), VectorCellType],
 		[_column(TYPE_QUATERNION), VectorCellType],
 		[_column(TYPE_PLANE), VectorCellType],
+		[_column(TYPE_AABB), MathCellType],
+		[_column(TYPE_TRANSFORM2D), MathCellType],
+		[_column(TYPE_BASIS), MathCellType],
+		[_column(TYPE_TRANSFORM3D), MathCellType],
+		[_column(TYPE_PROJECTION), MathCellType],
 		[_column(TYPE_OBJECT), CellType],
 	]
 	for expected: Array in expected_cell_types:
@@ -133,3 +139,6 @@ func test_get_editor_cell_type_falls_back_to_text_editors() -> void:
 	assert_object(_column(TYPE_COLOR).get_editor_cell_type()).is_same(ColorCellType)
 	assert_object(_column(TYPE_STRING).get_editor_cell_type()).is_same(StringCellType)
 	assert_object(_column(TYPE_BOOL).get_editor_cell_type()).is_same(BooleanCellType)
+	# Display-only math types have no text editor to fall back on: the inspector edits them.
+	assert_object(_column(TYPE_TRANSFORM3D).get_editor_cell_type()).is_same(MathCellType)
+	assert_bool(MathCellType.has_editor()).is_false()

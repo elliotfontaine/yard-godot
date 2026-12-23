@@ -15,6 +15,7 @@ const StringNameCellType := Namespace.StringNameCellType
 const MultilineCellType := Namespace.MultilineCellType
 const NumberCellType := Namespace.NumberCellType
 const VectorCellType := Namespace.VectorCellType
+const MathCellType := Namespace.MathCellType
 const BooleanCellType := Namespace.BooleanCellType
 const RangeCellType := Namespace.RangeCellType
 const ColorCellType := Namespace.ColorCellType
@@ -42,6 +43,7 @@ const CELL_TYPES_PRIORITY_LIST: Array[GDScript] = [
 	StringCellType,
 	NumberCellType,
 	VectorCellType,
+	MathCellType,
 ]
 
 var identifier: StringName

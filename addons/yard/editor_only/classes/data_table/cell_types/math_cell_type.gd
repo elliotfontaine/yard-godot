@@ -4,7 +4,9 @@
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
 ## Vectors and the other math types, drawn component by component, side by side, each after
-## its label as in the inspector.
+## its label as in the inspector. A matrix has one component per column vector.
+## AABB, Transform2D, Basis, Transform3D and Projection columns are only drawn: they have too
+## many numbers to edit in a cell, the inspector edits them. VectorCellType edits the others.
 
 ## Each type's components in the inspector's order, mapped to the axis whose color the
 ## inspector gives their label.
@@ -19,10 +21,31 @@ const COMPONENT_AXES: Dictionary[Variant.Type, Dictionary] = {
 	TYPE_RECT2I: { "x": "x", "y": "y", "w": "x", "h": "y" },
 	TYPE_QUATERNION: { "x": "x", "y": "y", "z": "z", "w": "w" },
 	TYPE_PLANE: { "x": "x", "y": "y", "z": "z", "d": "w" },
+	TYPE_AABB: { "x": "x", "y": "y", "z": "z", "w": "x", "h": "y", "d": "z" },
+	TYPE_TRANSFORM2D: { "x": "x", "y": "y", "o": "w" },
+	TYPE_BASIS: { "x": "x", "y": "y", "z": "z" },
+	TYPE_TRANSFORM3D: { "x": "x", "y": "y", "z": "z", "o": "w" },
+	TYPE_PROJECTION: { "x": "x", "y": "y", "z": "z", "w": "w" },
 }
+## The types with too many numbers to edit in a cell.
+const DISPLAY_ONLY_TYPES: Array[Variant.Type] = [
+	TYPE_AABB,
+	TYPE_TRANSFORM2D,
+	TYPE_BASIS,
+	TYPE_TRANSFORM3D,
+	TYPE_PROJECTION,
+]
 ## The types whose suffix the inspector only shows after their last component: a plane's
-## distance.
-const LAST_COMPONENT_SUFFIX_TYPES: Array[Variant.Type] = [TYPE_PLANE]
+## distance and a transform's origin.
+const LAST_COMPONENT_SUFFIX_TYPES: Array[Variant.Type] = [
+	TYPE_PLANE,
+	TYPE_TRANSFORM2D,
+	TYPE_TRANSFORM3D,
+]
+
+
+static func matches(column: ColumnConfig) -> bool:
+	return column.type in DISPLAY_ONLY_TYPES
 
 
 static func draw_cell(
@@ -50,13 +73,23 @@ static func draw_cell(
 		draw_number_with_suffix(
 			canvas,
 			slot.grow_side(SIDE_LEFT, -_get_label_width(label, font, style.font_size)),
-			format_number(components[i], column),
+			format_component(components[i], column),
 			get_component_suffix(column, i),
 			font,
 			style.font_size,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			resolve_text_color(column, style),
 		)
+
+
+## One line per component, as Godot prints it: the cell can't always show all the numbers.
+static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
+	var labels := get_labels(column)
+	var lines := PackedStringArray()
+	var components := get_components(value, column)
+	for i: int in components.size():
+		lines.append("%s: %s" % [labels[i], components[i]])
+	return "\n".join(lines)
 
 
 static func get_sort_key(value: Variant, column: ColumnConfig) -> Variant:
@@ -68,8 +101,8 @@ static func get_labels(column: ColumnConfig) -> Array:
 	return COMPONENT_AXES[column.type].keys()
 
 
-## The value's components, in the inspector's order. Empty when the value isn't of the
-## column's type, as when it's null.
+## The value's components, in the inspector's order: numbers, or column vectors for a matrix.
+## Empty when the value isn't of the column's type, as when it's null.
 static func get_components(value: Variant, column: ColumnConfig) -> Array:
 	if typeof(value) != column.type:
 		return []
@@ -78,11 +111,40 @@ static func get_components(value: Variant, column: ColumnConfig) -> Array:
 			return [value.position.x, value.position.y, value.size.x, value.size.y]
 		TYPE_PLANE:
 			return [value.x, value.y, value.z, value.d]
+		TYPE_AABB:
+			return [
+				value.position.x,
+				value.position.y,
+				value.position.z,
+				value.size.x,
+				value.size.y,
+				value.size.z,
+			]
+		TYPE_TRANSFORM2D:
+			return [value.x, value.y, value.origin]
+		TYPE_BASIS:
+			return [value.x, value.y, value.z]
+		TYPE_TRANSFORM3D:
+			return [value.basis.x, value.basis.y, value.basis.z, value.origin]
+		TYPE_PROJECTION:
+			return [value.x, value.y, value.z, value.w]
 	# Vectors and quaternions index their components.
 	var components := []
 	for i: int in COMPONENT_AXES[column.type].size():
 		components.append(value[i])
 	return components
+
+
+## A component as its cell shows it: a number with as many decimals as the step has, or the
+## numbers of a matrix's column vector.
+static func format_component(component: Variant, column: ColumnConfig) -> String:
+	var component_type := typeof(component) as Variant.Type
+	if component_type in [TYPE_INT, TYPE_FLOAT]:
+		return format_number(component, column)
+	var numbers := PackedStringArray()
+	for i: int in COMPONENT_AXES[component_type].size():
+		numbers.append(format_number(component[i], column))
+	return ", ".join(numbers)
 
 
 ## The suffix after a component: the hint's, which some types only show after their last one.

@@ -533,6 +533,54 @@ func test_plane_and_quaternion_editors_edit_their_four_numbers() -> void:
 	assert_that(VectorCellType.read_editor_value(editor, column)) \
 			.is_equal(Quaternion(0, 0.5, 0, 1))
 
+
+func test_matrices_have_one_component_per_column_vector() -> void:
+	var column := _column(TYPE_TRANSFORM2D)
+	var transform := Transform2D(Vector2(1, 2), Vector2(3, 4), Vector2(5, 6))
+	assert_array(MathCellType.get_labels(column)).is_equal(["x", "y", "o"])
+	assert_array(MathCellType.get_components(transform, column)) \
+			.is_equal([Vector2(1, 2), Vector2(3, 4), Vector2(5, 6)])
+	column = _column(TYPE_TRANSFORM3D)
+	var transform_3d := Transform3D(Basis.IDENTITY, Vector3(7, 8, 9))
+	assert_array(MathCellType.get_labels(column)).is_equal(["x", "y", "z", "o"])
+	assert_array(MathCellType.get_components(transform_3d, column)) \
+			.is_equal([Vector3.RIGHT, Vector3.UP, Vector3.BACK, Vector3(7, 8, 9)])
+	assert_array(MathCellType.get_labels(_column(TYPE_PROJECTION))).is_equal(["x", "y", "z", "w"])
+	assert_array(MathCellType.get_sort_key(Basis.IDENTITY, _column(TYPE_BASIS))) \
+			.is_equal([Vector3.RIGHT, Vector3.UP, Vector3.BACK])
+
+
+func test_aabb_lists_its_six_numbers_like_the_inspector() -> void:
+	var column := _column(TYPE_AABB)
+	var aabb := AABB(Vector3(1, 2, 3), Vector3(4, 5, 6))
+	assert_array(MathCellType.get_labels(column)).is_equal(["x", "y", "z", "w", "h", "d"])
+	assert_array(MathCellType.get_components(aabb, column)).is_equal([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+
+
+func test_matrix_component_shows_the_numbers_of_its_vector() -> void:
+	var column := _column(TYPE_BASIS, PROPERTY_HINT_RANGE, "-1,1,0.001")
+	assert_str(MathCellType.format_component(Vector3(1, 0.70710678, 0), column)) \
+			.is_equal("1.0, 0.707, 0.0")
+	assert_str(MathCellType.format_component(0.70710678, column)).is_equal("0.707")
+
+
+func test_transform_suffix_only_follows_the_origin() -> void:
+	var column := _column(TYPE_TRANSFORM3D, PROPERTY_HINT_NONE, "suffix:m")
+	assert_str(MathCellType.get_component_suffix(column, 2)).is_empty()
+	assert_str(MathCellType.get_component_suffix(column, 3)).is_equal(" m")
+	# The inspector puts it after the w of each column vector: one per slot here.
+	column = _column(TYPE_PROJECTION, PROPERTY_HINT_NONE, "suffix:m")
+	assert_str(MathCellType.get_component_suffix(column, 0)).is_equal(" m")
+
+
+func test_display_only_tooltip_shows_every_component_in_full() -> void:
+	var transform := Transform2D(Vector2(1, 2), Vector2(3, 4), Vector2(5, 6))
+	assert_str(MathCellType.get_tooltip(transform, _column(TYPE_TRANSFORM2D))) \
+			.is_equal("x: (1.0, 2.0)\ny: (3.0, 4.0)\no: (5.0, 6.0)")
+	# Editable types fit in their cell: their tooltip stays the value as code.
+	assert_str(VectorCellType.get_tooltip(Rect2(1, 2, 3, 4), _column(TYPE_RECT2))) \
+			.is_equal("Rect2(1, 2, 3, 4)")
+
 #endregion
 
 

@@ -11,7 +11,12 @@ const VALUE_META := &"value"
 
 
 static func matches(column: ColumnConfig) -> bool:
-	return COMPONENT_AXES.has(column.type)
+	return COMPONENT_AXES.has(column.type) and column.type not in DISPLAY_ONLY_TYPES
+
+
+## A few numbers read well as code, as in the other cells.
+static func get_tooltip(value: Variant, _column: ColumnConfig) -> String:
+	return var_to_str(value)
 
 
 static func has_editor() -> bool:
