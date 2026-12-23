@@ -258,6 +258,8 @@ func popup_with_state(state: RegistryDialogState, dir: String = "res://") -> voi
 	_on_scan_ruleset_additional_editors_list_updated()
 
 	popup()
+	if _state == RegistryDialogState.NEW_REGISTRY:
+		_select_registry_file_name()
 
 
 func _build_settings() -> RegistryIO.RegistrySettings:
@@ -492,6 +494,17 @@ func _open_file_dialog_as_scan_directory(
 	_file_dialog.popup_file_dialog()
 
 
+## Focuses the registry path and selects the file name without its extension, as
+## Godot's Create Script dialog does, so that typing a name replaces it.
+func _select_registry_file_name() -> void:
+	var path := registry_path_line_edit.text
+	var name_start := path.rfind("/") + 1
+	var name_end := path.get_basename().length()
+	registry_path_line_edit.grab_focus()
+	registry_path_line_edit.select(name_start, name_end)
+	registry_path_line_edit.caret_column = name_end
+
+
 func _open_file_dialog_as_registry_path() -> void:
 	_file_dialog.title = tr("Choose Registry Location")
 	_file_dialog.clear_filters()
@@ -639,6 +652,7 @@ func _on_file_dialog_file_selected(file: String) -> void:
 	elif _file_dialog_state == FileDialogState.REGISTRY_PATH:
 		registry_path_line_edit.text = file
 		_validate_fields()
+		_select_registry_file_name()
 
 
 func _on_file_dialog_dir_selected(path: String) -> void:
