@@ -10,7 +10,7 @@ const REGISTRY_HINT := Registry.PROPERTY_HINT_CUSTOM
 const ELEMENTS := "res://example/godomon/data/elements.tres"
 
 @export var name: String
-@export var color: Color
+@export_color_no_alpha var color: Color
 @export var icon: Texture2D
 
 @export_custom(REGISTRY_HINT, ELEMENTS) var strong_against: Array[StringName] # damage x2
