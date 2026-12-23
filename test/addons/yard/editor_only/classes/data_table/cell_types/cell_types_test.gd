@@ -643,6 +643,37 @@ func test_bit_flags_zero_flag_is_never_set() -> void:
 	assert_that(BitFlagsCellType.get_filter_key(0, column)).is_equal("")
 	assert_that(BitFlagsCellType.get_filter_key(1, column)).is_equal("A")
 
+
+func test_layers_go_by_their_project_settings_names() -> void:
+	const SETTING := "layer_names/2d_physics/layer_%d"
+	var previous_names: Array[String] = [
+		ProjectSettings.get_setting(SETTING % 1),
+		ProjectSettings.get_setting(SETTING % 3),
+	]
+	ProjectSettings.set_setting(SETTING % 1, "World")
+	ProjectSettings.set_setting(SETTING % 3, "Enemies")
+	# The column caches its flags: they keep the names after the settings are restored.
+	var column := _column(TYPE_INT, PROPERTY_HINT_LAYERS_2D_PHYSICS)
+	var flags := BitFlagsCellType._get_flags(column)
+	ProjectSettings.set_setting(SETTING % 1, previous_names[0])
+	ProjectSettings.set_setting(SETTING % 3, previous_names[1])
+
+	assert_int(flags.size()).is_equal(32)
+	assert_str(flags[1]).is_equal("World")
+	assert_str(flags[1 << 2]).is_equal("Enemies")
+	assert_that(BitFlagsCellType.get_filter_key(0b101, column)).is_equal("World Enemies")
+
+
+func test_layers_without_a_name_go_by_their_number() -> void:
+	var flags := BitFlagsCellType._get_flags(_column(TYPE_INT, PROPERTY_HINT_LAYERS_AVOIDANCE))
+	assert_int(flags.size()).is_equal(32)
+	assert_str(flags[1 << 31]).is_equal(CellType.editor_tr("Layer %d") % 32)
+
+
+func test_render_layers_stop_at_twenty() -> void:
+	var flags := BitFlagsCellType._get_flags(_column(TYPE_INT, PROPERTY_HINT_LAYERS_3D_RENDER))
+	assert_array(flags.keys()).has_size(20).contains([1 << 19]).not_contains([1 << 20])
+
 #endregion
 
 
