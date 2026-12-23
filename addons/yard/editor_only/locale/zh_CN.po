@@ -37,6 +37,22 @@ msgstr "复制条目"
 msgid "Duplicate Entries (%s)"
 msgstr "复制条目 (%s)"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Are you sure you want to delete this entry?"
+msgstr "确定要删除此条目吗？"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Are you sure you want to delete the selected entries (%d)?"
+msgstr "确定要删除选中的 %d 个条目吗？"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Resource saved to %s"
+msgstr "资源已保存至 %s"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Show Sub-resources"
+msgstr "显示子资源"
+
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy String ID"
@@ -329,6 +345,18 @@ msgstr "已重新扫描 %s：添加 %d 个条目，删除 %d 个。"
 msgid "%s is already up to date (entries: %d)."
 msgstr "%s 已是最新（共 %d 个条目）。"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Update available. Click to see details."
+msgstr "有可用更新。点击查看详情。"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "YARD is up to date."
+msgstr "YARD 已是最新版本。"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not check for updates. Retry later."
+msgstr "无法检查更新，请稍后重试。"
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "新建注册表…"
@@ -344,6 +372,10 @@ msgstr "复制注册表路径"
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy Registry UID"
 msgstr "复制注册表 UID"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Sort"
+msgstr "排序"
 
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Edit Registry Settings"
@@ -489,6 +521,22 @@ msgstr "RegEx 排除："
 #: addons/yard/editor_only/ui_scenes/components/scan_ruleset_editor/scan_ruleset_editor.tscn
 msgid "e.g. `\\.tscn$|\\.scn$`"
 msgstr "例如 `\\.tscn$|\\.scn$`"
+
+#: addons/yard/editor_only/ui_scenes/components/footer.tscn
+msgid "Directory where new unsaved resources will be created."
+msgstr "用于创建未保存新资源的目录。"
+
+#: addons/yard/editor_only/editor_context_menu_plugin.gd
+msgid "New Registry File..."
+msgstr "新建注册表文件…"
+
+#: addons/yard/editor_only/editor_context_menu_plugin.gd
+msgid "Registry File..."
+msgstr "注册表文件…"
+
+#: addons/yard/editor_only/ui_scenes/components/scan_ruleset_editor/override_default_setting_toggle_button.tscn
+msgid "Override this setting with a different value"
+msgstr "使用其他值覆盖此设置"
 
 #: addons/yard/editor_only/ui_scenes/components/update_install_window/update_install_window.gd
 msgid ""

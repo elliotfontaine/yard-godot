@@ -37,6 +37,22 @@ msgstr "Eintrag duplizieren"
 msgid "Duplicate Entries (%s)"
 msgstr "Einträge duplizieren (%s)"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Are you sure you want to delete this entry?"
+msgstr "Möchten Sie diesen Eintrag wirklich löschen?"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Are you sure you want to delete the selected entries (%d)?"
+msgstr "Möchten Sie die ausgewählten Einträge (%d) wirklich löschen?"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Resource saved to %s"
+msgstr "Ressource gespeichert unter %s"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Show Sub-resources"
+msgstr "Unterressourcen anzeigen"
+
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy String ID"
@@ -347,6 +363,18 @@ msgstr "%s erneut gescannt: %d hinzugefügt, %d entfernt."
 msgid "%s is already up to date (entries: %d)."
 msgstr "%s ist bereits auf dem neuesten Stand (Einträge: %d)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Update available. Click to see details."
+msgstr "Update verfügbar. Klicken Sie, um Details anzuzeigen."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "YARD is up to date."
+msgstr "YARD ist auf dem neuesten Stand."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not check for updates. Retry later."
+msgstr "Updates konnten nicht geprüft werden. Versuchen Sie es später erneut."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "Neue Registrierung…"
@@ -362,6 +390,10 @@ msgstr "Pfad der Registrierung kopieren"
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy Registry UID"
 msgstr "UID der Registrierung kopieren"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Sort"
+msgstr "Sortieren"
 
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Edit Registry Settings"
@@ -516,6 +548,22 @@ msgstr "RegEx Exclude:"
 #: addons/yard/editor_only/ui_scenes/components/scan_ruleset_editor/scan_ruleset_editor.tscn
 msgid "e.g. `\\.tscn$|\\.scn$`"
 msgstr "z. B. `\\.tscn$|\\.scn$`"
+
+#: addons/yard/editor_only/ui_scenes/components/footer.tscn
+msgid "Directory where new unsaved resources will be created."
+msgstr "Verzeichnis, in dem neue, nicht gespeicherte Ressourcen erstellt werden."
+
+#: addons/yard/editor_only/editor_context_menu_plugin.gd
+msgid "New Registry File..."
+msgstr "Neue Registrierungsdatei…"
+
+#: addons/yard/editor_only/editor_context_menu_plugin.gd
+msgid "Registry File..."
+msgstr "Registrierungsdatei…"
+
+#: addons/yard/editor_only/ui_scenes/components/scan_ruleset_editor/override_default_setting_toggle_button.tscn
+msgid "Override this setting with a different value"
+msgstr "Diese Einstellung mit einem anderen Wert überschreiben"
 
 #: addons/yard/editor_only/ui_scenes/components/update_install_window/update_install_window.gd
 msgid ""

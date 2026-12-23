@@ -949,13 +949,15 @@ func _apply_property_edit(
 
 
 func _ask_confirm_delete_entries() -> void:
-	var dialogtext := "Are you sure you want to delete %s?"
-	if data_table.selected_rows.size() > 1:
-		delete_entries_confirmation_dialog.dialog_text = dialogtext % [
-			"these " + str(data_table.selected_rows.size()) + " entries"
-		]
+	var selected_count := data_table.selected_rows.size()
+	if selected_count > 1:
+		delete_entries_confirmation_dialog.dialog_text = (
+			tr("Are you sure you want to delete the selected entries (%d)?") % selected_count
+		)
 	else:
-		delete_entries_confirmation_dialog.dialog_text = dialogtext % "this entry"
+		delete_entries_confirmation_dialog.dialog_text = (
+			tr("Are you sure you want to delete this entry?")
+		)
 	delete_entries_confirmation_dialog.show()
 
 
@@ -979,7 +981,7 @@ func _add_entry_from_picker(res: Resource, string_id: String, target_dir: String
 		if save_status != OK:
 			YardLogger.error("Failed to save resource to '%s'." % save_path)
 			return
-		EditorInterface.get_editor_toaster().push_toast("Resource saved to %s" % save_path)
+		EditorInterface.get_editor_toaster().push_toast(tr("Resource saved to %s") % save_path)
 		res = load(save_path) # Required because of race condition shinenigans I guess
 
 	var uid := Compat.path_to_uid(res.resource_path)

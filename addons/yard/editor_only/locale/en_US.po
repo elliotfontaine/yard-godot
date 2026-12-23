@@ -37,6 +37,22 @@ msgstr "Duplicate Entry"
 msgid "Duplicate Entries (%s)"
 msgstr "Duplicate Entries (%s)"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Are you sure you want to delete this entry?"
+msgstr "Are you sure you want to delete this entry?"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Are you sure you want to delete the selected entries (%d)?"
+msgstr "Are you sure you want to delete the selected entries (%d)?"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Resource saved to %s"
+msgstr "Resource saved to %s"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Show Sub-resources"
+msgstr "Show Sub-resources"
+
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy String ID"
@@ -338,6 +354,18 @@ msgstr "Rescanned %s: %d added, %d removed."
 msgid "%s is already up to date (entries: %d)."
 msgstr "%s is already up to date (entries: %d)."
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Update available. Click to see details."
+msgstr "Update available. Click to see details."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "YARD is up to date."
+msgstr "YARD is up to date."
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.gd
+msgid "Could not check for updates. Retry later."
+msgstr "Could not check for updates. Retry later."
+
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "New Registry..."
 msgstr "New Registry..."
@@ -353,6 +381,10 @@ msgstr "Copy Registry Path"
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy Registry UID"
 msgstr "Copy Registry UID"
+
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Sort"
+msgstr "Sort"
 
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Edit Registry Settings"
@@ -507,6 +539,22 @@ msgstr "RegEx Exclude:"
 #: addons/yard/editor_only/ui_scenes/components/scan_ruleset_editor/scan_ruleset_editor.tscn
 msgid "e.g. `\\.tscn$|\\.scn$`"
 msgstr "e.g. `\\.tscn$|\\.scn$`"
+
+#: addons/yard/editor_only/ui_scenes/components/footer.tscn
+msgid "Directory where new unsaved resources will be created."
+msgstr "Directory where new unsaved resources will be created."
+
+#: addons/yard/editor_only/editor_context_menu_plugin.gd
+msgid "New Registry File..."
+msgstr "New Registry File..."
+
+#: addons/yard/editor_only/editor_context_menu_plugin.gd
+msgid "Registry File..."
+msgstr "Registry File..."
+
+#: addons/yard/editor_only/ui_scenes/components/scan_ruleset_editor/override_default_setting_toggle_button.tscn
+msgid "Override this setting with a different value"
+msgstr "Override this setting with a different value"
 
 #: addons/yard/editor_only/ui_scenes/components/update_install_window/update_install_window.gd
 msgid ""
