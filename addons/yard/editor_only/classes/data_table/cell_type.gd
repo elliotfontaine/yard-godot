@@ -137,6 +137,13 @@ static func read_editor_value(_editor: Node, _column: ColumnConfig) -> Variant:
 	return null
 
 
+## A signal the editor emits with its current value as only argument, for editors that leave
+## the cell in view: the cell then shows that value while the edit lasts. The stored value only
+## changes when the edit is saved. The default null Signal shows no preview.
+static func get_preview_signal(_editor: Node) -> Signal:
+	return Signal()
+
+
 ## Handles an InputEvent targeting this cell (press, motion while held,
 ## release, or a keyboard event while focused). Return `{}` to leave it
 ## unhandled. Return a Dictionary to claim it: &"value" (optional) applies

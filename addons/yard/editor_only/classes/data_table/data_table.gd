@@ -106,12 +106,15 @@ var _filter_text: String = ""
 
 # Inline cell editing. The CellType script family is entirely static (never
 # instantiated). ColumnConfig resolves which script applies to a column, and
-# these two fields are the only editing-related state DataTable keeps: the
-# one editor Node that can exist at a time, and the script responsible for it.
+# these fields are the only editing-related state DataTable keeps: the one
+# editor Node that can exist at a time, the script responsible for it, and the
+# value the editor previews in the cell, if any (CellType.get_preview_signal).
 var _edited_row: StringName = &""
 var _edited_col: StringName = &""
 var _current_editor_node: Node
 var _current_editor_handler: GDScript # The script extends CellType
+var _edited_cell_preview: Variant
+var _is_edited_cell_previewed := false
 var _style: CellStyle
 
 # Live cell interaction claimed via CellType.handle_input (e.g. a Range drag).
@@ -731,6 +734,9 @@ func _start_cell_editing(row: StringName, col: StringName) -> void:
 		column,
 		_on_editor_finished,
 	)
+	var preview_signal: Signal = handler.get_preview_signal(_current_editor_node)
+	if not preview_signal.is_null():
+		preview_signal.connect(_on_editor_previewed.bind(_current_editor_node))
 	_scroll_container.mouse_filter = MOUSE_FILTER_IGNORE
 
 
@@ -756,6 +762,8 @@ func _finish_cell_editing(save_changes: bool = true) -> void:
 		_current_editor_node.queue_free()
 		_current_editor_node = null
 	_current_editor_handler = null
+	_edited_cell_preview = null
+	_is_edited_cell_previewed = false
 	_scroll_container.mouse_filter = MOUSE_FILTER_PASS
 	queue_redraw()
 
@@ -780,7 +788,10 @@ func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> 
 		draw_rect(cell_rect, invalid_cell_color, true)
 		return
 	var column := get_column(col)
-	column.get_cell_type().draw_cell(self, cell_rect, get_cell_value(row, col), column, _style)
+	var value: Variant = get_cell_value(row, col)
+	if _is_edited_cell_previewed and row == _edited_row and col == _edited_col:
+		value = _edited_cell_preview
+	column.get_cell_type().draw_cell(self, cell_rect, value, column, _style)
 
 
 func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
@@ -1540,6 +1551,14 @@ func _on_resized() -> void:
 
 func _on_editor_finished(save_changes: bool) -> void:
 	_finish_cell_editing(save_changes)
+
+
+func _on_editor_previewed(value: Variant, editor: Node) -> void:
+	if editor != _current_editor_node:
+		return # Sent by an editor whose edit already ended.
+	_edited_cell_preview = value
+	_is_edited_cell_previewed = true
+	queue_redraw()
 
 
 func _on_double_click_timeout() -> void:

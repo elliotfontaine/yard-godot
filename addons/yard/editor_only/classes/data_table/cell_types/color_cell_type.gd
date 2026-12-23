@@ -5,22 +5,14 @@
 
 @tool
 extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
-## Color columns. Clicking away from an open editor still commits the current
-## color (it behaves like an inline picker, despite the dialog-like buttons
-## shown at the bottom of the cell editor).
-## An `@export_color_no_alpha` column hides the alpha channel, as in Godot's inspector.
-
-const EditorIconButton := Namespace.EditorIconButton
+## Color columns, edited with the inspector's own color picker: it keeps the picker mode,
+## shape, presets and palettes chosen in the inspector, and hides the alpha channel of
+## `@export_color_no_alpha` columns. As in the inspector, the cell shows the color being
+## picked, clicking away from the picker commits it and Escape cancels it.
 
 
 static func matches(column: ColumnConfig) -> bool:
 	return column.type == TYPE_COLOR
-
-
-## False for `@export_color_no_alpha` columns: their editor and tooltip leave out the alpha
-## channel. Cells still draw the stored alpha, as the inspector's color button does.
-static func edits_alpha(column: ColumnConfig) -> bool:
-	return column.property_hint != PROPERTY_HINT_COLOR_NO_ALPHA
 
 
 static func draw_cell(
@@ -61,11 +53,10 @@ static func draw_cell(
 			var x := x0
 			var col_i := 0
 			while x < x1:
-				var bg := Color(0, 0, 0, 0.10) if ((row_i + col_i) % 2) == 0 else Color(
-					1,
-					1,
-					1,
-					0.10,
+				var bg := (
+					Color(0, 0, 0, 0.10)
+					if ((row_i + col_i) % 2) == 0
+					else Color(1, 1, 1, 0.10)
 				)
 				canvas.draw_rect(
 					Rect2(Vector2(x, y), Vector2(min(tile, x1 - x), min(tile, y1 - y))),
@@ -97,85 +88,73 @@ static func create_editor(
 	column: ColumnConfig,
 	on_finished: Callable,
 ) -> Node:
-	var popup := ColorPopup.new()
-	owner.add_child(popup)
-	popup.position = rect.get_center() + owner.global_position
-	popup.color_picker.edit_alpha = edits_alpha(column)
-	popup.color = value
-	popup.color_selected.connect(
-		# Discard color value
-		func(_c: Color) -> void:
-			on_finished.call(true),
+	var editor := EditedColor.new()
+	editor.color = value
+	owner.add_child(editor)
+
+	var property := EditorInspector.instantiate_property_editor(
+		editor,
+		TYPE_COLOR,
+		"color",
+		column.property_hint,
+		column.hint_string,
+		PROPERTY_USAGE_DEFAULT,
 	)
-	popup.canceled.connect(on_finished.bind(false))
-	popup.show()
-	popup.grab_focus()
-	return popup
+	property.set_object_and_property(editor, &"color")
+	property.hide() # Only its popup shows.
+	editor.add_child(property)
+	property.update_property()
+
+	editor.button = property.find_children("*", "ColorPickerButton", true, false)[0]
+	editor.button.popup_closed.connect(
+		func() -> void:
+			if not is_instance_valid(editor) or editor.is_queued_for_deletion():
+				return # The edit already ended some other way.
+			# Escape puts the original color back: nothing to save then.
+			on_finished.call(not editor.button.color.is_equal_approx(value)),
+	)
+
+	# Placed as ColorPickerButton.pressed() places it, with the cell as the button: centered
+	# below the cell, or above it if there is no room below and the cell is in the bottom half.
+	var popup := editor.button.get_popup()
+	popup.reset_size()
+	var popup_size := popup.get_contents_minimum_size()
+	var cell_y := owner.global_position.y + rect.position.y
+	var viewport_height := owner.get_viewport_rect().size.y
+	var show_above := (
+		cell_y + rect.size.y + popup_size.y > viewport_height
+		and cell_y * 2 + rect.size.y > viewport_height
+	)
+	var offset := Vector2(
+		(rect.size.x - popup_size.x) / 2,
+		-popup_size.y if show_above else rect.size.y,
+	)
+	popup.position = Vector2i(owner.get_screen_position() + rect.position + offset)
+	popup.popup()
+	return editor
 
 
 static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
-	var color_popup: ColorPopup = editor
-	return color_popup.color
+	var edited_color: EditedColor = editor
+	return edited_color.button.color
+
+
+## The cell shows the color being picked, as the inspector does.
+static func get_preview_signal(editor: Node) -> Signal:
+	var edited_color: EditedColor = editor
+	return edited_color.button.color_changed
 
 
 static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
 	if value is Color:
-		if not edits_alpha(column):
+		if column.property_hint == PROPERTY_HINT_COLOR_NO_ALPHA:
 			return "R: %.2f\nG: %.2f\nB: %.2f\n" % [value.r, value.g, value.b]
 		return "R: %.2f\nG: %.2f\nB: %.2f\nA: %.2f\n" % [value.r, value.g, value.b, value.a]
 	return super(value, column)
 
 
-class ColorPopup extends PanelContainer:
-	signal color_selected(color: Color)
-	signal canceled
-
-	var color_picker: ColorPicker
-
-	var color: Color:
-		set(value):
-			color_picker.color = value
-		get:
-			return color_picker.color
-
-
-	func _init() -> void:
-		top_level = true
-		focus_mode = Control.FOCUS_ALL
-
-		var margin := MarginContainer.new()
-		for side: String in [&"left", &"top", &"right", &"bottom"]:
-			margin.add_theme_constant_override(&"margin_%s" % side, 8)
-		add_child(margin)
-
-		var vbox := VBoxContainer.new()
-		margin.add_child(vbox)
-
-		color_picker = ColorPicker.new()
-		color_picker.deferred_mode = true
-		color_picker.presets_visible = false
-		vbox.add_child(color_picker)
-
-		var hbox := HBoxContainer.new()
-		vbox.add_child(hbox)
-
-		var cancel_button := Button.new()
-		cancel_button.text = tr("Cancel")
-		cancel_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN | Control.SIZE_EXPAND
-		cancel_button.pressed.connect(
-			func() -> void:
-				canceled.emit(),
-		)
-		hbox.add_child(cancel_button)
-
-		var select_button := EditorIconButton.new()
-		select_button.text = tr("Select")
-		select_button.size_flags_horizontal = Control.SIZE_SHRINK_END | Control.SIZE_EXPAND
-		select_button.icon_name = &"ArrowRight"
-		select_button.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		select_button.pressed.connect(color_selected.emit.bind(color_picker.color))
-		hbox.add_child(select_button)
-
-
-	func _ready() -> void:
-		add_theme_stylebox_override(&"panel", get_theme_stylebox(&"panel", &"PopupMenu"))
+## The object the inspector's color editor edits, and the editor Node DataTable keeps. The
+## color editor is its child, so the two are freed together.
+class EditedColor extends Node:
+	var color: Color
+	var button: ColorPickerButton
