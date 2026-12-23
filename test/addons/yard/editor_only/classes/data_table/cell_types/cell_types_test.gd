@@ -454,6 +454,43 @@ func test_color_tooltip() -> void:
 		"R: 1.00\nG: 0.50\nB: 0.00\nA: 1.00\n",
 	)
 
+
+func test_color_no_alpha_tooltip_leaves_out_alpha() -> void:
+	var column := _column(TYPE_COLOR, PROPERTY_HINT_COLOR_NO_ALPHA)
+	assert_str(ColorCellType.get_tooltip(Color(1, 0.5, 0, 0.25), column)).is_equal(
+		"R: 1.00\nG: 0.50\nB: 0.00\n",
+	)
+
+
+func test_color_no_alpha_editor_hides_alpha() -> void:
+	var parent: Control = auto_free(Control.new())
+	add_child(parent)
+	var on_finished := func(_save: bool) -> void:
+		pass
+
+	var editor := ColorCellType.create_editor(
+		parent,
+		Rect2(0, 0, 60, 30),
+		Color.RED,
+		_column(TYPE_COLOR),
+		on_finished,
+	)
+	var popup: ColorCellType.ColorPopup = editor
+	assert_bool(popup.color_picker.edit_alpha).is_true()
+
+	editor = ColorCellType.create_editor(
+		parent,
+		Rect2(0, 0, 60, 30),
+		Color(1, 0.5, 0, 0.25),
+		_column(TYPE_COLOR, PROPERTY_HINT_COLOR_NO_ALPHA),
+		on_finished,
+	)
+	popup = editor
+	assert_bool(popup.color_picker.edit_alpha).is_false()
+	# The stored alpha survives an edit that leaves it alone, as in the inspector.
+	assert_that(ColorCellType.read_editor_value(popup, _column(TYPE_COLOR))) \
+			.is_equal(Color(1, 0.5, 0, 0.25))
+
 #endregion
 
 

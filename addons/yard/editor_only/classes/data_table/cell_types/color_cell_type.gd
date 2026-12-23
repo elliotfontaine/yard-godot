@@ -8,12 +8,19 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## Color columns. Clicking away from an open editor still commits the current
 ## color (it behaves like an inline picker, despite the dialog-like buttons
 ## shown at the bottom of the cell editor).
+## An `@export_color_no_alpha` column hides the alpha channel, as in Godot's inspector.
 
 const EditorIconButton := Namespace.EditorIconButton
 
 
 static func matches(column: ColumnConfig) -> bool:
 	return column.type == TYPE_COLOR
+
+
+## False for `@export_color_no_alpha` columns: their editor and tooltip leave out the alpha
+## channel. Cells still draw the stored alpha, as the inspector's color button does.
+static func edits_alpha(column: ColumnConfig) -> bool:
+	return column.property_hint != PROPERTY_HINT_COLOR_NO_ALPHA
 
 
 static func draw_cell(
@@ -87,12 +94,13 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	_column: ColumnConfig,
+	column: ColumnConfig,
 	on_finished: Callable,
 ) -> Node:
 	var popup := ColorPopup.new()
 	owner.add_child(popup)
 	popup.position = rect.get_center() + owner.global_position
+	popup.color_picker.edit_alpha = edits_alpha(column)
 	popup.color = value
 	popup.color_selected.connect(
 		# Discard color value
@@ -112,7 +120,9 @@ static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
 
 static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
 	if value is Color:
-		return ("R: %.2f\nG: %.2f\nB: %.2f\nA: %.2f\n" % [value.r, value.g, value.b, value.a])
+		if not edits_alpha(column):
+			return "R: %.2f\nG: %.2f\nB: %.2f\n" % [value.r, value.g, value.b]
+		return "R: %.2f\nG: %.2f\nB: %.2f\nA: %.2f\n" % [value.r, value.g, value.b, value.a]
 	return super(value, column)
 
 
