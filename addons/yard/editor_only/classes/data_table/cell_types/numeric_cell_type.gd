@@ -96,11 +96,14 @@ static func from_displayed_number(value: float, column: ColumnConfig) -> float:
 
 ## A number as the inspector stores it: rounded to the step, counted from the range's
 ## minimum, and kept within the range unless the hint has "or_greater" or "or_less".
+## Vector components can go past the range: the inspector only takes its step.
 static func snap_number(value: float, column: ColumnConfig) -> float:
 	var range_config := get_range_config(column)
 	if column.property_hint != PROPERTY_HINT_RANGE:
 		return snappedf(value, range_config.step)
 	value = snappedf(value - range_config.min, range_config.step) + range_config.min
+	if column.type not in [TYPE_INT, TYPE_FLOAT]:
+		return value
 	if not range_config.or_greater:
 		value = minf(value, range_config.max)
 	if not range_config.or_less:

@@ -439,7 +439,8 @@ func test_vector_editor_snaps_components_like_the_inspector() -> void:
 	)
 	(editor.get_child(0) as LineEdit).text = "4"
 	(editor.get_child(1) as LineEdit).text = "20"
-	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Vector2i(5, 10))
+	# Unlike a number, a component can go past the range: the inspector only takes its step.
+	assert_that(VectorCellType.read_editor_value(editor, column)).is_equal(Vector2i(5, 21))
 
 
 func test_vector_editor_keeps_components_that_do_not_parse() -> void:
