@@ -46,8 +46,10 @@ leaves it out of Asset Library downloads.
 
 - Change the current classes step by step: no parallel version, no switch-over. YARD works after
   every commit, and the extraction into an addon comes last.
-- One short branch per phase, a pull request with the template, then a rebase onto `main`. No
-  branch outlives its phase.
+- The phases are collected in the `datatable-rewrite` branch. Each phase has a short branch,
+  merged into it by a pull request with the template. `main` gets the rewrite only at the end of
+  phase 4, so that it can be dropped until then. Phase 0 went into `main` before this rule: its
+  tests check the current behavior, and dropping the rewrite only takes deleting this folder.
 - Every commit keeps YARD working and the suites green, in game and editor mode (see
   [CONTRIBUTING.md](../../../../../../CONTRIBUTING.md#testing-and-ci)). Run them once per phase with
   the strict `test/project/test_project.godot` too.
