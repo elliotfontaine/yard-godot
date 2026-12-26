@@ -23,7 +23,7 @@ const EnumColumn := Namespace.EnumColumn
 const InputNameColumn := Namespace.InputNameColumn
 const BitFlagsColumn := Namespace.BitFlagsColumn
 const RegistryEntryColumn := Namespace.RegistryEntryColumn
-const CollectionCellType := Namespace.CollectionCellType
+const CollectionColumn := Namespace.CollectionColumn
 
 ## The columns that can show a property, the most specific first. The first that matches the
 ## property is picked. The cell types that aren't ported yet stand for a PropertyColumn that
@@ -38,7 +38,7 @@ const PRIORITY_LIST: Array[GDScript] = [
 	EnumColumn,
 	InputNameColumn,
 	BitFlagsColumn,
-	CollectionCellType,
+	CollectionColumn,
 	MultilineColumn,
 	StringNameColumn,
 	StringColumn,
