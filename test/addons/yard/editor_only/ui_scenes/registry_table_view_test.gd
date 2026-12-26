@@ -56,8 +56,8 @@ func test_shows_the_properties_of_every_entry(
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
 	var column_ids: Array[StringName] = []
-	for column: Namespace.ColumnConfig in _view.data_table.get_all_columns():
-		column_ids.append(column.identifier)
+	for column: Namespace.DataTableColumn in _view.data_table.get_all_columns():
+		column_ids.append(column.id)
 	assert_array(column_ids).contains(
 		[RegistryTableView.STRINGID_COLUMN, RegistryTableView.UID_COLUMN, &"price", &"kind"],
 	)

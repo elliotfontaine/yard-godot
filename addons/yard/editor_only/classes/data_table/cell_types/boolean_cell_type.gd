@@ -7,7 +7,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## no separate cell editor.
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_BOOL
 
 
@@ -15,7 +15,7 @@ static func draw_cell(
 	canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	if value is not bool:
 		super(canvas, rect, value, column)
@@ -29,7 +29,7 @@ static func suppresses_tooltip() -> bool:
 	return true
 
 
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
 	return 1 if bool(value) else 0
 
 
@@ -37,7 +37,7 @@ static func handle_input(
 	event: InputEvent,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	_state: Dictionary,
 ) -> Dictionary:
 	var is_click: bool = (

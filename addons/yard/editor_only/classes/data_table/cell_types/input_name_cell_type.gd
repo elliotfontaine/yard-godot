@@ -14,7 +14,7 @@ const SHOW_BUILTIN_OPTION := "show_builtin"
 const LOOSE_MODE_OPTION := "loose_mode"
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return (
 		column.property_hint == PROPERTY_HINT_INPUT_NAME
 		and column.type in [TYPE_STRING, TYPE_STRING_NAME]
@@ -25,7 +25,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var options := _get_options(column)
@@ -58,5 +58,5 @@ static func get_input_actions(include_builtin: bool) -> PackedStringArray:
 	return actions
 
 
-static func _get_options(column: ColumnConfig) -> PackedStringArray:
+static func _get_options(column: PropertyColumn) -> PackedStringArray:
 	return column.hint_string.replace(" ", "").split(",", false)

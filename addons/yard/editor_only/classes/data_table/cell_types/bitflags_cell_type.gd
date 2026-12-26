@@ -20,7 +20,7 @@ const LAYER_NAMES_PATHS: Dictionary[PropertyHint, String] = {
 const MAX_LAYER_COUNT := 32
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_INT and (
 		column.property_hint == PROPERTY_HINT_FLAGS
 		or LAYER_NAMES_PATHS.has(column.property_hint)
@@ -31,7 +31,7 @@ static func draw_cell(
 	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var font := resolve_font(column)
 	var gap := column.get_table().cell_margin * 2
@@ -52,11 +52,11 @@ static func draw_cell(
 		)
 
 
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
 	return str(value) # Sort on bitflags integer value.
 
 
-static func get_filter_key(value: Variant, column: ColumnConfig) -> Variant:
+static func get_filter_key(value: Variant, column: PropertyColumn) -> Variant:
 	return " ".join(_get_selected_labels(value, column))
 
 
@@ -64,7 +64,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	return popup_multiple_choice(owner, rect, value, on_finished, _get_flags(column))
@@ -73,11 +73,11 @@ static func create_editor(
 ## Ordered bit value -> label pairs, cached on the column. As in Godot's inspector, implicit
 ## values follow the item's position ("A,B,C:8" -> {1:"A", 2:"B", 8:"C"}), and layers go by
 ## their names in the Project Settings.
-static func _get_flags(column: ColumnConfig) -> Dictionary:
+static func _get_flags(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(&"flags", _compute_flags.bind(column)) as Dictionary
 
 
-static func _compute_flags(column: ColumnConfig) -> Dictionary:
+static func _compute_flags(column: PropertyColumn) -> Dictionary:
 	if LAYER_NAMES_PATHS.has(column.property_hint):
 		return _get_layer_flags(LAYER_NAMES_PATHS[column.property_hint])
 	return _parse_flags(column.hint_string)
@@ -109,7 +109,7 @@ static func _get_layer_flags(layer_names_path: String) -> Dictionary:
 	return flags
 
 
-static func _get_selected_labels(value: Variant, column: ColumnConfig) -> PackedStringArray:
+static func _get_selected_labels(value: Variant, column: PropertyColumn) -> PackedStringArray:
 	var flags := _get_flags(column)
 	var labels := PackedStringArray()
 	for bit: int in flags:

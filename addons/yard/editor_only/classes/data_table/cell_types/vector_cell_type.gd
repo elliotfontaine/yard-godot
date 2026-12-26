@@ -11,12 +11,12 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_types/math_cell_t
 const VALUE_META := &"value"
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return COMPONENT_AXES.has(column.type) and column.type not in MATRIX_TYPES
 
 
 ## A few numbers read well as code, as in the other cells.
-static func get_tooltip(value: Variant, _column: ColumnConfig) -> String:
+static func get_tooltip(value: Variant, _column: PropertyColumn) -> String:
 	return var_to_str(value)
 
 
@@ -28,7 +28,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var edited_value: Variant = type_convert(value, column.type)
@@ -82,7 +82,7 @@ static func create_editor(
 
 
 ## Components whose text doesn't parse keep their previous value.
-static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, column: PropertyColumn) -> Variant:
 	var components := get_components(editor.get_meta(VALUE_META), column)
 	for i: int in editor.get_child_count():
 		var text := (editor.get_child(i) as LineEdit).text.strip_edges()

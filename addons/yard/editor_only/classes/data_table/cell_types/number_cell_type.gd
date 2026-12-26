@@ -9,7 +9,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cel
 const TextCellType := Namespace.TextCellType
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type in [TYPE_INT, TYPE_FLOAT]
 
 
@@ -17,7 +17,7 @@ static func draw_cell(
 	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	if value == null:
 		return
@@ -31,7 +31,7 @@ static func draw_cell(
 	)
 
 
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
 	return float(value)
 
 
@@ -43,13 +43,13 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	return TextCellType.create_editor(owner, rect, _get_text(value, column), column, on_finished)
 
 
-static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, column: PropertyColumn) -> Variant:
 	var line_edit: LineEdit = editor
 	var text := line_edit.text
 	if not text.is_valid_float():
@@ -59,7 +59,7 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 
 
 ## Floats show as many decimals as their step has, in degrees for radians shown as degrees.
-static func _get_text(value: Variant, column: ColumnConfig) -> Variant:
+static func _get_text(value: Variant, column: PropertyColumn) -> Variant:
 	if column.type == TYPE_FLOAT and value != null:
 		return format_number(to_displayed_number(value, column), column)
 	return value

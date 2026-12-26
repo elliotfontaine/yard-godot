@@ -23,7 +23,7 @@ const ARRAY_TYPES := [
 ]
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return _is_dictionary(column) or _is_array(column)
 
 
@@ -31,50 +31,50 @@ static func draw_cell(
 	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var text := _format_collection_text(value, column)
 	column.draw_text(rect, text, resolve_text_color(column), resolve_font(column))
 
 
-static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
+static func get_tooltip(value: Variant, column: PropertyColumn) -> String:
 	return _value_to_string_pretty(value, 0, _get_null_element_text(column))
 
 
-static func get_sort_key(value: Variant, column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, column: PropertyColumn) -> Variant:
 	return _format_collection_text(value, column)
 
 
-static func get_filter_key(value: Variant, column: ColumnConfig) -> Variant:
+static func get_filter_key(value: Variant, column: PropertyColumn) -> Variant:
 	return _format_collection_text(value, column)
 
 
-static func _is_array(column: ColumnConfig) -> bool:
+static func _is_array(column: PropertyColumn) -> bool:
 	return column.type in ARRAY_TYPES
 
 
-static func _is_dictionary(column: ColumnConfig) -> bool:
+static func _is_dictionary(column: PropertyColumn) -> bool:
 	return column.type == TYPE_DICTIONARY
 
 
-static func _has_dict_type_hint(column: ColumnConfig) -> bool:
+static func _has_dict_type_hint(column: PropertyColumn) -> bool:
 	return _is_dictionary(column) and ";" in column.hint_string
 
 
-static func _is_array_with_enum_values(column: ColumnConfig) -> bool:
+static func _is_array_with_enum_values(column: PropertyColumn) -> bool:
 	return (
 		column.type == TYPE_ARRAY and column.hint_string
 		and _is_enum_collection_hint(column.hint_string)
 	)
 
 
-static func _is_dict_with_enum_keys(column: ColumnConfig) -> bool:
+static func _is_dict_with_enum_keys(column: PropertyColumn) -> bool:
 	return (
 		_has_dict_type_hint(column) and _is_enum_collection_hint(_get_dict_key_hint_part(column))
 	)
 
 
-static func _is_dict_with_enum_values(column: ColumnConfig) -> bool:
+static func _is_dict_with_enum_values(column: PropertyColumn) -> bool:
 	return (
 		_has_dict_type_hint(column) and _is_enum_collection_hint(_get_dict_value_hint_part(column))
 	)
@@ -86,7 +86,7 @@ static func _is_enum_collection_hint(hint: String) -> bool:
 
 ## Array elements or dictionary values typed as a Resource, where null is an
 ## empty resource slot, as in a single Resource column.
-static func _holds_resources(column: ColumnConfig) -> bool:
+static func _holds_resources(column: PropertyColumn) -> bool:
 	if column.type == TYPE_ARRAY:
 		return _is_resource_collection_hint(column.hint_string)
 	return (
@@ -99,33 +99,33 @@ static func _is_resource_collection_hint(hint: String) -> bool:
 	return hint.begins_with("%d/%d:" % [TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE])
 
 
-static func _get_null_element_text(column: ColumnConfig) -> String:
+static func _get_null_element_text(column: PropertyColumn) -> String:
 	return editor_tr("<empty>") if _holds_resources(column) else "null"
 
 
-static func _get_dict_key_hint_part(column: ColumnConfig) -> String:
+static func _get_dict_key_hint_part(column: PropertyColumn) -> String:
 	return column.hint_string.split(";", true, 1)[0]
 
 
-static func _get_dict_value_hint_part(column: ColumnConfig) -> String:
+static func _get_dict_value_hint_part(column: PropertyColumn) -> String:
 	return column.hint_string.split(";", true, 1)[1]
 
 
-static func _get_values_map(column: ColumnConfig) -> Dictionary:
+static func _get_values_map(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(
 		&"enum_values_map",
 		EnumCellType.parse_enum_hint_string.bind(_get_enum_value_hint_string(column)),
 	)
 
 
-static func _get_keys_map(column: ColumnConfig) -> Dictionary:
+static func _get_keys_map(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(
 		&"enum_keys_map",
 		EnumCellType.parse_enum_hint_string.bind(_get_enum_key_hint_string(column)),
 	)
 
 
-static func _get_enum_value_hint_string(column: ColumnConfig) -> String:
+static func _get_enum_value_hint_string(column: PropertyColumn) -> String:
 	if column.type == TYPE_ARRAY:
 		return column.hint_string.split(":", true, 1)[1]
 	if _is_dictionary(column):
@@ -133,11 +133,11 @@ static func _get_enum_value_hint_string(column: ColumnConfig) -> String:
 	return column.hint_string
 
 
-static func _get_enum_key_hint_string(column: ColumnConfig) -> String:
+static func _get_enum_key_hint_string(column: PropertyColumn) -> String:
 	return _get_dict_key_hint_part(column).split(":", true, 1)[1]
 
 
-static func _format_collection_text(collection: Variant, column: ColumnConfig) -> String:
+static func _format_collection_text(collection: Variant, column: PropertyColumn) -> String:
 	var is_dict := _is_dictionary(column)
 	var items: Array = (collection as Dictionary).keys() if is_dict else (collection as Array)
 	var keys_map: Dictionary = _get_keys_map(column) if _is_dict_with_enum_keys(column) else { }

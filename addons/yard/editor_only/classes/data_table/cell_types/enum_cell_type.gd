@@ -8,7 +8,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_types/popup_menu_
 ## ignoring the column's normal font-color resolution.
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.property_hint == PROPERTY_HINT_ENUM or _is_suggestion(column)
 
 
@@ -16,7 +16,7 @@ static func draw_cell(
 	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var value_str: String
 	if not _is_numeric(column):
@@ -35,7 +35,7 @@ static func draw_cell(
 	)
 
 
-static func get_sort_key(value: Variant, column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, column: PropertyColumn) -> Variant:
 	if _is_numeric(column):
 		return float(value)
 	return str(value)
@@ -45,7 +45,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var choices := _get_choices(column)
@@ -71,11 +71,11 @@ static func parse_enum_hint_string(enum_hint_string: String) -> Dictionary[int, 
 
 ## Ordered value -> label pairs, cached on the column. Only numeric enums have values of their
 ## own ("A,B:4" -> {0:"A", 4:"B"}). String ones store the label itself.
-static func _get_choices(column: ColumnConfig) -> Dictionary:
+static func _get_choices(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(&"enum_choices", _parse_choices.bind(column)) as Dictionary
 
 
-static func _parse_choices(column: ColumnConfig) -> Dictionary:
+static func _parse_choices(column: PropertyColumn) -> Dictionary:
 	if _is_numeric(column):
 		return parse_enum_hint_string(column.hint_string)
 	var choices := { }
@@ -84,11 +84,11 @@ static func _parse_choices(column: ColumnConfig) -> Dictionary:
 	return choices
 
 
-static func _is_numeric(column: ColumnConfig) -> bool:
+static func _is_numeric(column: PropertyColumn) -> bool:
 	return column.type in [TYPE_INT, TYPE_FLOAT]
 
 
-static func _is_suggestion(column: ColumnConfig) -> bool:
+static func _is_suggestion(column: PropertyColumn) -> bool:
 	return (
 		column.property_hint == PROPERTY_HINT_ENUM_SUGGESTION
 		and column.type in [TYPE_STRING, TYPE_STRING_NAME]

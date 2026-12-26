@@ -11,7 +11,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## picked, clicking away from the picker commits it and Escape cancels it.
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_COLOR
 
 
@@ -19,7 +19,7 @@ static func draw_cell(
 	canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	if value is not Color:
 		super(canvas, rect, value, column)
@@ -67,7 +67,7 @@ static func has_editor() -> bool:
 	return true
 
 
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
 	var c := Color(value)
 	return [c.h, c.s, c.v, c.a]
 
@@ -76,7 +76,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var editor := EditedColor.new()
@@ -125,7 +125,7 @@ static func create_editor(
 	return editor
 
 
-static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, _column: PropertyColumn) -> Variant:
 	var edited_color: EditedColor = editor
 	return edited_color.button.color
 
@@ -136,7 +136,7 @@ static func get_preview_signal(editor: Node) -> Signal:
 	return edited_color.button.color_changed
 
 
-static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
+static func get_tooltip(value: Variant, column: PropertyColumn) -> String:
 	if value is Color:
 		if column.property_hint == PROPERTY_HINT_COLOR_NO_ALPHA:
 			return "R: %.2f\nG: %.2f\nB: %.2f\n" % [value.r, value.g, value.b]

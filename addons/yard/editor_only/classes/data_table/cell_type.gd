@@ -8,15 +8,15 @@ extends RefCounted
 ##
 ## Every method is static and no subclass is ever instantiated. They're
 ## referenced as plain GDScript scripts and called directly on the script reference.
-## ColumnConfig.get_cell_type() / get_editor_cell_type() resolve which script
+## PropertyColumn.get_cell_type() / get_editor_cell_type() resolve which script
 ## applies to a given column; DataTable never names a concrete subclass.
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const Compat := Namespace.Compat
-const ColumnConfig := Namespace.ColumnConfig
+const PropertyColumn := Namespace.PropertyColumn
 
 
-static func matches(_column: ColumnConfig) -> bool:
+static func matches(_column: PropertyColumn) -> bool:
 	return true
 
 
@@ -24,7 +24,7 @@ static func draw_cell(
 	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var text := str(value) if value != null else ""
 	column.draw_text(rect, text, resolve_text_color(column), resolve_font(column))
@@ -45,14 +45,14 @@ static func get_text_baseline_y(
 
 
 ## The custom font of the column, else [param fallback_font]. Null means the font of the table.
-static func resolve_font(column: ColumnConfig, fallback_font: Font = null) -> Font:
+static func resolve_font(column: PropertyColumn, fallback_font: Font = null) -> Font:
 	return column.custom_font if column.custom_font else fallback_font
 
 
 ## The color of the text of a cell: the read-only color of the table if the column is read-only,
 ## else [param override], else the custom color of the column. Transparent otherwise, for the color
-## that ColumnConfig.draw_text() picks.
-static func resolve_text_color(column: ColumnConfig, override := Color.TRANSPARENT) -> Color:
+## that DataTableColumn.draw_text() picks.
+static func resolve_text_color(column: PropertyColumn, override := Color.TRANSPARENT) -> Color:
 	if column.read_only:
 		return column.get_table().font_readonly_color
 	if override.a > 0.0:
@@ -75,13 +75,13 @@ static func create_editor(
 	_owner: Control,
 	_rect: Rect2,
 	_value: Variant,
-	_column: ColumnConfig,
+	_column: PropertyColumn,
 	_on_finished: Callable,
 ) -> Node:
 	return null
 
 
-static func read_editor_value(_editor: Node, _column: ColumnConfig) -> Variant:
+static func read_editor_value(_editor: Node, _column: PropertyColumn) -> Variant:
 	return null
 
 
@@ -103,7 +103,7 @@ static func handle_input(
 	_event: InputEvent,
 	_rect: Rect2,
 	_value: Variant,
-	_column: ColumnConfig,
+	_column: PropertyColumn,
 	_state: Dictionary,
 ) -> Dictionary:
 	return { }
@@ -113,15 +113,15 @@ static func suppresses_tooltip() -> bool:
 	return false
 
 
-static func get_tooltip(value: Variant, _column: ColumnConfig) -> String:
+static func get_tooltip(value: Variant, _column: PropertyColumn) -> String:
 	return var_to_str(value)
 
 
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
 	return str(value)
 
 
-static func get_filter_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_filter_key(value: Variant, _column: PropertyColumn) -> Variant:
 	return str(value)
 
 

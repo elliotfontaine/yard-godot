@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
 ## Range/progress-bar columns (numeric type + PROPERTY_HINT_RANGE). Has no editor
-## of its own; ColumnConfig.get_editor_cell_type() falls back to NumberCellType's
+## of its own; PropertyColumn.get_editor_cell_type() falls back to NumberCellType's
 ## editor when a range cell is double-clicked. Drag-to-adjust is the main
 ## interaction.
 
@@ -13,7 +13,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cel
 const _DRAG_DEAD_ZONE := 5.0 # pixels
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type in [TYPE_FLOAT, TYPE_INT] and column.property_hint == PROPERTY_HINT_RANGE
 
 
@@ -21,7 +21,7 @@ static func draw_cell(
 	canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var table := column.get_table()
 	var font := table.font
@@ -98,7 +98,7 @@ static func suppresses_tooltip() -> bool:
 	return true
 
 
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
 	return float(value)
 
 
@@ -106,7 +106,7 @@ static func handle_input(
 	event: InputEvent,
 	rect: Rect2,
 	_value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	state: Dictionary,
 ) -> Dictionary:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -187,7 +187,7 @@ static func _get_interpolated_three_colors(
 
 static func _compute_drag_value(
 	mouse_pos: Vector2,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	cell_x: float,
 	cell_width: float,
 ) -> Variant:

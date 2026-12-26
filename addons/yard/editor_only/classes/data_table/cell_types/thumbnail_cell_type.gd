@@ -7,9 +7,9 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 
 
 ## Draws the thumbnail, then the text after it. The texture can be null: the text then takes the
-## whole cell. The arguments after [param text] are those of ColumnConfig.draw_text().
+## whole cell. The arguments after [param text] are those of DataTableColumn.draw_text().
 static func draw_thumbnail_and_text(
-	column: ColumnConfig,
+	column: PropertyColumn,
 	rect: Rect2,
 	texture: Texture2D,
 	text: String,
@@ -44,7 +44,7 @@ static func get_texture_filter(texture: Texture2D, rect: Rect2) -> CanvasItem.Te
 	return CanvasItem.TEXTURE_FILTER_PARENT_NODE
 
 
-static func resolve_texture_modulate(column: ColumnConfig) -> Color:
+static func resolve_texture_modulate(column: PropertyColumn) -> Color:
 	if column.read_only:
 		return column.get_table().get_theme_color(&"icon_disabled_color", &"Button")
 	return Color.WHITE

@@ -10,7 +10,7 @@ const ClassUtils := Namespace.ClassUtils
 const YardSettings := Namespace.YardSettings
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_OBJECT and column.property_hint == PROPERTY_HINT_RESOURCE_TYPE
 
 
@@ -18,7 +18,7 @@ static func draw_cell(
 	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var table := column.get_table()
 	if value is not Resource:
@@ -50,13 +50,13 @@ static func has_editor() -> bool:
 	return true
 
 
-static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
 	if value is Resource:
 		return get_label(value)
 	return str(value)
 
 
-static func get_filter_key(value: Variant, _column: ColumnConfig) -> Variant:
+static func get_filter_key(value: Variant, _column: PropertyColumn) -> Variant:
 	if value is Resource:
 		return get_label(value)
 	return editor_tr("<empty>")
@@ -97,7 +97,7 @@ static func create_editor(
 	owner: Control,
 	_rect: Rect2,
 	_value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	# Not a Control: the dialog belongs to the editor, so nothing shows in the table.
@@ -122,12 +122,12 @@ static func create_editor(
 	return editor
 
 
-static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, _column: PropertyColumn) -> Variant:
 	var holder: PickedResourceHolder = editor
 	return holder.resource
 
 
-static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
+static func get_tooltip(value: Variant, column: PropertyColumn) -> String:
 	if not value:
 		return super(value, column)
 

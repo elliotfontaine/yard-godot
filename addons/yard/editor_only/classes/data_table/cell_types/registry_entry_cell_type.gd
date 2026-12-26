@@ -9,7 +9,7 @@ const RegistryIO := Namespace.RegistryIO
 const RIGHTWARDS_ARROW := "↪"
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return (
 		column.type in [TYPE_STRING, TYPE_STRING_NAME]
 		and column.property_hint == Registry.PROPERTY_HINT_CUSTOM
@@ -20,7 +20,7 @@ static func draw_cell(
 	canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var text := value as String
 	if not text:
@@ -43,7 +43,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var custom_hint := RegistryIO.CustomHint.parse(column.hint_string)
@@ -52,7 +52,7 @@ static func create_editor(
 	return popup_single_choice(owner, rect, value, column, on_finished, choices, allow_custom)
 
 
-static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
+static func get_tooltip(value: Variant, column: PropertyColumn) -> String:
 	var registry := RegistryIO.CustomHint.parse(column.hint_string).load_registry()
 	if not registry:
 		return super(value, column)
