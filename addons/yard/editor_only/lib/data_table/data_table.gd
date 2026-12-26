@@ -1328,13 +1328,6 @@ func _get_column_index(col: StringName) -> int:
 	return _column_index_by_id.get(col, -1)
 
 
-func _is_numeric_value(value: Variant) -> bool:
-	if value == null:
-		return false
-	var str_val := str(value)
-	return str_val.is_valid_float() or str_val.is_valid_int()
-
-
 func _get_page_row_count() -> int:
 	return maxi(1, floori((size.y - _header_height) / _row_height) if _row_height > 0 else 10)
 
