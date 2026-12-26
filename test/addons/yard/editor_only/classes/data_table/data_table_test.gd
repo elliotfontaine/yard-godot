@@ -13,6 +13,20 @@ const ColumnConfig := Namespace.ColumnConfig
 var _table: DataTable
 
 
+## Sorts its cells by the length of their text, and filters them on their text reversed.
+class LengthColumn extends ColumnConfig:
+	func _get_sort_key(value: Variant) -> Variant:
+		return str(value).length()
+
+
+	func _get_filter_text(value: Variant) -> String:
+		return str(value).reverse()
+
+
+	func _get_tooltip(row: StringName, value: Variant) -> String:
+		return "%s: %s" % [row, value]
+
+
 func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
@@ -117,6 +131,25 @@ func test_sorting_by_an_unknown_column_keeps_the_order() -> void:
 	_table.sort_column = &"weight"
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
 	assert_str(_table.sort_column).is_equal("weight")
+
+
+func test_columns_give_the_keys_that_sort_and_filter_their_cells() -> void:
+	var columns: Array[ColumnConfig] = [LengthColumn.new(&"name", "Name", TYPE_STRING)]
+	_table.set_columns(columns)
+	_table.sort_column = &"name"
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion", &"elixir"])
+	_table.filter_column = &"name"
+	_table.filter_text = "noi"
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion"])
+
+
+func test_columns_give_the_tooltips_of_their_cells() -> void:
+	var columns: Array[ColumnConfig] = [LengthColumn.new(&"name", "Name", TYPE_STRING)]
+	_table.set_columns(columns)
+	var motion := InputEventMouseMotion.new()
+	motion.position = _get_cell_center(&"sword", &"name")
+	_table._gui_input(motion)
+	assert_str(_table.tooltip_text).is_equal("sword: Sword")
 
 
 func test_filter_is_case_insensitive_and_applied_on_set_rows() -> void:
