@@ -2,7 +2,9 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/enum_cell_type.gd"
+
+@tool
+extends "res://addons/yard/editor_only/classes/property_columns/enum_column.gd"
 ## Input action columns (String or StringName with PROPERTY_HINT_INPUT_NAME), drawn as string
 ## enums and edited with a dropdown of the project's input actions, as in Godot's inspector.
 ## The hint string accepts the same comma-separated options as the inspector:
@@ -21,19 +23,16 @@ static func matches(column: PropertyColumn) -> bool:
 	)
 
 
-static func create_editor(
-	owner: Control,
-	rect: Rect2,
-	value: Variant,
-	column: PropertyColumn,
-	on_finished: Callable,
-) -> Node:
-	var options := _get_options(column)
+## The input actions, read each time the menu opens: they can change while the table is open.
+func get_menu_choices() -> Dictionary:
 	var choices := { }
-	for action: String in get_input_actions(options.has(SHOW_BUILTIN_OPTION)):
+	for action: String in get_input_actions(_get_options().has(SHOW_BUILTIN_OPTION)):
 		choices[action] = action
-	var loose_mode := options.has(LOOSE_MODE_OPTION)
-	return popup_single_choice(owner, rect, value, column, on_finished, choices, loose_mode)
+	return choices
+
+
+func allows_custom_value() -> bool:
+	return _get_options().has(LOOSE_MODE_OPTION)
 
 
 ## The input actions of ProjectSettings, read on each call: they can change while the
@@ -58,5 +57,5 @@ static func get_input_actions(include_builtin: bool) -> PackedStringArray:
 	return actions
 
 
-static func _get_options(column: PropertyColumn) -> PackedStringArray:
-	return column.hint_string.replace(" ", "").split(",", false)
+func _get_options() -> PackedStringArray:
+	return hint_string.replace(" ", "").split(",", false)

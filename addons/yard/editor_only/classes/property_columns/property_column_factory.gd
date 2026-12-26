@@ -19,10 +19,10 @@ const RangeColumn := Namespace.RangeColumn
 const ColorColumn := Namespace.ColorColumn
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
-const EnumCellType := Namespace.EnumCellType
-const InputNameCellType := Namespace.InputNameCellType
-const BitFlagsCellType := Namespace.BitFlagsCellType
-const RegistryEntryCellType := Namespace.RegistryEntryCellType
+const EnumColumn := Namespace.EnumColumn
+const InputNameColumn := Namespace.InputNameColumn
+const BitFlagsColumn := Namespace.BitFlagsColumn
+const RegistryEntryColumn := Namespace.RegistryEntryColumn
 const CollectionCellType := Namespace.CollectionCellType
 
 ## The columns that can show a property, the most specific first. The first that matches the
@@ -34,10 +34,10 @@ const PRIORITY_LIST: Array[GDScript] = [
 	ColorColumn,
 	ResourceCellType,
 	PathCellType,
-	RegistryEntryCellType,
-	EnumCellType,
-	InputNameCellType,
-	BitFlagsCellType,
+	RegistryEntryColumn,
+	EnumColumn,
+	InputNameColumn,
+	BitFlagsColumn,
 	CollectionCellType,
 	MultilineColumn,
 	StringNameColumn,
