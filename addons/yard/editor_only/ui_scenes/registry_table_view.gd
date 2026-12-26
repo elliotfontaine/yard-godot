@@ -100,12 +100,12 @@ func _ready() -> void:
 	ProjectSettings.settings_changed.connect(_on_project_settings_changed)
 	_resource_label_priority = YardSettings.get_setting(YardSettings.RESOURCE_LABEL_PRIORITY)
 
-	data_table.cell_selected.connect(_on_cell_selected)
-	data_table.cell_right_selected.connect(_on_cell_right_selected)
-	data_table.header_right_clicked.connect(_on_header_right_clicked)
+	data_table.active_cell_changed.connect(_inspect_cell)
+	data_table.cell_clicked.connect(_on_cell_clicked)
+	data_table.cell_activated.connect(_on_cell_activated)
+	data_table.header_clicked.connect(_on_header_clicked)
 	data_table.cell_edited.connect(_on_cell_edited)
 	data_table.column_resized.connect(_on_column_resized)
-	data_table.multiple_rows_selected.connect(_on_multiple_rows_selected)
 	footer.add_entry_requested.connect(_on_footer_add_entry_requested)
 
 	for action: EditMenuAction in ACTION_SHORTCUTS:
@@ -1143,7 +1143,8 @@ func _on_drag_end() -> void:
 	focus_panel.hide()
 
 
-func _on_cell_selected(row_id: StringName, col: StringName) -> void:
+## Inspects the resource of a cell, or else the entry of its row.
+func _inspect_cell(row_id: StringName, col: StringName) -> void:
 	if row_id == &"" or col == &"":
 		return
 
@@ -1167,19 +1168,34 @@ func _on_cell_selected(row_id: StringName, col: StringName) -> void:
 			_uid_resource_to_inspect = uid
 
 
-func _on_cell_right_selected(string_id: StringName, _col: StringName, _mouse_pos: Vector2) -> void:
-	if string_id != &"":
-		edit_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
+func _on_cell_clicked(
+	row_id: StringName,
+	col: StringName,
+	_at_position: Vector2,
+	mouse_button_index: int,
+) -> void:
+	match mouse_button_index:
+		MOUSE_BUTTON_LEFT:
+			# Inspects the entry again, even when the click doesn't move the active cell.
+			_inspect_cell(row_id, col)
+		MOUSE_BUTTON_RIGHT:
+			edit_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
 
 
-func _on_header_right_clicked(column: StringName) -> void:
-	_context_column = column
-	if column != &"":
+func _on_cell_activated(row_id: StringName, col: StringName) -> void:
+	var column := data_table.get_column(col)
+	if not column or not data_table.has_cell(row_id, col):
+		return
+	if column.read_only:
+		YardLogger.warn("%s is read-only." % column.identifier)
+	elif not column.get_editor_cell_type().has_editor():
+		YardLogger.warn("There is no editor for this type of cell.")
+
+
+func _on_header_clicked(column: StringName, _at_position: Vector2, mouse_button_index: int) -> void:
+	if mouse_button_index == MOUSE_BUTTON_RIGHT:
+		_context_column = column
 		column_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
-
-
-func _on_multiple_rows_selected(_ids: Array[StringName]) -> void:
-	pass
 
 
 func _on_cell_edited(
