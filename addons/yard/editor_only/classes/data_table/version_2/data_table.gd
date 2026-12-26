@@ -37,7 +37,8 @@ extends Control
 ## that can't be edited because of their column. See [method DataTableColumn.draw_text].[br]
 ## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the selected
 ## rows.[br]
-## - [code]header_font_color[/code] ([theme_item Tree.title_button_color]): text of the headers.[br]
+## - [code]header_font_color[/code] ([theme_item Tree.title_button_color]): text of the headers.
+## Headers of read-only columns use [code]font_readonly_color[/code].[br]
 ## - [code]header_font_filtered_color[/code] ([code]Color(1, 0.85, 0.3)[/code]): text of the header
 ## of [member filter_column], while a filter is active.[br]
 ## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If
@@ -45,9 +46,9 @@ extends Control
 ## [br][br]
 ## [b]Constants:[/b][br]
 ## - [code]row_height[/code] ([code]0[/code]): height of the rows, in pixels. If [code]0[/code],
-## fits the font.[br]
+## twice [code]font_size[/code].[br]
 ## - [code]header_height[/code] ([code]0[/code]): height of the headers, in pixels. If
-## [code]0[/code], fits the header font.[br]
+## [code]0[/code], twice [code]header_font_size[/code].[br]
 ## - [code]cell_margin[/code] ([code]5[/code]): horizontal space between the edges of a cell and its
 ## content, in pixels.
 ## [br][br]

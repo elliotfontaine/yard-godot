@@ -6,6 +6,66 @@
 
 @tool
 extends Control
+## A control used to display and edit rows of data in typed columns.
+##
+## [b]Theme:[/b] Each theme item below is taken from the theme overrides of the table, or else from
+## the [code]DataTable[/code] type of its [Theme], or else from the [Tree] item or the value in
+## parentheses. So without overrides, the table follows the theme of the UI it is placed in.
+## Overrides can be set in the inspector, under Theme Overrides, or with methods such as
+## [method Control.add_theme_color_override].
+## [br][br]
+## [b]Colors:[/b][br]
+## - [code]font_color[/code] ([theme_item Tree.font_color]): text of the cells.[br]
+## - [code]font_readonly_color[/code] ([theme_item Tree.font_disabled_color]): text of the cells
+## that can't be edited because of their column. See [method DataTableColumn.draw_text].[br]
+## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the selected
+## rows.[br]
+## - [code]header_font_color[/code] ([theme_item Tree.title_button_color]): text of the headers.
+## Headers of read-only columns use [code]font_readonly_color[/code].[br]
+## - [code]header_font_filtered_color[/code] ([code]Color(1, 0.85, 0.3)[/code]): text of the header
+## of [member filter_column], while a filter is active.[br]
+## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If
+## fully transparent, no line is drawn.
+## [br][br]
+## [b]Constants:[/b][br]
+## - [code]row_height[/code] ([code]0[/code]): height of the rows, in pixels. If [code]0[/code],
+## twice [code]font_size[/code].[br]
+## - [code]header_height[/code] ([code]0[/code]): height of the headers, in pixels. If
+## [code]0[/code], twice [code]header_font_size[/code].[br]
+## - [code]cell_margin[/code] ([code]5[/code]): horizontal space between the edges of a cell and its
+## content, in pixels.
+## [br][br]
+## [b]Fonts:[/b][br]
+## - [code]font[/code] ([theme_item Tree.font]): font of the cells.[br]
+## - [code]header_font[/code] ([theme_item Tree.title_button_font]): font of the headers.
+## [br][br]
+## [b]Font sizes:[/b][br]
+## - [code]font_size[/code] ([theme_item Tree.font_size]): font size of the cells.[br]
+## - [code]header_font_size[/code] ([theme_item Tree.title_button_font_size]): font size of the
+## headers.
+## [br][br]
+## [b]Icons:[/b][br]
+## - [code]sort_arrow[/code] ([theme_item Tree.arrow]): sort button of the headers, pointing down.
+## Flipped vertically for the ascending order.
+## [br][br]
+## [b]Styles:[/b][br]
+## - [code]panel[/code] ([theme_item Tree.panel]): background of the table.[br]
+## - [code]focus[/code] ([theme_item Tree.focus]): drawn over the table when it has keyboard
+## focus.[br]
+## - [code]header[/code] ([theme_item Tree.title_button_normal]): background of the headers.[br]
+## - [code]header_hover[/code] ([theme_item Tree.title_button_hover]): background of the hovered
+## header.[br]
+## - [code]row[/code] (none): background of the rows.[br]
+## - [code]row_alternate[/code] ([code]row[/code]): background of every other row.[br]
+## - [code]row_selected[/code] ([theme_item Tree.selected]): drawn over the background of the
+## selected rows, while the table doesn't have focus.[br]
+## - [code]row_selected_focus[/code] ([theme_item Tree.selected_focus]): drawn over the background
+## of the selected rows, while the table has focus.[br]
+## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn over the active cell, while the
+## table has focus.[br]
+## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn over the active
+## cell, while the table doesn't have focus.[br]
+## - [code]missing_cell[/code] (none): background of the cells for which the row has no value.
 
 signal cell_selected(row_id: StringName, col: StringName)
 signal multiple_rows_selected(row_ids: Array[StringName])
@@ -22,46 +82,80 @@ const ColumnConfig := Namespace.ColumnConfig
 const CellStyle := Namespace.CellStyle
 const CellType := Namespace.CellType
 # YARD-specific. Remove these to use DataTable standalone.
-const EditorThemeUtils := Namespace.EditorThemeUtils
 const ClassUtils := Namespace.ClassUtils
 const YardLogger := Namespace.YardLogger
-const Compat := Namespace.Compat
 const AnyIcon := Namespace.AnyIcon
 
-# Theming properties
-@export_group("Default color")
-@export var default_font_color: Color = Color(1.0, 1.0, 1.0)
-@export_group("Header")
-@export var header_height: float = 35.0
-@export var header_color: Color = Color(0.2, 0.2, 0.2)
-@export var header_filter_active_font_color: Color = Color(1.0, 1.0, 0.0)
-@export_group("Size and grid")
+# Theme items, with the Tree item or the value each one falls back to. See _update_theme_cache().
+const _THEME_TYPE := &"DataTable"
+const _THEME_COLORS: Dictionary[StringName, Variant] = {
+	&"font_color": &"font_color",
+	&"font_readonly_color": &"font_disabled_color",
+	&"font_selected_color": &"font_selected_color",
+	&"header_font_color": &"title_button_color",
+	&"header_font_filtered_color": Color(1.0, 0.85, 0.3),
+	&"grid_color": Color(0.7, 0.7, 0.7, 0.25),
+}
+const _THEME_CONSTANTS: Dictionary[StringName, int] = {
+	&"row_height": 0,
+	&"header_height": 0,
+	&"cell_margin": 5,
+}
+const _THEME_FONTS: Dictionary[StringName, StringName] = {
+	&"font": &"font",
+	&"header_font": &"title_button_font",
+}
+const _THEME_FONT_SIZES: Dictionary[StringName, StringName] = {
+	&"font_size": &"font_size",
+	&"header_font_size": &"title_button_font_size",
+}
+const _THEME_ICONS: Dictionary[StringName, StringName] = {
+	&"sort_arrow": &"arrow",
+}
+const _THEME_STYLES: Dictionary[StringName, StringName] = {
+	&"panel": &"panel",
+	&"focus": &"focus",
+	&"header": &"title_button_normal",
+	&"header_hover": &"title_button_hover",
+	&"row": &"",
+	&"row_alternate": &"",
+	&"row_selected": &"selected",
+	&"row_selected_focus": &"selected_focus",
+	&"active_cell": &"cursor",
+	&"active_cell_unfocused": &"cursor_unfocused",
+	&"missing_cell": &"",
+}
+
 @export var default_minimum_column_width: float = 50.0
-@export var row_height: float = 30.0
-@export var grid_color: Color = Color(0.8, 0.8, 0.8)
-@export_group("Rows")
-@export var selected_row_back_color: Color = Color(0.0, 0.0, 1.0, 0.5)
-@export var selected_cell_back_color: Color = Color(0.0, 0.0, 1.0, 0.5)
-@export var row_color: Color = Color(0.55, 0.55, 0.55, 1.0)
-@export var alternate_row_color: Color = Color(0.45, 0.45, 0.45, 1.0)
-@export_group("Progress bar")
-@export var progress_bar_start_color: Color = Color.RED
-@export var progress_bar_middle_color: Color = Color.ORANGE
-@export var progress_bar_end_color: Color = Color.FOREST_GREEN
-@export var progress_background_color: Color = Color(0.3, 0.3, 0.3, 1.0)
-@export var progress_border_color: Color = Color(0.6, 0.6, 0.6, 1.0)
-@export var progress_text_color_light: Color = Color(1.0, 1.0, 1.0, 1.0)
-@export var progress_text_color_dark: Color = Color.BLACK
-@export_group("Invalid cell")
-@export var invalid_cell_color: Color = Color("252b3aff")
 
 # Show a red overlay on cells, with opacity based on their drawing performance impact.
 var _DEBUG_show_cell_draw_profiling: bool = false
 
-# Fonts
-var font := get_theme_default_font()
-var mono_font: Font = get_theme_default_font()
-var font_size := get_theme_default_font_size()
+# Theme items resolved for the columns. See the class description.
+
+## Text [Color] of the cells. Read-only: to change it, override the [code]font_color[/code] theme
+## item.
+var font_color: Color:
+	get:
+		return _font_color
+## Text [Color] of the cells that can't be edited because of their column. Read-only: to change it,
+## override the [code]font_readonly_color[/code] theme item.
+var font_readonly_color: Color:
+	get:
+		return _font_readonly_color
+## Text [Color] of the selected rows. Read-only: to change it, override the
+## [code]font_selected_color[/code] theme item.
+var font_selected_color: Color:
+	get:
+		return _font_selected_color
+## [Font] of the cells. Read-only: to change it, override the [code]font[/code] theme item.
+var font: Font:
+	get:
+		return _font
+## Font size of the cells. Read-only: to change it, override the [code]font_size[/code] theme item.
+var font_size: int:
+	get:
+		return _font_size
 
 # Public state: selection, focus and sort (row/column keys)
 var selected_rows: Array[StringName] = []
@@ -115,7 +209,7 @@ var _current_editor_node: Node
 var _current_editor_handler: GDScript # The script extends CellType
 var _edited_cell_preview: Variant
 var _is_edited_cell_previewed := false
-var _style: CellStyle
+var _style := CellStyle.new()
 
 # Live cell interaction claimed via CellType.handle_input (e.g. a Range drag).
 # Only one interaction can be in flight. Once claimed, routing for follow-up
@@ -143,17 +237,40 @@ var _tooltip_col: StringName = &""
 # Rendering
 var _pixelated_canvas_rid: RID
 
+# Theme items resolved by _update_theme_cache().
+var _font_color := Color.WHITE
+var _font_readonly_color := Color.GRAY
+var _font_selected_color := Color.WHITE
+var _header_font_color := Color.WHITE
+var _header_font_filtered_color := Color.WHITE
+var _grid_color := Color.TRANSPARENT
+var _row_height := 0.0
+var _header_height := 0.0
+var _cell_margin := 0
+var _font: Font = ThemeDB.fallback_font
+var _header_font: Font = ThemeDB.fallback_font
+var _font_size := ThemeDB.fallback_font_size
+var _header_font_size := ThemeDB.fallback_font_size
+var _panel_style: StyleBox
+var _focus_style: StyleBox
+var _header_style: StyleBox
+var _header_hover_style: StyleBox
+var _row_style: StyleBox
+var _row_alternate_style: StyleBox
+var _row_selected_style: StyleBox
+var _row_selected_focus_style: StyleBox
+var _active_cell_style: StyleBox
+var _active_cell_unfocused_style: StyleBox
+var _missing_cell_style: StyleBox
+
 
 func _ready() -> void:
-	_style = CellStyle.new()
-	_refresh_style()
+	_update_theme_cache()
 
-	if Engine.is_editor_hint() and not EditorThemeUtils.is_in_edited_scene(self):
-		EditorInterface.get_editor_settings().settings_changed.connect(_on_editor_settings_changed)
+	if Engine.is_editor_hint():
 		EditorInterface.get_resource_previewer().preview_invalidated.connect(
 			_on_resource_previewer_preview_invalidated
 		)
-		set_native_theming()
 
 	self.focus_mode = Control.FOCUS_ALL
 	self.clip_contents = true
@@ -176,10 +293,74 @@ func _notification(what: int) -> void:
 		NOTIFICATION_PREDELETE:
 			if _pixelated_canvas_rid.is_valid():
 				RenderingServer.free_rid(_pixelated_canvas_rid)
+		NOTIFICATION_THEME_CHANGED:
+			_update_theme_cache()
+		NOTIFICATION_FOCUS_ENTER, NOTIFICATION_FOCUS_EXIT:
+			queue_redraw()
 		NOTIFICATION_MOUSE_EXIT:
 			_hovered_header_col = &""
 			_is_sort_icon_hovered = false
 			queue_redraw()
+
+
+func _get_property_list() -> Array[Dictionary]:
+	var properties: Array[Dictionary] = [
+		{
+			name = "Theme Overrides",
+			type = TYPE_NIL,
+			hint_string = "theme_override_",
+			usage = PROPERTY_USAGE_GROUP,
+		},
+	]
+	for item: StringName in _THEME_COLORS:
+		properties.append(
+			_get_theme_property(&"colors", item, TYPE_COLOR, "", has_theme_color_override(item)),
+		)
+	for item: StringName in _THEME_CONSTANTS:
+		properties.append(
+			_get_theme_property(
+				&"constants",
+				item,
+				TYPE_INT,
+				"-16384,16384",
+				has_theme_constant_override(item),
+			),
+		)
+	for item: StringName in _THEME_FONTS:
+		properties.append(
+			_get_theme_property(&"fonts", item, TYPE_OBJECT, "Font", has_theme_font_override(item)),
+		)
+	for item: StringName in _THEME_FONT_SIZES:
+		properties.append(
+			_get_theme_property(
+				&"font_sizes",
+				item,
+				TYPE_INT,
+				"1,256,1,or_greater,suffix:px",
+				has_theme_font_size_override(item),
+			),
+		)
+	for item: StringName in _THEME_ICONS:
+		properties.append(
+			_get_theme_property(
+				&"icons",
+				item,
+				TYPE_OBJECT,
+				"Texture2D",
+				has_theme_icon_override(item),
+			),
+		)
+	for item: StringName in _THEME_STYLES:
+		properties.append(
+			_get_theme_property(
+				&"styles",
+				item,
+				TYPE_OBJECT,
+				"StyleBox",
+				has_theme_stylebox_override(item),
+			),
+		)
+	return properties
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -193,7 +374,10 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	RenderingServer.canvas_item_clear(_pixelated_canvas_rid)
-	if not is_inside_tree() or _columns.is_empty():
+	if _panel_style:
+		draw_style_box(_panel_style, Rect2(Vector2.ZERO, size))
+	if _columns.is_empty():
+		_draw_focus()
 		return
 
 	var frozen_width := _get_frozen_width()
@@ -207,9 +391,9 @@ func _draw() -> void:
 		true,
 		Rect2(
 			frozen_width,
-			header_height,
+			_header_height,
 			maxf(0.0, visible_width - frozen_width),
-			maxf(0.0, size.y - header_height),
+			maxf(0.0, size.y - _header_height),
 		),
 	)
 
@@ -217,15 +401,7 @@ func _draw() -> void:
 	for row_idx in range(visible_rows.x, visible_rows.y):
 		var row := _order[row_idx]
 		var row_y := _get_row_y(row_idx)
-		var bg := alternate_row_color if row_idx % 2 == 1 else row_color
-		draw_rect(Rect2(0, row_y, visible_width, row_height), bg)
-		if selected_rows.has(row):
-			draw_rect(Rect2(0, row_y, visible_width, row_height - 1), selected_row_back_color)
-		draw_line(
-			Vector2(0, row_y + row_height),
-			Vector2(visible_width, row_y + row_height),
-			grid_color,
-		)
+		_draw_row_background(row_idx, Rect2(0, row_y, visible_width, _row_height))
 		_draw_cells_column_range(
 			row,
 			row_y,
@@ -241,19 +417,12 @@ func _draw() -> void:
 		for row_idx in range(visible_rows.x, visible_rows.y):
 			var row := _order[row_idx]
 			var row_y := _get_row_y(row_idx)
-			var bg := alternate_row_color if row_idx % 2 == 1 else row_color
-			draw_rect(Rect2(0, row_y, frozen_width, row_height), bg)
-			if selected_rows.has(row):
-				draw_rect(Rect2(0, row_y, frozen_width, row_height - 1), selected_row_back_color)
-			draw_line(
-				Vector2(0, row_y + row_height),
-				Vector2(frozen_width, row_y + row_height),
-				grid_color,
-			)
+			_draw_row_background(row_idx, Rect2(0, row_y, frozen_width, _row_height))
 			_draw_cells_column_range(row, row_y, 0, n_frozen_columns, 0.0, 0.0, frozen_width)
 
 	# Pass 3: header drawn last, over the partially scrolled-out top row
-	draw_rect(Rect2(0, 0, size.x, header_height), header_color)
+	if _header_style:
+		draw_style_box(_header_style, Rect2(0, 0, size.x, _header_height))
 	_draw_header_column_range(
 		n_frozen_columns,
 		_columns.size(),
@@ -263,69 +432,29 @@ func _draw() -> void:
 	)
 
 	if n_frozen_columns > 0:
-		draw_rect(Rect2(0, 0, frozen_width, header_height), header_color)
+		if _header_style:
+			draw_style_box(_header_style, Rect2(0, 0, frozen_width, _header_height))
 		_draw_header_column_range(0, n_frozen_columns, 0.0, 0.0, visible_width)
 
 		var separator_bottom := minf(_get_row_y(_order.size()), size.y)
 		draw_line(
 			Vector2(frozen_width, 0),
 			Vector2(frozen_width, separator_bottom),
-			grid_color.darkened(0.2),
+			_grid_color.darkened(0.2),
 			2.0,
 		)
 
 		var v_scroll_bar := _scroll_container.get_v_scroll_bar()
-		if v_scroll_bar.visible:
-			draw_rect(
-				Rect2(visible_width, header_height, v_scroll_bar.size.x + 50, size.y),
-				row_color,
+		if v_scroll_bar.visible and _row_style:
+			draw_style_box(
+				_row_style,
+				Rect2(visible_width, _header_height, v_scroll_bar.size.x + 50, size.y),
 			)
+
+	_draw_focus()
 
 
 #region PUBLIC METHODS
-
-func set_native_theming(delay: int = 0) -> void:
-	if delay != 0 and is_inside_tree():
-		await get_tree().create_timer(delay).timeout
-
-	var root := EditorInterface.get_base_control()
-	var editor_settings := EditorInterface.get_editor_settings()
-	font = root.get_theme_font(&"main", &"EditorFonts")
-	default_font_color = root.get_theme_color(&"font_color", &"Editor")
-	mono_font = EditorInterface.get_editor_theme().get_font(&"font", &"CodeEdit")
-	font_size = root.get_theme_font_size(&"main_size", &"EditorFonts")
-	row_color = root.get_theme_color(&"base_color", &"Editor")
-	if (
-		Compat.is_engine_version_equal_or_newer(4, 6)
-		and editor_settings.get_setting("interface/theme/style") == "Modern"
-	):
-		alternate_row_color = root.get_theme_color(&"dark_color_3", &"Editor")
-		header_color = root.get_theme_color(&"dark_color_1", &"Editor")
-	else:
-		alternate_row_color = root.get_theme_color(&"dark_color_1", &"Editor")
-		header_color = root.get_theme_color(&"dark_color_2", &"Editor")
-	selected_row_back_color = Color(1, 1, 1, 0.20)
-	selected_cell_back_color = root.get_theme_color(&"accent_color", &"Editor")
-	header_filter_active_font_color = root.get_theme_color(&"accent_color", &"Editor")
-	grid_color = root.get_theme_color(&"dark_color_1", &"Editor").darkened(0.4)
-	invalid_cell_color = EditorThemeUtils.get_base_color(0.9)
-	progress_background_color = root.get_theme_color(&"background", &"Editor")
-	progress_border_color = root.get_theme_color(&"extra_border_color_2", &"Editor")
-	progress_text_color_light = default_font_color
-	progress_text_color_dark = root.get_theme_color(&"dark_color_1", &"Editor")
-	progress_bar_start_color = root.get_theme_color(&"axis_x_color", &"Editor")
-	progress_bar_middle_color = root.get_theme_color(&"executing_line_color", &"CodeEdit")
-	progress_bar_end_color = root.get_theme_color(&"success_color", &"Editor")
-
-	row_height = font_size * 2
-	header_height = font_size * 2
-	if _scroll_container:
-		_scroll_container.offset_top = header_height
-		_update_content_size()
-
-	_refresh_style()
-	queue_redraw()
-
 
 func set_columns(columns: Array[ColumnConfig]) -> void:
 	_column_base_order = columns
@@ -539,9 +668,9 @@ func set_filter(column: StringName, text: String) -> void:
 
 ## Vertical scroll position, in rows (fractional).
 func get_scroll_row() -> float:
-	if not _scroll_container or row_height <= 0:
+	if not _scroll_container or _row_height <= 0:
 		return 0.0
-	return _scroll_container.scroll_vertical / row_height
+	return _scroll_container.scroll_vertical / _row_height
 
 
 func get_scroll_horizontal() -> int:
@@ -549,7 +678,7 @@ func get_scroll_horizontal() -> int:
 
 
 func set_scroll(row: float, horizontal: int) -> void:
-	_scroll_container.scroll_vertical = roundi(row * row_height)
+	_scroll_container.scroll_vertical = roundi(row * _row_height)
 	_scroll_container.scroll_horizontal = horizontal
 
 
@@ -563,6 +692,135 @@ func refresh_layout() -> void:
 
 
 #region PRIVATE METHODS
+
+func _draw_focus() -> void:
+	if _focus_style and has_focus():
+		draw_style_box(_focus_style, Rect2(Vector2.ZERO, size))
+
+
+func _draw_row_background(row_idx: int, rect: Rect2) -> void:
+	var style := _row_alternate_style if row_idx % 2 == 1 else _row_style
+	if style:
+		draw_style_box(style, rect)
+	if selected_rows.has(_order[row_idx]):
+		var selected_style := _row_selected_focus_style if has_focus() else _row_selected_style
+		if selected_style:
+			draw_style_box(selected_style, rect.grow_side(SIDE_BOTTOM, -1.0))
+	if _grid_color.a > 0.0:
+		draw_line(Vector2(rect.position.x, rect.end.y), rect.end, _grid_color)
+
+
+func _update_theme_cache() -> void:
+	_font_color = _get_color_item(&"font_color")
+	_font_readonly_color = _get_color_item(&"font_readonly_color")
+	_font_selected_color = _get_color_item(&"font_selected_color")
+	_header_font_color = _get_color_item(&"header_font_color")
+	_header_font_filtered_color = _get_color_item(&"header_font_filtered_color")
+	_grid_color = _get_color_item(&"grid_color")
+	_cell_margin = _get_constant_item(&"cell_margin")
+	_font = _get_font_item(&"font")
+	_header_font = _get_font_item(&"header_font")
+	_font_size = _get_font_size_item(&"font_size")
+	_header_font_size = _get_font_size_item(&"header_font_size")
+	var row_height := _get_constant_item(&"row_height")
+	_row_height = row_height if row_height > 0 else _font_size * 2
+	var header_height := _get_constant_item(&"header_height")
+	_header_height = header_height if header_height > 0 else _header_font_size * 2
+	_sort_icon = _get_icon_item(&"sort_arrow")
+	_panel_style = _get_style_item(&"panel")
+	_focus_style = _get_style_item(&"focus")
+	_header_style = _get_style_item(&"header")
+	_header_hover_style = _get_style_item(&"header_hover")
+	_row_style = _get_style_item(&"row")
+	_row_alternate_style = _get_style_item(&"row_alternate")
+	if not _row_alternate_style:
+		_row_alternate_style = _row_style
+	_row_selected_style = _get_style_item(&"row_selected")
+	_row_selected_focus_style = _get_style_item(&"row_selected_focus")
+	_active_cell_style = _get_style_item(&"active_cell")
+	_active_cell_unfocused_style = _get_style_item(&"active_cell_unfocused")
+	_missing_cell_style = _get_style_item(&"missing_cell")
+	_refresh_style()
+	if _scroll_container:
+		_scroll_container.offset_top = _header_height
+		_update_content_size()
+	queue_redraw()
+
+
+func _get_color_item(item: StringName) -> Color:
+	if has_theme_color_override(item):
+		return get_theme_color(item)
+	if has_theme_color(item, _THEME_TYPE):
+		return get_theme_color(item, _THEME_TYPE)
+	var fallback: Variant = _THEME_COLORS[item]
+	return get_theme_color(fallback, &"Tree") if fallback is StringName else fallback
+
+
+func _get_constant_item(item: StringName) -> int:
+	if has_theme_constant_override(item):
+		return get_theme_constant(item)
+	if has_theme_constant(item, _THEME_TYPE):
+		return get_theme_constant(item, _THEME_TYPE)
+	return _THEME_CONSTANTS[item]
+
+
+func _get_font_item(item: StringName) -> Font:
+	if has_theme_font_override(item):
+		return get_theme_font(item)
+	if has_theme_font(item, _THEME_TYPE):
+		return get_theme_font(item, _THEME_TYPE)
+	return get_theme_font(_THEME_FONTS[item], &"Tree")
+
+
+func _get_font_size_item(item: StringName) -> int:
+	if has_theme_font_size_override(item):
+		return get_theme_font_size(item)
+	if has_theme_font_size(item, _THEME_TYPE):
+		return get_theme_font_size(item, _THEME_TYPE)
+	return get_theme_font_size(_THEME_FONT_SIZES[item], &"Tree")
+
+
+func _get_icon_item(item: StringName) -> Texture2D:
+	if has_theme_icon_override(item):
+		return get_theme_icon(item)
+	if has_theme_icon(item, _THEME_TYPE):
+		return get_theme_icon(item, _THEME_TYPE)
+	return get_theme_icon(_THEME_ICONS[item], &"Tree")
+
+
+func _get_style_item(item: StringName) -> StyleBox:
+	if has_theme_stylebox_override(item):
+		return get_theme_stylebox(item)
+	if has_theme_stylebox(item, _THEME_TYPE):
+		return get_theme_stylebox(item, _THEME_TYPE)
+	var tree_item: StringName = _THEME_STYLES[item]
+	return get_theme_stylebox(tree_item, &"Tree") if tree_item else null
+
+
+## The theme override property of [param item], listed like those of native controls.
+func _get_theme_property(
+	kind: StringName,
+	item: StringName,
+	type: Variant.Type,
+	hint_string: String,
+	is_overridden: bool,
+) -> Dictionary:
+	var usage := PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_CHECKABLE
+	if is_overridden:
+		usage |= PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_CHECKED
+	var hint := PROPERTY_HINT_NONE
+	if type == TYPE_OBJECT:
+		hint = PROPERTY_HINT_RESOURCE_TYPE
+	elif hint_string:
+		hint = PROPERTY_HINT_RANGE
+	return {
+		name = "theme_override_%s/%s" % [kind, item],
+		type = type,
+		hint = hint,
+		hint_string = hint_string,
+		usage = usage,
+	}
+
 
 func _setup_components() -> void:
 	_double_click_timer = Timer.new()
@@ -597,7 +855,7 @@ func _setup_components() -> void:
 
 	_scroll_container = ScrollContainer.new()
 	_scroll_container.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	_scroll_container.offset_top = header_height
+	_scroll_container.offset_top = _header_height
 	_scroll_container.mouse_filter = MOUSE_FILTER_PASS
 	_scroll_container.focus_mode = FOCUS_NONE
 	_scroll_container.add_theme_stylebox_override(&"panel", _scroll_panel_style)
@@ -612,11 +870,11 @@ func _setup_components() -> void:
 
 
 func _refresh_style() -> void:
-	_style.font = font
-	_style.mono_font = mono_font
-	_style.font_size = font_size
-	_style.default_font_color = default_font_color
-	_style.readonly_font_color = get_theme_color(&"readonly_color", &"EditorProperty")
+	_style.font = _font
+	_style.mono_font = get_theme_font(&"font", &"CodeEdit")
+	_style.font_size = _font_size
+	_style.default_font_color = _font_color
+	_style.readonly_font_color = _font_readonly_color
 	_style.readonly_texture_modulate = get_theme_color(&"icon_disabled_color", &"Button")
 	_style.error_color = get_theme_color(&"error_color", &"Editor")
 	_style.checkbox_checked_icon = get_theme_icon(&"checked", &"CheckBox")
@@ -624,24 +882,23 @@ func _refresh_style() -> void:
 	_style.checkbox_checked_disabled_icon = get_theme_icon(&"checked_disabled", &"CheckBox")
 	_style.checkbox_unchecked_disabled_icon = get_theme_icon(&"unchecked_disabled", &"CheckBox")
 	_style.file_dead_icon = get_theme_icon(&"FileDead", &"EditorIcons")
-	_sort_icon = get_theme_icon(&"Sort", &"EditorIcons")
-	_style.progress_bar_start_color = progress_bar_start_color
-	_style.progress_bar_middle_color = progress_bar_middle_color
-	_style.progress_bar_end_color = progress_bar_end_color
-	_style.progress_background_color = progress_background_color
-	_style.progress_border_color = progress_border_color
-	_style.progress_text_color_light = progress_text_color_light
+	_style.progress_bar_start_color = get_theme_color(&"axis_x_color", &"Editor")
+	_style.progress_bar_middle_color = get_theme_color(&"executing_line_color", &"CodeEdit")
+	_style.progress_bar_end_color = get_theme_color(&"success_color", &"Editor")
+	_style.progress_background_color = get_theme_color(&"background", &"Editor")
+	_style.progress_border_color = get_theme_color(&"extra_border_color_2", &"Editor")
+	_style.progress_text_color_light = _font_color
 
 
 func _reset_column_widths() -> void:
 	for column in _columns:
 		column.minimum_width = default_minimum_column_width
-		var header_size := font.get_string_size(
+		var header_size := _header_font.get_string_size(
 			column.header,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
-			font_size,
-		) + Vector2(font_size * 2, 0)
+			_header_font_size,
+		) + Vector2(_header_font_size * 2, 0)
 		column.current_width = header_size.x
 
 
@@ -660,15 +917,13 @@ func _rebuild_display_columns() -> void:
 func _update_content_size() -> void:
 	if not _scroll_container:
 		return
-	if row_height <= 0:
-		row_height = 30.0
 
 	_scroll_panel_style.content_margin_left = _get_frozen_width()
 
 	var scrollable_width := 0.0
 	for col_idx in range(n_frozen_columns, _columns.size()):
 		scrollable_width += _columns[col_idx].current_width
-	_scroll_content.custom_minimum_size = Vector2(scrollable_width, _order.size() * row_height)
+	_scroll_content.custom_minimum_size = Vector2(scrollable_width, _order.size() * _row_height)
 
 
 func _get_visible_width() -> float:
@@ -678,16 +933,16 @@ func _get_visible_width() -> float:
 
 ## Rows intersecting the body, as [first, end) indices into _order.
 func _get_visible_row_range() -> Vector2i:
-	if row_height <= 0:
+	if _row_height <= 0:
 		return Vector2i.ZERO
 	var vertical_scroll := _scroll_container.scroll_vertical
-	var first_row_idx := floori(vertical_scroll / row_height)
-	var end_row_idx := ceili((vertical_scroll + size.y - header_height) / row_height)
+	var first_row_idx := floori(vertical_scroll / _row_height)
+	var end_row_idx := ceili((vertical_scroll + size.y - _header_height) / _row_height)
 	return Vector2i(first_row_idx, mini(end_row_idx, _order.size()))
 
 
 func _get_row_y(row_idx: int) -> float:
-	return header_height + row_idx * row_height - _scroll_container.scroll_vertical
+	return _header_height + row_idx * _row_height - _scroll_container.scroll_vertical
 
 
 func _get_column_index(col: StringName) -> int:
@@ -702,7 +957,7 @@ func _is_numeric_value(value: Variant) -> bool:
 
 
 func _get_page_row_count() -> int:
-	return maxi(1, floori((size.y - header_height) / row_height) if row_height > 0 else 10)
+	return maxi(1, floori((size.y - _header_height) / _row_height) if _row_height > 0 else 10)
 
 
 func _start_cell_editing(row: StringName, col: StringName) -> void:
@@ -774,18 +1029,19 @@ func _get_cell_rect(row: StringName, col: StringName) -> Rect2:
 	if row_idx < 0 or col_idx < 0:
 		return Rect2()
 	var row_y := _get_row_y(row_idx)
-	if row_y + row_height <= header_height or row_y >= size.y:
+	if row_y + _row_height <= _header_height or row_y >= size.y:
 		return Rect2()
 	var cell_x := _get_col_x_pos(col_idx)
 	var col_cfg := get_column(col)
 	if cell_x + col_cfg.current_width <= 0 or cell_x >= _get_visible_width():
 		return Rect2()
-	return Rect2(cell_x, row_y, col_cfg.current_width, row_height)
+	return Rect2(cell_x, row_y, col_cfg.current_width, _row_height)
 
 
 func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> void:
 	if not is_cell_valid(row, col):
-		draw_rect(cell_rect, invalid_cell_color, true)
+		if _missing_cell_style:
+			draw_style_box(_missing_cell_style, cell_rect)
 		return
 	var column := get_column(col)
 	var value: Variant = get_cell_value(row, col)
@@ -796,39 +1052,44 @@ func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> 
 
 func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 	var column := _columns[col_idx]
-	draw_line(Vector2(cell_x, 0), Vector2(cell_x, header_height), grid_color)
-	draw_line(
-		Vector2(cell_x, header_height),
-		Vector2(minf(cell_x + column.current_width, vis_w), header_height),
-		grid_color,
-	)
-
-	var header_text := column.header
-	var font_color: Color = _style.readonly_font_color if column.read_only else default_font_color
-	if column.identifier == _filtered_column:
-		font_color = header_filter_active_font_color
-		header_text += " (" + str(_order.size()) + ")"
-
 	var is_sorted := column.identifier == sort_column
 	var is_hovered := column.identifier == _hovered_header_col
-	var show_sort_icon := _sort_icon != null and (is_sorted or is_hovered)
+	if is_hovered and _header_hover_style:
+		draw_style_box(_header_hover_style, Rect2(cell_x, 0, column.current_width, _header_height))
+	if _grid_color.a > 0.0:
+		draw_line(Vector2(cell_x, 0), Vector2(cell_x, _header_height), _grid_color)
+		draw_line(
+			Vector2(cell_x, _header_height),
+			Vector2(minf(cell_x + column.current_width, vis_w), _header_height),
+			_grid_color,
+		)
 
-	var header_alignment := HORIZONTAL_ALIGNMENT_LEFT
-	var x_margin: int = CellType.H_ALIGNMENT_MARGINS.get(header_alignment)
-	var text_width: float = column.current_width - absi(x_margin)
+	var header_text := column.header
+	var text_color := _font_readonly_color if column.read_only else _header_font_color
+	if column.identifier == _filtered_column:
+		text_color = _header_font_filtered_color
+		header_text += " (" + str(_order.size()) + ")"
+
+	var show_sort_icon := _sort_icon != null and (is_sorted or is_hovered)
+	var text_width: float = column.current_width - _cell_margin
 	var sort_icon_rect := Rect2()
 	if show_sort_icon:
 		sort_icon_rect = _get_sort_icon_rect(cell_x, column)
-		text_width = sort_icon_rect.position.x - (cell_x + x_margin)
-	var baseline_y := CellType.get_text_baseline_y(font, font_size, 0.0, header_height)
+		text_width = sort_icon_rect.position.x - (cell_x + _cell_margin)
+	var baseline_y := CellType.get_text_baseline_y(
+		_header_font,
+		_header_font_size,
+		0.0,
+		_header_height,
+	)
 	draw_string(
-		font,
-		Vector2(cell_x + x_margin, baseline_y),
+		_header_font,
+		Vector2(cell_x + _cell_margin, baseline_y),
 		header_text,
-		header_alignment,
+		HORIZONTAL_ALIGNMENT_LEFT,
 		text_width,
-		font_size,
-		font_color,
+		_header_font_size,
+		text_color,
 	)
 
 	if show_sort_icon:
@@ -845,11 +1106,11 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 
 	var divider_x := cell_x + column.current_width
-	if col_idx < _columns.size() - 1 and divider_x < vis_w:
+	if col_idx < _columns.size() - 1 and divider_x < vis_w and _grid_color.a > 0.0:
 		draw_line(
 			Vector2(divider_x, 0),
-			Vector2(divider_x, header_height),
-			grid_color,
+			Vector2(divider_x, _header_height),
+			_grid_color,
 			2.0 if _mouse_over_divider == col_idx else 1.0,
 		)
 
@@ -882,8 +1143,9 @@ func _draw_cells_column_range(
 	for col_idx in range(col_from, col_to):
 		var col := _columns[col_idx]
 		if col_x + col.current_width > clip_left and col_x < vis_w:
-			var cell_rect := Rect2(col_x, row_y, col.current_width, row_height)
-			draw_line(Vector2(col_x, row_y), Vector2(col_x, row_y + row_height), grid_color)
+			var cell_rect := Rect2(col_x, row_y, col.current_width, _row_height)
+			if _grid_color.a > 0.0:
+				draw_line(Vector2(col_x, row_y), Vector2(col_x, row_y + _row_height), _grid_color)
 			var profiling_start := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
 			_dispatch_cell_draw(cell_rect, row, col.identifier)
 			var profiling_end := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
@@ -891,15 +1153,12 @@ func _draw_cells_column_range(
 				var ms: float = (profiling_end - profiling_start) / 1000.0
 				draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
 			if row == focused_row and col.identifier == focused_col:
-				draw_rect(
-					cell_rect.grow_individual(-1, -1, -2, -2),
-					selected_cell_back_color,
-					false,
-					2.0,
-				)
+				var active_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
+				if active_style:
+					draw_style_box(active_style, cell_rect)
 		col_x += col.current_width
-	if col_to == _columns.size() and col_x <= vis_w and col_x > clip_left:
-		draw_line(Vector2(col_x, row_y), Vector2(col_x, row_y + row_height), grid_color)
+	if col_to == _columns.size() and col_x <= vis_w and col_x > clip_left and _grid_color.a > 0.0:
+		draw_line(Vector2(col_x, row_y), Vector2(col_x, row_y + _row_height), _grid_color)
 
 
 func _get_or_queue_thumbnail(resource_path: String, type_name: String = "") -> Texture2D:
@@ -924,7 +1183,7 @@ func _start_filtering(col: StringName) -> void:
 
 	var col_idx := _get_column_index(col)
 	var col_x := _get_col_x_pos(col_idx)
-	var header_rect := Rect2(col_x, 0, get_column(col).current_width, header_height)
+	var header_rect := Rect2(col_x, 0, get_column(col).current_width, _header_height)
 	_filtered_column = col
 	_filter_line_edit.position = header_rect.position + Vector2(1, 1)
 	_filter_line_edit.size = header_rect.size - Vector2(2, 2)
@@ -1004,9 +1263,9 @@ func _get_col_at_x(x: float) -> int:
 
 
 func _get_row_at_y(y: float) -> int:
-	if y < header_height or row_height <= 0:
+	if y < _header_height or _row_height <= 0:
 		return -1
-	var row: int = floori((y - header_height + _scroll_container.scroll_vertical) / row_height)
+	var row: int = floori((y - _header_height + _scroll_container.scroll_vertical) / _row_height)
 	return row if row < _order.size() else -1
 
 
@@ -1032,11 +1291,10 @@ func _get_col_x_pos(col_idx: int) -> float:
 
 func _get_sort_icon_rect(cell_x: float, column: ColumnConfig) -> Rect2:
 	var icon_size := _sort_icon.get_size()
-	var margin: int = absi(CellType.H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_RIGHT))
 	return Rect2(
 		Vector2(
-			cell_x + column.current_width - icon_size.x - margin,
-			(header_height - icon_size.y) / 2.0,
+			cell_x + column.current_width - icon_size.x - _cell_margin,
+			(_header_height - icon_size.y) / 2.0,
 		),
 		icon_size,
 	)
@@ -1044,7 +1302,7 @@ func _get_sort_icon_rect(cell_x: float, column: ColumnConfig) -> Rect2:
 
 ## Returns the index of the column whose sort icon is under mouse_pos, or -1.
 func _get_sort_icon_col_at(mouse_pos: Vector2) -> int:
-	if not _sort_icon or mouse_pos.y >= header_height:
+	if not _sort_icon or mouse_pos.y >= _header_height:
 		return -1
 	var col_idx := _get_col_at_x(mouse_pos.x)
 	if col_idx == -1:
@@ -1057,7 +1315,7 @@ func _check_mouse_over_divider(mouse_pos: Vector2) -> void:
 	_mouse_over_divider = -1
 	mouse_default_cursor_shape = CURSOR_ARROW
 
-	if mouse_pos.y < header_height:
+	if mouse_pos.y < _header_height:
 		for col_idx in _columns.size():
 			var divider_x := _get_col_x_pos(col_idx) + _columns[col_idx].current_width
 			if col_idx >= n_frozen_columns and divider_x <= _get_frozen_width():
@@ -1066,7 +1324,7 @@ func _check_mouse_over_divider(mouse_pos: Vector2) -> void:
 				divider_x - _divider_width / 2.0,
 				0,
 				_divider_width,
-				header_height,
+				_header_height,
 			)
 			if divider_rect.has_point(mouse_pos):
 				_mouse_over_divider = col_idx
@@ -1090,7 +1348,7 @@ func _update_tooltip(mouse_pos: Vector2) -> void:
 		return
 
 	var col := _columns[col_idx].identifier
-	if mouse_pos.y < header_height:
+	if mouse_pos.y < _header_height:
 		new_tooltip = get_column(col).header
 		new_row = &"<header>"
 		new_col = col
@@ -1115,8 +1373,8 @@ func _ensure_row_visible(row: StringName) -> void:
 	if row_idx < 0:
 		return
 
-	var row_top := row_idx * row_height
-	var row_bottom := row_top + row_height
+	var row_top := row_idx * _row_height
+	var row_bottom := row_top + _row_height
 	var viewport_height := _scroll_container.get_v_scroll_bar().page
 	if row_top < _scroll_container.scroll_vertical:
 		_scroll_container.scroll_vertical = floori(row_top)
@@ -1162,7 +1420,7 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	else:
 		_check_mouse_over_divider(m_pos)
 		if _mouse_over_divider == -1:
-			var col_idx := _get_col_at_x(m_pos.x) if m_pos.y < header_height else -1
+			var col_idx := _get_col_at_x(m_pos.x) if m_pos.y < _header_height else -1
 			var hovered_col: StringName = _columns[col_idx].identifier if col_idx != -1 else &""
 			_hovered_header_col = hovered_col
 			_is_sort_icon_hovered = _get_sort_icon_col_at(m_pos) != -1
@@ -1196,7 +1454,7 @@ func _handle_left_press(event: InputEventMouseButton) -> void:
 	if is_double_click:
 		_click_count = 0
 		_double_click_timer.stop()
-		if m_pos.y < header_height:
+		if m_pos.y < _header_height:
 			_handle_header_double_click(m_pos)
 		else:
 			_handle_double_click(m_pos)
@@ -1206,7 +1464,7 @@ func _handle_left_press(event: InputEventMouseButton) -> void:
 	_last_click_pos = m_pos
 	_double_click_timer.start()
 
-	if m_pos.y < header_height:
+	if m_pos.y < _header_height:
 		if not _filter_line_edit.visible:
 			_handle_header_click(m_pos)
 	else:
@@ -1273,7 +1531,7 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 
 
 func _handle_right_click(mouse_pos: Vector2) -> void:
-	if mouse_pos.y < header_height:
+	if mouse_pos.y < _header_height:
 		_handle_header_right_click(mouse_pos)
 		return
 
@@ -1289,7 +1547,7 @@ func _handle_right_click(mouse_pos: Vector2) -> void:
 
 
 func _handle_double_click(mouse_pos: Vector2) -> void:
-	if mouse_pos.y < header_height:
+	if mouse_pos.y < _header_height:
 		return
 
 	var row_idx := _get_row_at_y(mouse_pos.y)
@@ -1580,16 +1838,6 @@ func _on_filter_editing_toggled(toggled_on: bool) -> void:
 	if not toggled_on:
 		# Discard filter edits when pressing `ui_cancel` (Escape)
 		_apply_filter(_filter_text)
-
-
-func _on_editor_settings_changed() -> void:
-	var changed_settings := EditorInterface.get_editor_settings().get_changed_settings()
-	for setting in changed_settings:
-		if (
-			setting in ["interface/editor/main_font_size", "interface/editor/display_scale"]
-			or setting.begins_with("interface/theme")
-		):
-			set_native_theming(3)
 
 
 func _on_resource_previewer_preview_invalidated(path: String) -> void:

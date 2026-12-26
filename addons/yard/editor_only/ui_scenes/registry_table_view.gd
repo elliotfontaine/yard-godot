@@ -122,6 +122,8 @@ func _ready() -> void:
 	drag_and_drop_info_panel.get_theme_stylebox(&"panel").bg_color = lighter_base_color
 	drag_and_drop_info_panel.get_theme_stylebox(&"panel").bg_color.a = 0.8
 	focus_panel.add_theme_stylebox_override(&"panel", get_theme_stylebox(&"Focus", &"EditorStyles"))
+	_apply_editor_theme_to_table()
+	EditorInterface.get_editor_settings().settings_changed.connect(_on_editor_settings_changed)
 
 	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_END
@@ -420,6 +422,77 @@ func update_column_menu_items(menu: PopupMenu, column: StringName) -> void:
 	if frozen_idx != -1:
 		menu.set_item_checked(frozen_idx, is_column_frozen(column))
 	_update_subresource_menu_item(menu, column)
+
+
+## Gives the table the look of the editor, through its theme overrides.
+func _apply_editor_theme_to_table() -> void:
+	var root := EditorInterface.get_base_control()
+	var editor_settings := EditorInterface.get_editor_settings()
+	var editor_font_color := root.get_theme_color(&"font_color", &"Editor")
+	var accent_color := root.get_theme_color(&"accent_color", &"Editor")
+	var main_font := root.get_theme_font(&"main", &"EditorFonts")
+	var main_font_size := root.get_theme_font_size(&"main_size", &"EditorFonts")
+	var header_color := root.get_theme_color(&"dark_color_2", &"Editor")
+	var alternate_row_color := root.get_theme_color(&"dark_color_1", &"Editor")
+	if (
+		Compat.is_engine_version_equal_or_newer(4, 6)
+		and editor_settings.get_setting("interface/theme/style") == "Modern"
+	):
+		header_color = root.get_theme_color(&"dark_color_1", &"Editor")
+		alternate_row_color = root.get_theme_color(&"dark_color_3", &"Editor")
+	var header_style := _new_flat_style(header_color)
+	var row_selected_style := _new_flat_style(Color(1, 1, 1, 0.20))
+	var active_cell_style := StyleBoxFlat.new()
+	active_cell_style.draw_center = false
+	active_cell_style.anti_aliasing = false
+	active_cell_style.set_border_width_all(2)
+	active_cell_style.border_color = accent_color
+	active_cell_style.expand_margin_right = -1.0
+	active_cell_style.expand_margin_bottom = -1.0
+
+	data_table.begin_bulk_theme_override()
+	data_table.add_theme_font_override(&"font", main_font)
+	data_table.add_theme_font_override(&"header_font", main_font)
+	data_table.add_theme_font_size_override(&"font_size", main_font_size)
+	data_table.add_theme_font_size_override(&"header_font_size", main_font_size)
+	data_table.add_theme_color_override(&"font_color", editor_font_color)
+	data_table.add_theme_color_override(
+		&"font_readonly_color",
+		root.get_theme_color(&"readonly_color", &"EditorProperty"),
+	)
+	data_table.add_theme_color_override(&"font_selected_color", editor_font_color)
+	data_table.add_theme_color_override(&"header_font_color", editor_font_color)
+	data_table.add_theme_color_override(&"header_font_filtered_color", accent_color)
+	data_table.add_theme_color_override(
+		&"grid_color",
+		root.get_theme_color(&"dark_color_1", &"Editor").darkened(0.4),
+	)
+	data_table.add_theme_icon_override(&"sort_arrow", root.get_theme_icon(&"Sort", &"EditorIcons"))
+	data_table.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+	data_table.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
+	data_table.add_theme_stylebox_override(&"header", header_style)
+	data_table.add_theme_stylebox_override(&"header_hover", header_style)
+	data_table.add_theme_stylebox_override(
+		&"row",
+		_new_flat_style(root.get_theme_color(&"base_color", &"Editor")),
+	)
+	data_table.add_theme_stylebox_override(&"row_alternate", _new_flat_style(alternate_row_color))
+	data_table.add_theme_stylebox_override(&"row_selected", row_selected_style)
+	data_table.add_theme_stylebox_override(&"row_selected_focus", row_selected_style)
+	data_table.add_theme_stylebox_override(&"active_cell", active_cell_style)
+	data_table.add_theme_stylebox_override(&"active_cell_unfocused", active_cell_style)
+	data_table.add_theme_stylebox_override(
+		&"missing_cell",
+		_new_flat_style(EditorThemeUtils.get_base_color(0.9)),
+	)
+	data_table.end_bulk_theme_override()
+
+
+static func _new_flat_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.anti_aliasing = false
+	return style
 
 
 func _compute_columns_info(resources: Array[Resource]) -> Array[Dictionary]:
@@ -1193,6 +1266,19 @@ func _on_project_settings_changed() -> void:
 		return
 	_resource_label_priority = priority
 	update_view()
+
+
+func _on_editor_settings_changed() -> void:
+	if not is_inside_tree():
+		return
+	for setting in EditorInterface.get_editor_settings().get_changed_settings():
+		if (
+			setting in ["interface/editor/main_font_size", "interface/editor/display_scale"]
+			or setting.begins_with("interface/theme")
+		):
+			# Waits for the editor to rebuild its theme.
+			get_tree().create_timer(3.0).timeout.connect(_apply_editor_theme_to_table)
+			return
 
 
 func _on_edit_context_menu_id_pressed(id: int) -> void:
