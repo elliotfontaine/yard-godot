@@ -22,82 +22,76 @@ static func draw_cell(
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
+	var table := column.get_table()
+	var font := table.font
+	var font_size := table.font_size
 	var cell_value := to_displayed_number(value, column)
 	var range_cfg := get_range_config(column)
 	var progress: float = inverse_lerp(range_cfg.get(&"min"), range_cfg.get(&"max"), cell_value)
 	var progress_color := _get_interpolated_three_colors(
-		style.progress_bar_start_color,
-		style.progress_bar_middle_color,
-		style.progress_bar_end_color,
+		table.get_theme_color(&"axis_x_color", &"Editor"),
+		table.get_theme_color(&"executing_line_color", &"CodeEdit"),
+		table.get_theme_color(&"success_color", &"Editor"),
 		progress,
 	)
 	if column.read_only:
-		progress_color = style.readonly_font_color
+		progress_color = table.font_readonly_color
 
 	var scale := EditorInterface.get_editor_scale()
 	var bar := rect.grow(-2.0 * scale)
 	var fill := Rect2(bar.position, Vector2(bar.size.x * clampf(progress, 0.0, 1.0), bar.size.y))
 
-	var x_margin_val: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_CENTER)
 	var suffix := get_suffix(column)
 	var display_text := _get_display_text(
 		format_number(cell_value, column) + (SUFFIX_SEPARATOR + suffix if suffix else ""),
-		style.font,
-		style.font_size,
-		rect.size.x - absf(x_margin_val),
+		font,
+		font_size,
+		rect.size.x,
 	)
-	var text_width := style \
-			.font \
-			.get_string_size(display_text, HORIZONTAL_ALIGNMENT_LEFT, -1, style.font_size) \
-			.x
+	var text_width := font.get_string_size(display_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var text_pos := Vector2(
 		rect.position.x + (rect.size.x - text_width) / 2.0,
-		get_text_baseline_y(style.font, style.font_size, rect.position.y, rect.size.y),
+		get_text_baseline_y(font, font_size, rect.position.y, rect.size.y),
 	)
 	var covered_text := ""
 	if fill.size.x > 0.0:
-		covered_text = _get_covered_text(
-			display_text,
-			style.font,
-			style.font_size,
-			fill.end.x - text_pos.x,
-		)
+		covered_text = _get_covered_text(display_text, font, font_size, fill.end.x - text_pos.x)
 
-	canvas.draw_rect(bar, style.progress_background_color)
+	canvas.draw_rect(bar, table.get_theme_color(&"background", &"Editor"))
 	canvas.draw_string(
-		style.font,
+		font,
 		text_pos,
 		display_text,
 		HORIZONTAL_ALIGNMENT_LEFT,
-		rect.size.x - absf(x_margin_val),
-		style.font_size,
-		resolve_text_color(column, style, style.progress_text_color_light),
+		rect.size.x,
+		font_size,
+		resolve_text_color(column, table.font_color),
 	)
 	canvas.draw_rect(fill, progress_color)
 	if not covered_text.is_empty():
 		@warning_ignore("integer_division")
 		canvas.draw_string_outline(
-			style.font,
+			font,
 			text_pos,
 			covered_text,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
-			style.font_size,
-			style.font_size / 3,
+			font_size,
+			font_size / 3,
 			progress_color,
 		)
 		canvas.draw_string(
-			style.font,
+			font,
 			text_pos,
 			covered_text,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
-			style.font_size,
+			font_size,
 			Color.BLACK,
 		)
-	canvas.draw_rect(bar, style.progress_border_color, false, 1.0 * scale)
+	var border_color := table.get_theme_color(&"extra_border_color_2", &"Editor")
+	canvas.draw_rect(bar, border_color, false, 1.0 * scale)
 
 
 static func suppresses_tooltip() -> bool:
@@ -113,7 +107,6 @@ static func handle_input(
 	rect: Rect2,
 	_value: Variant,
 	column: ColumnConfig,
-	_style: CellStyle,
 	state: Dictionary,
 ) -> Dictionary:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:

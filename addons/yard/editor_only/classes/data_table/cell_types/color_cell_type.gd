@@ -20,18 +20,9 @@ static func draw_cell(
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
 	if value is not Color:
-		draw_text(
-			canvas,
-			rect,
-			str(value) if value != null else "",
-			resolve_font(column, style.font),
-			style.font_size,
-			column.h_alignment,
-			resolve_text_color(column, style),
-		)
+		super(canvas, rect, value, column)
 		return
 
 	var color: Color = value

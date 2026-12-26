@@ -15,21 +15,18 @@ static func matches(column: ColumnConfig) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
+	var table := column.get_table()
 	if value is not Resource:
-		draw_text(
-			canvas,
+		column.draw_text(
 			rect,
 			editor_tr("<empty>"),
-			resolve_font(column, style.font),
-			style.font_size,
-			column.h_alignment,
-			style.readonly_font_color, # Gray, so an empty slot doesn't read like typed-in text.
+			table.font_readonly_color, # Gray, so an empty slot doesn't read like typed-in text.
+			resolve_font(column),
 		)
 		return
 
@@ -37,17 +34,15 @@ static func draw_cell(
 	var texture: Texture2D = (
 		res
 		if res is Texture2D
-		else style.get_thumbnail.call(res.resource_path, ClassUtils.get_type_name(res))
+		else table._get_or_queue_thumbnail(res.resource_path, ClassUtils.get_type_name(res))
 	)
 	draw_thumbnail_and_text(
-		canvas,
+		column,
 		rect,
 		texture,
 		get_label(res),
-		resolve_font(column, style.font),
-		resolve_text_color(column, style),
-		column,
-		style,
+		resolve_text_color(column),
+		resolve_font(column),
 	)
 
 

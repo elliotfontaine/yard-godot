@@ -52,10 +52,12 @@ static func create_editor(
 
 	var components := get_components(edited_value, column)
 	var labels := get_labels(column)
+	var table := column.get_table()
+	var margin := table.cell_margin if table else 0
 	for i: int in components.size():
 		var line_edit := LineEdit.new()
 		editor.add_child(line_edit)
-		_add_label(line_edit, labels[i], _get_label_color(line_edit, column, i))
+		_add_label(line_edit, labels[i], _get_label_color(line_edit, column, i), margin)
 		line_edit.text = format_number(components[i], column)
 		line_edit.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		line_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -112,22 +114,23 @@ static func make_value(type: Variant.Type, components: Array) -> Variant:
 
 ## Draws the label inside the field, where draw_cell puts it, and starts the text right
 ## after it, so editing doesn't move the label or the value.
-static func _add_label(line_edit: LineEdit, label: String, color: Color) -> void:
+static func _add_label(line_edit: LineEdit, label: String, color: Color, margin: int) -> void:
 	var font := line_edit.get_theme_font(&"font")
 	var font_size := line_edit.get_theme_font_size(&"font_size")
-	var x_margin: int = H_ALIGNMENT_MARGINS[HORIZONTAL_ALIGNMENT_LEFT]
+	var label_width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var style := line_edit.get_theme_stylebox(&"normal").duplicate() as StyleBox
-	style.content_margin_left = _get_label_width(label, font, font_size) + x_margin
+	style.content_margin_left = margin + label_width + margin
 	line_edit.add_theme_stylebox_override(&"normal", style)
 	line_edit.draw.connect(
 		func() -> void:
-			draw_text(
-				line_edit,
-				Rect2(Vector2.ZERO, line_edit.size),
-				label,
+			var baseline_y := get_text_baseline_y(font, font_size, 0.0, line_edit.size.y)
+			line_edit.draw_string(
 				font,
-				font_size,
+				Vector2(margin, baseline_y),
+				label,
 				HORIZONTAL_ALIGNMENT_LEFT,
+				-1,
+				font_size,
 				color,
 			),
 	)

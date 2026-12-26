@@ -28,29 +28,28 @@ static func matches(column: ColumnConfig) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
-	var font := resolve_font(column, style.font)
-	var x_margin: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_LEFT)
+	var font := resolve_font(column)
+	var gap := column.get_table().cell_margin * 2
 	var remaining_rect := rect
 	for key in _get_selected_labels(value, column):
-		if not remaining_rect.has_area():
-			break
-		var key_width := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, style.font_size).x
-		draw_text(
-			canvas,
+		var key_rect := column.draw_text(
 			remaining_rect,
 			key,
+			resolve_text_color(column, _hashed_color(key)),
 			font,
-			style.font_size,
 			HORIZONTAL_ALIGNMENT_LEFT,
-			resolve_text_color(column, style, _hashed_color(key)),
 		)
-		remaining_rect = remaining_rect.grow_side(SIDE_LEFT, -(key_width + x_margin * 2))
+		if not key_rect.has_area():
+			break
+		remaining_rect = remaining_rect.grow_side(
+			SIDE_LEFT,
+			remaining_rect.position.x - key_rect.end.x - gap,
+		)
 
 
 static func get_sort_key(value: Variant, _column: ColumnConfig) -> Variant:

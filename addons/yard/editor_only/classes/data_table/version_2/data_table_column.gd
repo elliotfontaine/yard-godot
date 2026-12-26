@@ -218,7 +218,8 @@ func is_cell_editable(row: StringName) -> bool:
 
 ## Draws a single line of text in [param rect], with the font size and margins of the table. Text
 ## that doesn't fit is trimmed with an ellipsis. Returns the area the text covers, for example to
-## draw an icon next to it. Can only be called from [method _draw_cell].
+## draw an icon next to it. The area is empty if nothing is drawn. Can only be called from
+## [method _draw_cell].
 ## [br][br]
 ## If [param color] is fully transparent, uses the first color that applies:
 ## [member DataTable.font_readonly_color] if the column is [member read_only] or
@@ -236,8 +237,9 @@ func draw_text(
 	return Rect2()
 
 
-## Draws [param texture] in [param rect], scaled to fit with its aspect ratio kept. Returns the area
-## it covers, for example to draw text next to it. Can only be called from [method _draw_cell].
+## Draws [param texture] in [param rect], within the margins of the table, scaled to fit with its
+## aspect ratio kept. Returns the area it covers, for example to draw text next to it. The area is
+## empty if nothing is drawn. Can only be called from [method _draw_cell].
 func draw_icon(
 	rect: Rect2,
 	texture: Texture2D,

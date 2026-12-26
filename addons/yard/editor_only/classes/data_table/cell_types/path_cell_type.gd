@@ -19,40 +19,27 @@ static func matches(column: ColumnConfig) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
+	var table := column.get_table()
+	var text := str(value) if value != null else ""
+	var font := resolve_font(column, table.get_theme_font(&"font", &"CodeEdit"))
 	if column.property_hint != PROPERTY_HINT_FILE:
-		draw_text(
-			canvas,
-			rect,
-			str(value) if value != null else "",
-			resolve_font(column, style.mono_font),
-			style.font_size,
-			column.h_alignment,
-			resolve_text_color(column, style),
-		)
+		column.draw_text(rect, text, resolve_text_color(column), font)
 		return
 
 	var is_invalid_uid: bool = value == INVALID_UID
 	var texture: Texture2D
+	var color := resolve_text_color(column)
 	if is_invalid_uid:
-		texture = style.file_dead_icon
+		texture = table.get_theme_icon(&"FileDead", &"EditorIcons")
+		color = table.get_theme_color(&"error_color", &"Editor")
 	elif ResourceLoader.exists(value) and Compat.is_engine_version_equal_or_newer(4, 5):
-		texture = style.get_thumbnail.call(value)
-	draw_thumbnail_and_text(
-		canvas,
-		rect,
-		texture,
-		str(value) if value != null else "",
-		resolve_font(column, style.mono_font),
-		style.error_color if is_invalid_uid else resolve_text_color(column, style),
-		column,
-		style,
-	)
+		texture = table._get_or_queue_thumbnail(value)
+	draw_thumbnail_and_text(column, rect, texture, text, color, font)
 
 
 static func has_editor() -> bool:
