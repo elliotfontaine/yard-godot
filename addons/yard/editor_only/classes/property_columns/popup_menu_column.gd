@@ -113,11 +113,6 @@ func popup_multiple_choice(editor: Control, rect: Rect2, flags: Dictionary) -> v
 	)
 
 
-## Translates through the editor's domain, where plugin.gd adds YARD's own translations.
-static func editor_tr(message: StringName) -> String:
-	return TranslationServer.get_or_add_domain(&"godot.editor").translate(message)
-
-
 ## As in Godot's inspector, a flag made of several bits is set only when all of them are.
 static func _is_flag_set(value: int, bit: int) -> bool:
 	return bit != 0 and (value & bit) == bit
@@ -142,10 +137,6 @@ static func _add_radio_item(
 ## The value being edited. Object.set_meta() removes the metadata of a null value.
 static func _get_edited_value(editor: Control) -> Variant:
 	return editor.get_meta(VALUE_META) if editor.has_meta(VALUE_META) else null
-
-
-static func _is_editor_in_use(editor: Node) -> bool:
-	return is_instance_valid(editor) and not editor.is_queued_for_deletion()
 
 
 ## Swaps the menu for a LineEdit, to type a value that isn't one of the choices.

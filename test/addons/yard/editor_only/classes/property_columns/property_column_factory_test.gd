@@ -19,8 +19,8 @@ const MathColumn := Namespace.MathColumn
 const BooleanColumn := Namespace.BooleanColumn
 const RangeColumn := Namespace.RangeColumn
 const ColorColumn := Namespace.ColorColumn
-const ResourceCellType := Namespace.ResourceCellType
-const PathCellType := Namespace.PathCellType
+const ResourceColumn := Namespace.ResourceColumn
+const PathColumn := Namespace.PathColumn
 const EnumColumn := Namespace.EnumColumn
 const InputNameColumn := Namespace.InputNameColumn
 const BitFlagsColumn := Namespace.BitFlagsColumn
@@ -68,7 +68,7 @@ func test_create_column_copies_the_property() -> void:
 	assert_str(column.hint_string).is_equal("Texture2D")
 	assert_str(column.class_string).is_equal("Texture2D")
 	assert_bool(column.read_only).is_true()
-	assert_object(_get_handler(column)).is_same(ResourceCellType)
+	assert_object(_get_handler(column)).is_same(ResourceColumn)
 	var name_only := PropertyColumnFactory.create_column({ &"name": &"name" })
 	assert_bool(name_only.read_only).is_false()
 	assert_object(_get_handler(name_only)).is_same(CellType)
@@ -80,9 +80,9 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 		[_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1"), RangeColumn],
 		[_column(TYPE_BOOL), BooleanColumn],
 		[_column(TYPE_COLOR), ColorColumn],
-		[_column(TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), ResourceCellType],
-		[_column(TYPE_STRING, PROPERTY_HINT_FILE, "*.png"), PathCellType],
-		[_column(TYPE_STRING, PROPERTY_HINT_DIR), PathCellType],
+		[_column(TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), ResourceColumn],
+		[_column(TYPE_STRING, PROPERTY_HINT_FILE, "*.png"), PathColumn],
+		[_column(TYPE_STRING, PROPERTY_HINT_DIR), PathColumn],
 		[_column(TYPE_STRING_NAME, REGISTRY_HINT, "res://registry.tres"), RegistryEntryColumn],
 		[_column(TYPE_STRING, REGISTRY_HINT, "res://registry.tres"), RegistryEntryColumn],
 		[_column(TYPE_INT, PROPERTY_HINT_ENUM, "Low,High"), EnumColumn],

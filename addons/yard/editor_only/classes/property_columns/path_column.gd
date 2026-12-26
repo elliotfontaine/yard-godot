@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: 2025-2026, Elliot Fontaine <yard-godot@elliotfontaine.anonaddy.com>
+# SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
+#
+# SPDX-License-Identifier: MIT
+
+@tool
+extends "res://addons/yard/editor_only/classes/property_columns/thumbnail_column.gd"
+## Path/file columns, edited via Godot's own EditorFileDialog. Only the FILE
+## hint gets thumbnail + invalid-UID rendering; FILE_PATH/DIR fall back to
+## plain (mono-font) text.
+
+const Compat := Namespace.Compat
+
+const INVALID_UID := "uid://<invalid>"
+const PROPERTY_HINT_FILE_PATH := 44 # This global scope const doesn't exist in Godot 4.4
+
+
+static func matches(column: PropertyColumn) -> bool:
+	return (
+		column.type == TYPE_STRING
+		and column.property_hint in [PROPERTY_HINT_FILE, PROPERTY_HINT_FILE_PATH, PROPERTY_HINT_DIR]
+	)
+
+
+func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+	var table := get_table()
+	var text := str(value) if value != null else ""
+	var font := resolve_font(table.get_theme_font(&"font", &"CodeEdit"))
+	if property_hint != PROPERTY_HINT_FILE:
+		draw_text(rect, text, resolve_text_color(), font)
+		return
+
+	var is_invalid_uid: bool = value == INVALID_UID
+	var texture: Texture2D
+	var color := resolve_text_color()
+	if is_invalid_uid:
+		texture = table.get_theme_icon(&"FileDead", &"EditorIcons")
+		color = table.get_theme_color(&"error_color", &"Editor")
+	elif ResourceLoader.exists(text) and Compat.is_engine_version_equal_or_newer(4, 5):
+		texture = get_thumbnail(text)
+	draw_thumbnail_and_text(rect, texture, text, color, font)
+
+
+func has_editor() -> bool:
+	return true
+
+
+func _create_editor(_row: StringName, value: Variant) -> Node:
+	var dialog := EditorFileDialog.new()
+	dialog.disable_overwrite_warning = true
+
+	if property_hint in [PROPERTY_HINT_FILE, PROPERTY_HINT_FILE_PATH]:
+		dialog.file_mode = EditorFileDialog.FILE_MODE_OPEN_FILE
+		dialog.filters = get_file_filters()
+	if property_hint in [PROPERTY_HINT_DIR]:
+		dialog.file_mode = EditorFileDialog.FILE_MODE_OPEN_DIR
+
+	var cell_value := str(value) if value != null else ""
+	if FileAccess.file_exists(cell_value):
+		var current_path := Compat.ensure_path(cell_value)
+		dialog.current_dir = current_path.get_base_dir()
+		dialog.current_path = current_path
+
+	var on_path_selected := func(path: String) -> void:
+		if not _is_editor_in_use(dialog):
+			return
+		if property_hint == PROPERTY_HINT_DIR:
+			dialog.current_path = path.path_join("")
+		commit_edit(read_dialog_path(dialog))
+	dialog.dir_selected.connect(on_path_selected)
+	dialog.file_selected.connect(on_path_selected)
+	dialog.canceled.connect(
+		func() -> void:
+			if _is_editor_in_use(dialog):
+				cancel_edit()
+	)
+	return dialog
+
+
+## Pops up the file dialog in the middle of the screen.
+func _open_editor(editor: Node, _rect: Rect2) -> void:
+	(editor as EditorFileDialog).popup_centered_ratio(0.55)
+
+
+## The path picked in [param dialog]: the UID of a file column, else the path.
+func read_dialog_path(dialog: EditorFileDialog) -> String:
+	var raw := dialog.current_path
+	if property_hint == PROPERTY_HINT_FILE:
+		return Compat.path_to_uid(raw)
+	return raw
+
+
+## The dialog filters of a file column, as in Godot's inspector: "*.png,*.webp" from
+## `@export_file("*.png", "*.webp")` gives ["*.png", "*.webp"]. A filter may name its files
+## after a semicolon, as in "*.png ; PNG Images".
+func get_file_filters() -> PackedStringArray:
+	var filters := PackedStringArray()
+	for filter: String in hint_string.split(","):
+		filter = filter.strip_edges()
+		if filter:
+			filters.append(filter)
+	return filters

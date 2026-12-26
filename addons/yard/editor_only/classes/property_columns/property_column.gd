@@ -157,6 +157,11 @@ func resolve_text_color(override := Color.TRANSPARENT) -> Color:
 	return Color.TRANSPARENT
 
 
+## Translates through the editor's domain, where plugin.gd adds YARD's own translations.
+static func editor_tr(message: StringName) -> String:
+	return TranslationServer.get_or_add_domain(&"godot.editor").translate(message)
+
+
 ## The baseline that centers text vertically in a rect, the same whatever the text.
 static func get_text_baseline_y(
 	font: Font,
@@ -186,6 +191,12 @@ func _create_line_edit(text: String) -> LineEdit:
 				_commit_editor_text(line_edit)
 	)
 	return line_edit
+
+
+## Whether [param editor] is still the editor of an edit, for the callbacks that can run once its
+## edit has ended.
+static func _is_editor_in_use(editor: Node) -> bool:
+	return is_instance_valid(editor) and not editor.is_queued_for_deletion()
 
 
 func _commit_editor_text(line_edit: LineEdit) -> void:

@@ -115,13 +115,16 @@ const RegistryEntryColumn := preload(
 const BitFlagsColumn := preload(
 	"res://addons/yard/editor_only/classes/property_columns/bitflags_column.gd"
 )
+const ThumbnailColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/thumbnail_column.gd"
+)
+const ResourceColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/resource_column.gd"
+)
+const PathColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/path_column.gd"
+)
 const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
-const ResourceCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/resource_cell_type.gd"
-)
-const PathCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/path_cell_type.gd"
-)
 const CollectionCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/collection_cell_type.gd"
 )

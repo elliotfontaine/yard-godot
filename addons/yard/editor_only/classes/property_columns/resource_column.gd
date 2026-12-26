@@ -2,11 +2,12 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends "res://addons/yard/editor_only/classes/data_table/cell_types/thumbnail_cell_type.gd"
+
+@tool
+extends "res://addons/yard/editor_only/classes/property_columns/thumbnail_column.gd"
 ## Resource columns: a thumbnail + label (see get_label()), edited through the
 ## editor's Quick Open dialog. Picking a file commits; closing the dialog cancels.
 
-const ClassUtils := Namespace.ClassUtils
 const YardSettings := Namespace.YardSettings
 
 
@@ -14,19 +15,14 @@ static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_OBJECT and column.property_hint == PROPERTY_HINT_RESOURCE_TYPE
 
 
-static func draw_cell(
-	_canvas: CanvasItem,
-	rect: Rect2,
-	value: Variant,
-	column: PropertyColumn,
-) -> void:
-	var table := column.get_table()
+func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+	var table := get_table()
 	if value is not Resource:
-		column.draw_text(
+		draw_text(
 			rect,
 			editor_tr("<empty>"),
 			table.font_readonly_color, # Gray, so an empty slot doesn't read like typed-in text.
-			resolve_font(column),
+			resolve_font(),
 		)
 		return
 
@@ -34,32 +30,64 @@ static func draw_cell(
 	var texture: Texture2D = (
 		res
 		if res is Texture2D
-		else table._get_or_queue_thumbnail(res.resource_path, ClassUtils.get_type_name(res))
+		else get_thumbnail(res.resource_path, ClassUtils.get_type_name(res))
 	)
-	draw_thumbnail_and_text(
-		column,
-		rect,
-		texture,
-		get_label(res),
-		resolve_text_color(column),
-		resolve_font(column),
-	)
+	draw_thumbnail_and_text(rect, texture, get_label(res), resolve_text_color(), resolve_font())
 
 
-static func has_editor() -> bool:
+func has_editor() -> bool:
 	return true
 
 
-static func get_sort_key(value: Variant, _column: PropertyColumn) -> Variant:
+func _get_sort_key(value: Variant) -> Variant:
 	if value is Resource:
 		return get_label(value)
 	return str(value)
 
 
-static func get_filter_key(value: Variant, _column: PropertyColumn) -> Variant:
+func _get_filter_text(value: Variant) -> String:
 	if value is Resource:
 		return get_label(value)
 	return editor_tr("<empty>")
+
+
+func _get_tooltip(row: StringName, value: Variant) -> String:
+	if not value:
+		return super(row, value)
+
+	var res := value as Resource
+	var lines := get_summary_lines(res)
+	lines.append("%s:" % editor_tr("Properties"))
+	for prop: Dictionary in res.get_property_list():
+		if _can_display_property(prop):
+			lines.append('    "%s": %s' % [prop.name, var_to_str(res.get(prop.name))])
+	return "\n".join(lines)
+
+
+## Nothing shows in the table: the Quick Open dialog belongs to the editor.
+func _create_editor(_row: StringName, _value: Variant) -> Node:
+	return Node.new()
+
+
+## Opens the Quick Open dialog on the resources of the types of the hint.
+func _open_editor(editor: Node, _rect: Rect2) -> void:
+	var base_types: Array[StringName] = []
+	for type_name in hint_string.split(",", false):
+		if ClassUtils.is_valid(type_name):
+			base_types.append(StringName(type_name))
+
+	# Unlike the Quick Load button of EditorResourcePicker, popup_quick_open()
+	# also calls back when the dialog is closed, with an empty path.
+	EditorInterface.popup_quick_open(
+		func(path: String) -> void:
+			if not _is_editor_in_use(editor):
+				return # The edit already ended some other way.
+			if path.is_empty():
+				cancel_edit()
+			else:
+				commit_edit(load(path)),
+		base_types,
+	)
 
 
 ## The name shown for a resource in table cells, shared with collection cells.
@@ -93,53 +121,6 @@ static func get_summary_lines(res: Resource) -> Array[String]:
 	return lines
 
 
-static func create_editor(
-	owner: Control,
-	_rect: Rect2,
-	_value: Variant,
-	column: PropertyColumn,
-	on_finished: Callable,
-) -> Node:
-	# Not a Control: the dialog belongs to the editor, so nothing shows in the table.
-	var editor := PickedResourceHolder.new()
-	owner.add_child(editor)
-
-	var base_types: Array[StringName] = []
-	for type_name in column.hint_string.split(",", false):
-		if ClassUtils.is_valid(type_name):
-			base_types.append(StringName(type_name))
-
-	# Unlike the Quick Load button of EditorResourcePicker, popup_quick_open()
-	# also calls back when the dialog is closed, with an empty path.
-	var on_path_picked := func(path: String) -> void:
-		if not is_instance_valid(editor) or editor.is_queued_for_deletion():
-			return # The edit already ended some other way.
-		if not path.is_empty():
-			editor.resource = load(path)
-		on_finished.call(editor.resource != null)
-	EditorInterface.popup_quick_open(on_path_picked, base_types)
-
-	return editor
-
-
-static func read_editor_value(editor: Node, _column: PropertyColumn) -> Variant:
-	var holder: PickedResourceHolder = editor
-	return holder.resource
-
-
-static func get_tooltip(value: Variant, column: PropertyColumn) -> String:
-	if not value:
-		return super(value, column)
-
-	var res := value as Resource
-	var lines := get_summary_lines(res)
-	lines.append("%s:" % editor_tr("Properties"))
-	for prop: Dictionary in res.get_property_list():
-		if _can_display_property(prop):
-			lines.append('    "%s": %s' % [prop.name, var_to_str(res.get(prop.name))])
-	return "\n".join(lines)
-
-
 ## Empty unless the script overrides _to_string() and is a @tool: in the editor,
 ## other scripts only get a placeholder instance, which never runs it. Newlines
 ## are flattened since cells draw a single line.
@@ -155,9 +136,3 @@ static func _can_display_property(property_info: Dictionary) -> bool:
 		property_info[&"type"] not in [TYPE_CALLABLE, TYPE_SIGNAL]
 		and property_info[&"usage"] & PROPERTY_USAGE_EDITOR != 0
 	)
-
-
-## The editor node DataTable keeps while the Quick Open dialog is up: it only
-## holds the picked resource until read_editor_value() reads it back.
-class PickedResourceHolder extends Node:
-	var resource: Resource
