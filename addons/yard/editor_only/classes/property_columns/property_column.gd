@@ -11,7 +11,6 @@ extends "res://addons/yard/editor_only/classes/data_table/data_table_column.gd"
 ## column.
 
 const CellType := Namespace.CellType
-const NumberCellType := Namespace.NumberCellType
 
 var type: Variant.Type
 var property_hint: PropertyHint
@@ -72,13 +71,13 @@ func _cell_input(event: InputEvent, rect: Rect2, _row: StringName, value: Varian
 
 
 func _create_editor(_row: StringName, value: Variant) -> Node:
-	if not get_editor_cell_type().has_editor():
+	if not cell_type.has_editor():
 		return null
 	# The editor of the cell type places itself in the table: this control only holds it.
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.set_meta(&"value", value)
-	holder.set_meta(&"cell_type", get_editor_cell_type())
+	holder.set_meta(&"cell_type", cell_type)
 	return holder
 
 
@@ -123,7 +122,7 @@ func _update_cache() -> void:
 ## Whether the cells open an editor of their own when activated, rather than only reacting to their
 ## input.
 func has_editor() -> bool:
-	return get_editor_cell_type().has_editor()
+	return cell_type.has_editor()
 
 
 ## Virtual method which can be overridden to return the value that [param text], typed in an
@@ -158,14 +157,18 @@ func resolve_text_color(override := Color.TRANSPARENT) -> Color:
 	return Color.TRANSPARENT
 
 
-## Like [member cell_type], but falls back to the number editor for columns whose own CellType has
-## no editor of its own (e.g. Range).
-func get_editor_cell_type() -> GDScript:
-	if cell_type.has_editor():
-		return cell_type
-	if NumberCellType.matches(self):
-		return NumberCellType
-	return cell_type
+## The baseline that centers text vertically in a rect, the same whatever the text.
+static func get_text_baseline_y(
+	font: Font,
+	font_size: int,
+	cell_y: float,
+	cell_height: float,
+) -> float:
+	var reference_line := TextLine.new()
+	reference_line.add_string("x", font, font_size)
+	var ascent := reference_line.get_line_ascent()
+	var descent := reference_line.get_line_descent()
+	return cell_y + (cell_height + ascent - descent) / 2.0
 
 
 ## Returns a LineEdit that edits a cell as text, starting with [param text]. Submitting the text,

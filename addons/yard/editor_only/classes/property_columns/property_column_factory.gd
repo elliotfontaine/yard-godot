@@ -11,11 +11,11 @@ const PropertyColumn := Namespace.PropertyColumn
 const StringColumn := Namespace.StringColumn
 const StringNameColumn := Namespace.StringNameColumn
 const MultilineColumn := Namespace.MultilineColumn
-const NumberCellType := Namespace.NumberCellType
+const NumberColumn := Namespace.NumberColumn
 const VectorCellType := Namespace.VectorCellType
 const MathCellType := Namespace.MathCellType
 const BooleanCellType := Namespace.BooleanCellType
-const RangeCellType := Namespace.RangeCellType
+const RangeColumn := Namespace.RangeColumn
 const ColorCellType := Namespace.ColorCellType
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
@@ -29,7 +29,7 @@ const CollectionCellType := Namespace.CollectionCellType
 ## property is picked. The cell types that aren't ported yet stand for a PropertyColumn that
 ## forwards to them.
 const PRIORITY_LIST: Array[GDScript] = [
-	RangeCellType,
+	RangeColumn,
 	BooleanCellType,
 	ColorCellType,
 	ResourceCellType,
@@ -42,7 +42,7 @@ const PRIORITY_LIST: Array[GDScript] = [
 	MultilineColumn,
 	StringNameColumn,
 	StringColumn,
-	NumberCellType,
+	NumberColumn,
 	VectorCellType,
 	MathCellType,
 ]

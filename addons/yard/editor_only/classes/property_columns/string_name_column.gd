@@ -7,8 +7,6 @@
 extends "res://addons/yard/editor_only/classes/property_columns/text_column.gd"
 ## StringName columns, which show an ampersand (&) before the value.
 
-const PropertyColumn := Namespace.PropertyColumn
-
 const AMPERSAND_CHAR := "&"
 
 

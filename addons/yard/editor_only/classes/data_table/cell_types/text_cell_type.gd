@@ -3,8 +3,8 @@
 #
 # SPDX-License-Identifier: MIT
 extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
-## LineEdit editor shared by StringCellType, StringNameCellType and NumberCellType. Not used
-## directly as a handler.
+## LineEdit editor of StringCellType, which PopupMenuCellType uses to type a custom value. Not
+## used directly as a handler.
 
 
 static func draw_cell(
