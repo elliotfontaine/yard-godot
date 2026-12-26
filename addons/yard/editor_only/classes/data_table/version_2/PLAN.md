@@ -1,0 +1,122 @@
+<!--
+SPDX-FileCopyrightText: 2025-2026, Elliot Fontaine <yard-godot@elliotfontaine.anonaddy.com>
+SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
+
+SPDX-License-Identifier: MIT
+-->
+
+# DataTable rewrite plan
+
+How `DataTable` becomes a standalone addon, phase by phase. Update this file at the end of each
+phase: tick its tasks and write down what the next phases need to know. It is deleted with this
+folder at the end of phase 4.
+
+## Target API
+
+The scripts in this folder are the target API: signatures and docstrings, nothing implemented.
+Godot ignores the folder (`.gdignore`), so their classes aren't registered, and `.gitattributes`
+leaves it out of Asset Library downloads.
+
+- `data_table.gd`: the table, a `Control`.
+- `data_table_column.gd`: `DataTableColumn`, one `Resource` per column. It describes the column,
+  and draws, edits, sorts and filters its cells. It replaces both `ColumnConfig` and `CellType`.
+- `data_table_text_column.gd` and `data_table_texture_column.gd`: the two columns shipped with the
+  addon.
+
+## Decisions
+
+- **Theme**: the theme items are real theme overrides. The table lists `theme_override_*`
+  properties in `_get_property_list()`, and falls back to the `DataTable` type of its theme, then
+  to the `Tree` items. If that blocks, use plain exported properties instead.
+- **Gray text**: `editable = false` doesn't gray the table. Text is grayed only by
+  `DataTableColumn.read_only` and `_is_cell_editable()`, and a color passed to `draw_text()` wins.
+- **Rows**: rows stay dictionaries, without a row class. `set_rows()` takes an untyped
+  `Dictionary` and `set_selected_rows()` an untyped `Array`, and their docstrings say what they
+  hold.
+- **Shipped columns**: text and texture, nothing more. YARD doesn't have to use them.
+- **Multi-cell editing** and copy/paste will live in the addon, after this rewrite (#56). The
+  rewrite adds nothing for them.
+- **`RegistryTableView`** stays YARD's adapter between registries and the table.
+- **Names**: `DataTableColumn` keeps its name for now.
+- **No `Tree`**: the table stays a custom `Control`. `CELL_MODE_CUSTOM` only covers drawing, and
+  `Tree` has no column resizing, frozen columns, scroll setter or row multi-selection. It also
+  costs about 17 KB per row of 8 columns, and its redraws grow with the number of rows.
+
+## Method
+
+- Change the current classes step by step: no parallel version, no switch-over. YARD works after
+  every commit, and the extraction into an addon comes last.
+- One short branch per phase, a pull request with the template, then a rebase onto `main`. No
+  branch outlives its phase.
+- Every commit keeps YARD working and the suites green, in game and editor mode (see
+  [CONTRIBUTING.md](../../../../../../CONTRIBUTING.md#testing-and-ci)). Run them once per phase with
+  the strict `test/project/test_project.godot` too.
+- No new table feature during phases 2 and 3, or it would be written twice. Bug fixes are fine.
+- Each phase moves the docstrings it implements from this folder into the real scripts. When the
+  implementation shows a flaw in the API, fix the API in the same commit.
+- Commit types: mostly `refactor(table)`; `feat(table)` for the theme overrides and the shipped
+  columns; `test(table)` and `docs(table)`.
+
+## Phases
+
+### Phase 0: prepare
+
+- [ ] Commit this folder as the spec, with `.gdignore` and without `.uid` files.
+- [ ] Control the view state that `registry_table_view_test.gd` reads from the editor cache.
+- [ ] Test editing then undoing, the view state kept per registry (sort and filter), and the
+  selection in `RegistryTableView`. Its tests check YARD's behavior, so their expectations stay
+  valid through every phase: only their calls to the table change.
+- [ ] Mutation pass on `data_table_test.gd`: break the table, check that a test fails, strengthen
+  the tests that don't.
+
+### Phase 1: theme (2 to 3 commits)
+
+- [ ] Replace `CellStyle` with theme items, falling back to the `Tree` items. `draw_text()` and
+  `draw_icon()` take their final form.
+- [ ] Move the editor's look (`EditorThemeUtils`, `EditorFonts`, editor settings) into
+  `RegistryTableView`, which applies theme overrides or a `Theme`.
+
+### Phase 2: table API (5 to 6 commits)
+
+One commit per group, which also updates `RegistryTableView` and `data_table_test.gd`:
+
+- [ ] Rows: `set_data()` becomes `set_rows()` and its neighbors, with untyped dictionaries. This
+  settles the row type issue of the test suite.
+- [ ] Active cell and selection.
+- [ ] Signals, as listed in `data_table.gd`.
+- [ ] Scrolling and layout.
+- [ ] Sort and filter as properties.
+
+### Phase 3: columns (12 to 15 commits)
+
+Cell types are static scripts today, never instantiated. They become `DataTableColumn` subclasses.
+
+- [ ] The table calls the column instead of the cell type, and `ColumnConfig` forwards the calls to
+  its `CellType`.
+- [ ] `ColumnConfig` becomes `DataTableColumn`: a `Resource` with the properties and virtual
+  methods of the API, the `commit_edit()` and `cancel_edit()` cycle, and `_cell_input()`. The
+  fields specific to YARD (`type`, `property_hint`, `hint_string`, `class_string`) move to a YARD
+  subclass, which still forwards to the static cell types.
+- [ ] Port the cell types one family per commit, with their tests: text; numbers; vectors and
+  matrices; booleans; colors; menus (enums, input actions, registry entries, bit flags);
+  thumbnails (resources, paths), whose `EditorResourcePreview` code leaves the table; collections.
+- [ ] Write the two shipped columns, text and texture.
+- [ ] Delete `CellType` and the forwarding. `CELL_TYPES_PRIORITY_LIST` becomes a YARD factory that
+  picks a column for a property, tested by today's `column_config_test.gd`.
+
+### Phase 4: extract (2 to 3 commits)
+
+- [ ] Decide first about class names. ARCHITECTURE.md forbids `class_name` in editor-only scripts.
+  A standalone addon needs them, but YARD would then add four global names (`DataTable`...) to
+  every project that installs it, which can collide with the project's own classes.
+- [ ] Finish the decoupling: `data_table.gd` no longer uses `EditorInterface`, `EditorThemeUtils`,
+  `EditorIcons`, `EditorFonts`, `YardLogger`, `ClassUtils`, `Compat` or `AnyIcon`.
+- [ ] Move the table, the base column and the shipped columns to their own addon folder. YARD's
+  columns stay in YARD.
+- [ ] Add a test that fails if the addon references `res://addons/yard` or an editor class.
+- [ ] Update ARCHITECTURE.md, whose cell type section describes static scripts, and the README of
+  this folder's parent. Then delete this folder.
+
+## Notes
+
+What a phase found that the next ones need.
