@@ -245,13 +245,11 @@ func set_rows(rows: Dictionary) -> void:
 	pass
 
 
-## Adds a row, placed according to the current sorting and filtering. Fails if the row exists.
-func add_row(row: StringName, cells: Dictionary) -> void:
-	pass
-
-
-## Replaces all cell values of an existing row. See also [method set_cell_value].
-func update_row(row: StringName, cells: Dictionary) -> void:
+## Sets the cell values of a row, by column ID ([StringName]). If the row doesn't exist, it is
+## added, placed according to the current sorting and filtering. Otherwise, all its values are
+## replaced, and the row stays in place until [method update_displayed_rows] is called. See also
+## [method set_cell_value].
+func set_row(row: StringName, cells: Dictionary) -> void:
 	pass
 
 
