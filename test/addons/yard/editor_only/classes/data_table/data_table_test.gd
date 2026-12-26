@@ -16,6 +16,9 @@ var _table: DataTable
 func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
+	# Its _ready() anchors it to the full rect of its parent, which isn't a control here.
+	_table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_table.size = Vector2(800.0, 400.0)
 	var columns: Array[ColumnConfig] = [
 		ColumnConfig.new(&"name", "Name", TYPE_STRING),
 		ColumnConfig.new(&"price", "Price", TYPE_INT),
@@ -150,12 +153,20 @@ func test_set_rows_keeps_the_selection_of_remaining_rows() -> void:
 	assert_str(_table.get_active_row()).is_empty()
 
 
-func test_set_active_cell_emits_cell_selected() -> void:
-	var signals := monitor_signals(_table)
+func test_set_active_cell_emits_the_changes_only() -> void:
+	var events: Array[Array] = []
+	_record_state_signals(events)
 	_table.set_active_cell(&"potion", &"price")
-	# is_emitted() is a coroutine, but declared @abstract, so the analyzer can't tell.
-	@warning_ignore("redundant_await")
-	await assert_signal(signals).is_emitted(_table.cell_selected, &"potion", &"price")
+	_table.set_active_cell(&"potion", &"price")
+	_table.set_active_cell(&"", &"")
+	assert_array(events).is_equal(
+		[
+			[&"selection_changed"],
+			[&"active_cell_changed", &"potion", &"price"],
+			[&"selection_changed"],
+			[&"active_cell_changed", &"", &""],
+		],
+	)
 
 
 func test_select_all() -> void:
@@ -279,3 +290,136 @@ func test_rows_filtered_out_are_no_longer_active_or_selected() -> void:
 	assert_str(_table.get_active_row()).is_empty()
 	assert_str(_table.get_active_column()).is_empty()
 	assert_array(_table.get_selected_rows()).is_empty()
+
+
+func test_selection_changed_follows_removed_and_filtered_out_rows() -> void:
+	var events: Array[Array] = []
+	_table.set_selected_rows([&"potion", &"sword"])
+	_record_state_signals(events)
+	_table.remove_row(&"elixir")
+	assert_array(events).is_equal([[&"displayed_rows_changed"]])
+	_table.remove_row(&"sword")
+	_table.set_filter(&"name", "shield")
+	_table.update_displayed_rows()
+	assert_array(events).is_equal(
+		[
+			[&"displayed_rows_changed"],
+			[&"displayed_rows_changed"],
+			[&"selection_changed"],
+			[&"displayed_rows_changed"],
+			[&"selection_changed"],
+		],
+	)
+	assert_array(_table.get_selected_rows()).is_empty()
+
+
+func test_displayed_rows_changed_only_when_they_change() -> void:
+	var events: Array[Array] = []
+	_record_state_signals(events)
+	_table.ordering_data(&"price")
+	_table.ordering_data(&"price")
+	_table.set_cell_value(&"potion", &"price", 1)
+	_table.update_displayed_rows()
+	_table.add_row(&"shield", { &"price": 40 })
+	assert_array(events).is_equal(
+		[[&"displayed_rows_changed"], [&"displayed_rows_changed"], [&"displayed_rows_changed"]],
+	)
+
+
+func test_clicking_a_cell_moves_the_active_cell_then_emits_cell_clicked() -> void:
+	var events: Array[Array] = []
+	_record_state_signals(events)
+	var position := _get_cell_center(&"sword", &"price")
+	_click(position)
+	assert_array(events).is_equal(
+		[
+			[&"selection_changed"],
+			[&"active_cell_changed", &"sword", &"price"],
+			[&"cell_clicked", &"sword", &"price", position, MOUSE_BUTTON_LEFT],
+		],
+	)
+	assert_array(_table.get_selected_rows()).is_equal([&"sword"])
+
+
+func test_right_click_keeps_the_selection_of_a_selected_row() -> void:
+	_table.select_all()
+	_click(_get_cell_center(&"elixir", &"name"), MOUSE_BUTTON_RIGHT)
+	assert_str(_table.get_active_row()).is_equal("elixir")
+	assert_array(_table.get_selected_rows()).is_equal([&"potion", &"sword", &"elixir"])
+
+	_table.set_selected_rows([&"potion"])
+	_click(_get_cell_center(&"sword", &"price"), MOUSE_BUTTON_RIGHT)
+	assert_str(_table.get_active_column()).is_equal("price")
+	assert_array(_table.get_selected_rows()).is_equal([&"sword"])
+
+
+func test_double_clicking_a_cell_that_cant_be_edited_emits_cell_activated() -> void:
+	_table.get_column(&"name").read_only = true
+	var events: Array[Array] = []
+	_record_state_signals(events)
+	var position := _get_cell_center(&"potion", &"name")
+	_click(position)
+	_click(position)
+	assert_array(events.back()).is_equal([&"cell_activated", &"potion", &"name"])
+
+
+func test_clicks_on_headers_and_empty_space() -> void:
+	var events: Array[Array] = []
+	_record_state_signals(events)
+	var price_cell := _get_cell_center(&"potion", &"price")
+	var price_header := Vector2(price_cell.x, _table._header_height / 2.0)
+	var below_rows := Vector2(price_cell.x, _get_cell_center(&"elixir", &"price").y + 100.0)
+	var after_headers := Vector2(_table.size.x - 50.0, price_header.y)
+	_click(price_header, MOUSE_BUTTON_RIGHT)
+	_click(below_rows)
+	await get_tree().create_timer(0.5).timeout
+	_click(after_headers)
+	assert_array(events).is_equal(
+		[
+			[&"header_clicked", &"price", price_header, MOUSE_BUTTON_RIGHT],
+			[&"empty_clicked", below_rows, MOUSE_BUTTON_LEFT],
+			[&"empty_clicked", after_headers, MOUSE_BUTTON_LEFT],
+		],
+	)
+
+
+## Records the signals that report a change of state or a click, with their arguments.
+func _record_state_signals(events: Array[Array]) -> void:
+	_table.active_cell_changed.connect(
+		func(row: StringName, column: StringName) -> void:
+			events.append([&"active_cell_changed", row, column])
+	)
+	_table.selection_changed.connect(func() -> void: events.append([&"selection_changed"]))
+	_table.displayed_rows_changed.connect(
+		func() -> void: events.append([&"displayed_rows_changed"])
+	)
+	_table.cell_clicked.connect(
+		func(row: StringName, column: StringName, at_position: Vector2, button: int) -> void:
+			events.append([&"cell_clicked", row, column, at_position, button])
+	)
+	_table.cell_activated.connect(
+		func(row: StringName, column: StringName) -> void:
+			events.append([&"cell_activated", row, column])
+	)
+	_table.header_clicked.connect(
+		func(column: StringName, at_position: Vector2, button: int) -> void:
+			events.append([&"header_clicked", column, at_position, button])
+	)
+	_table.empty_clicked.connect(
+		func(at_position: Vector2, button: int) -> void:
+			events.append([&"empty_clicked", at_position, button])
+	)
+
+
+func _get_cell_center(row: StringName, column: StringName) -> Vector2:
+	return _table._get_cell_rect(row, column).get_center()
+
+
+## Presses then releases a mouse button over the table.
+func _click(at_position: Vector2, button_index := MOUSE_BUTTON_LEFT) -> void:
+	for is_pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = at_position
+		event.button_index = button_index
+		event.pressed = is_pressed
+		_table._gui_input(event)
