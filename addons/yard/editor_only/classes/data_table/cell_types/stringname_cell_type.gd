@@ -19,7 +19,8 @@ static func draw_cell(
 	value: Variant,
 	column: PropertyColumn,
 ) -> void:
-	var ampersand_color: Color = canvas.get_theme_color(&"readonly_color", &"EditorProperty")
+	var table := column.get_table()
+	var ampersand_color: Color = table.get_theme_color(&"readonly_color", &"EditorProperty")
 	var ampersand_rect := column.draw_text(
 		rect,
 		AMPERSAND_CHAR,
@@ -28,6 +29,6 @@ static func draw_cell(
 	)
 	if not ampersand_rect.has_area():
 		return
-	var gap := column.get_table().cell_margin / 2.0
+	var gap := table.cell_margin / 2.0
 	var text_rect := rect.grow_side(SIDE_LEFT, rect.position.x - ampersand_rect.end.x - gap)
 	draw_text_or_placeholder(canvas, text_rect, value as String, column)

@@ -88,8 +88,9 @@ func _init(p_id: StringName = &"", p_title: String = "") -> void:
 
 ## Virtual method which can be overridden to draw a cell, with the drawing methods of
 ## [param canvas], [method draw_text] and [method draw_icon]. [param rect] is in the coordinates of
-## [param canvas]. The background, the grid and the selection are drawn by the table. By default,
-## draws the text returned by [method _get_text].
+## [param canvas], and drawing is clipped to the visible part of the column. The background, the
+## grid and the selection are drawn by the table. By default, draws the text returned by
+## [method _get_text].
 ## [br][br]
 ## [b]Note:[/b] Use [param value] rather than [method DataTable.get_cell_value], as it can be a
 ## preview of the current edit. For the fonts and colors of the table, see [method get_table].

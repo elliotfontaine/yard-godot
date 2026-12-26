@@ -18,7 +18,7 @@ static func draw_cell(
 
 ## Draws the text, or when it's empty, the placeholder in the color a LineEdit gives it.
 static func draw_text_or_placeholder(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	text: String,
 	column: PropertyColumn,
@@ -27,7 +27,7 @@ static func draw_text_or_placeholder(
 	var placeholder := get_placeholder(column)
 	if text.is_empty() and placeholder:
 		text = placeholder
-		color = canvas.get_theme_color(&"font_placeholder_color", &"LineEdit")
+		color = column.get_table().get_theme_color(&"font_placeholder_color", &"LineEdit")
 	column.draw_text(rect, text, color, resolve_font(column))
 
 
