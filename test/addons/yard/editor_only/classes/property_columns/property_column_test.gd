@@ -8,11 +8,6 @@ extends GdUnitTestSuite
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const PropertyColumn := Namespace.PropertyColumn
 const PropertyColumnFactory := Namespace.PropertyColumnFactory
-const StringCellType := Namespace.StringCellType
-const NumberCellType := Namespace.NumberCellType
-const MathCellType := Namespace.MathCellType
-const BooleanCellType := Namespace.BooleanCellType
-const ColorCellType := Namespace.ColorCellType
 
 
 func _column(
@@ -44,13 +39,10 @@ func test_get_cached_computes_once() -> void:
 	assert_int(calls[0]).is_equal(1)
 
 
-func test_get_editor_cell_type_falls_back_to_text_editors() -> void:
-	assert_object(_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10").get_editor_cell_type()).is_same(
-		NumberCellType,
-	)
-	assert_object(_column(TYPE_COLOR).get_editor_cell_type()).is_same(ColorCellType)
-	assert_object(_column(TYPE_STRING).get_editor_cell_type()).is_same(StringCellType)
-	assert_object(_column(TYPE_BOOL).get_editor_cell_type()).is_same(BooleanCellType)
+func test_has_editor_unless_the_cells_are_only_clicked_or_dragged() -> void:
+	assert_bool(_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10").has_editor()).is_true()
+	assert_bool(_column(TYPE_COLOR).has_editor()).is_true()
+	assert_bool(_column(TYPE_STRING).has_editor()).is_true()
+	assert_bool(_column(TYPE_BOOL).has_editor()).is_false()
 	# Matrices have no text editor to fall back on: the inspector edits them.
-	assert_object(_column(TYPE_TRANSFORM3D).get_editor_cell_type()).is_same(MathCellType)
-	assert_bool(MathCellType.has_editor()).is_false()
+	assert_bool(_column(TYPE_TRANSFORM3D).has_editor()).is_false()

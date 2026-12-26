@@ -1177,7 +1177,7 @@ func _on_cell_activated(row_id: StringName, col: StringName) -> void:
 		return
 	if column.read_only:
 		YardLogger.warn("%s is read-only." % column.id)
-	elif not column.get_editor_cell_type().has_editor():
+	elif column is PropertyColumn and not (column as PropertyColumn).has_editor():
 		YardLogger.warn("There is no editor for this type of cell.")
 
 

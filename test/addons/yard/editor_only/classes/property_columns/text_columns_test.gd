@@ -1,0 +1,93 @@
+# SPDX-FileCopyrightText: 2025-2026, Elliot Fontaine <yard-godot@elliotfontaine.anonaddy.com>
+# SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
+#
+# SPDX-License-Identifier: MIT
+
+extends GdUnitTestSuite
+## Text columns: their placeholder, and their editors in a table.
+
+const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
+const DataTable := Namespace.DataTable
+const DataTableColumn := Namespace.DataTableColumn
+const PropertyColumn := Namespace.PropertyColumn
+const PropertyColumnFactory := Namespace.PropertyColumnFactory
+const TextColumn := Namespace.TextColumn
+const MultilineColumn := Namespace.MultilineColumn
+
+var _table: DataTable
+
+
+func _column(
+	type: Variant.Type,
+	hint: PropertyHint = PROPERTY_HINT_NONE,
+	hint_string: String = "",
+) -> PropertyColumn:
+	return PropertyColumnFactory.create_column(
+		{ &"name": &"column", &"type": type, &"hint": hint, &"hint_string": hint_string },
+	)
+
+
+## Shows [param column] in a table whose only row holds [param value], and edits that cell.
+## Returns the editor.
+func _edit(column: PropertyColumn, value: Variant) -> Node:
+	_table = auto_free(DataTable.new())
+	add_child(_table)
+	_table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_table.size = Vector2(800.0, 400.0)
+	var columns: Array[DataTableColumn] = [column]
+	_table.columns = columns
+	_table.set_rows({ &"row": { column.id: value } })
+	_table.edit_cell(&"row", column.id)
+	return _table._editor
+
+
+func test_placeholder_only_applies_to_strings_like_the_inspector() -> void:
+	var column: TextColumn = _column(TYPE_STRING, PROPERTY_HINT_PLACEHOLDER_TEXT, "Name")
+	assert_str(column.get_placeholder()).is_equal("Name")
+	column = _column(TYPE_STRING_NAME, PROPERTY_HINT_PLACEHOLDER_TEXT, "Id")
+	assert_str(column.get_placeholder()).is_equal("Id")
+	column = _column(TYPE_STRING, PROPERTY_HINT_NONE, "Name")
+	assert_str(column.get_placeholder()).is_empty()
+	column = TextColumn.new(&"column", "", TYPE_INT)
+	column.property_hint = PROPERTY_HINT_PLACEHOLDER_TEXT
+	column.hint_string = "0"
+	assert_str(column.get_placeholder()).is_empty()
+
+
+func test_text_editor_shows_the_placeholder_and_commits_the_type_of_the_column() -> void:
+	var line_edit: LineEdit = _edit(
+		_column(TYPE_STRING_NAME, PROPERTY_HINT_PLACEHOLDER_TEXT, "Id"),
+		&"",
+	)
+	assert_str(line_edit.placeholder_text).is_equal("Id")
+	assert_str(line_edit.text).is_empty()
+	assert_that(line_edit.position).is_equal(_table.get_cell_rect(&"row", &"column").position)
+	line_edit.text = "potion"
+	line_edit.text_submitted.emit(line_edit.text)
+	assert_bool(_table.is_editing()).is_false()
+	assert_that(_table.get_cell_value(&"row", &"column")).is_equal(&"potion")
+	assert_int(typeof(_table.get_cell_value(&"row", &"column"))).is_equal(TYPE_STRING_NAME)
+
+
+func test_text_editor_commits_when_the_focus_leaves_it() -> void:
+	var line_edit: LineEdit = _edit(_column(TYPE_STRING), "Potion")
+	assert_str(line_edit.text).is_equal("Potion")
+	assert_bool(line_edit.has_focus()).is_true()
+	line_edit.text = "Elixir"
+	line_edit.release_focus()
+	assert_bool(_table.is_editing()).is_false()
+	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("Elixir")
+
+
+func test_multiline_editor_opens_from_the_cell_and_commits_on_escape() -> void:
+	var text_edit: TextEdit = _edit(_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), "a\nb")
+	var cell := _table.get_cell_rect(&"row", &"column")
+	assert_that(text_edit.position).is_equal(cell.position)
+	assert_float(text_edit.size.y).is_equal(cell.size.y * MultilineColumn.EDITOR_HEIGHT)
+	text_edit.insert_text("x", 0, 0)
+	var escape := InputEventAction.new()
+	escape.action = &"ui_cancel"
+	escape.pressed = true
+	text_edit.gui_input.emit(escape)
+	assert_bool(_table.is_editing()).is_false()
+	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("xa\nb")
