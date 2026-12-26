@@ -89,6 +89,10 @@ class ClosingEditor extends Control:
 	var is_in_tree_once_closed := false
 
 
+	func _init() -> void:
+		focus_mode = FOCUS_ALL
+
+
 	func close() -> void:
 		closed.emit()
 		is_in_tree_once_closed = is_inside_tree()
