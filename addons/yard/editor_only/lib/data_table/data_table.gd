@@ -8,6 +8,23 @@
 extends Control
 ## A control used to display and edit rows of data in typed columns.
 ##
+## Each row is a [Dictionary] of values, identified by a unique [StringName]. Each column is a
+## [DataTableColumn], a resource that decides how its cells are drawn, edited, sorted and filtered.
+## [codeblock]
+## var price := DataTableColumn.new(&"price", "Price")
+## price.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+##
+## var table := DataTable.new()
+## table.columns = [DataTableColumn.new(&"name", "Name"), price]
+## table.set_rows({
+##     &"potion": { &"name": "Potion", &"price": 10 },
+##     &"sword": { &"name": "Sword", &"price": 30 },
+## })
+## add_child(table)
+## [/codeblock]
+## Rows and columns are always referred to by ID, so sorting and filtering never invalidate a
+## reference. An empty ID ([code]&""[/code]) means "none".
+## [br][br]
 ## [b]Theme:[/b] Each theme item below is taken from the theme overrides of the table, or else from
 ## the [code]DataTable[/code] type of its [Theme], or else from the [Tree] item or the value in
 ## parentheses. So without overrides, the table follows the theme of the UI it is placed in.
