@@ -6,10 +6,13 @@
 extends GdUnitTestSuite
 ## The shipped texture column: how it draws textures, and their text.
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const DataTable := Namespace.DataTable
-const DataTableColumn := Namespace.DataTableColumn
-const DataTableTextureColumn := Namespace.DataTableTextureColumn
+const DataTable := preload("res://addons/yard/editor_only/lib/data_table/data_table.gd")
+const DataTableColumn := preload(
+	"res://addons/yard/editor_only/lib/data_table/data_table_column.gd"
+)
+const DataTableTextureColumn := preload(
+	"res://addons/yard/editor_only/lib/data_table/data_table_texture_column.gd"
+)
 
 var _table: DataTable
 var _column: RecordedTextureColumn
@@ -45,8 +48,9 @@ func test_the_text_of_a_texture_is_its_name_or_its_file_name() -> void:
 	var named := PlaceholderTexture2D.new()
 	named.resource_name = "Sword"
 	assert_str(_column._get_text(named)).is_equal("Sword")
-	var icon: Texture2D = load("res://addons/yard/editor_only/assets/yard.svg")
-	assert_str(_column._get_text(icon)).is_equal("yard.svg")
+	var saved := PlaceholderTexture2D.new()
+	saved.resource_path = "res://textures/sword.png"
+	assert_str(_column._get_text(saved)).is_equal("sword.png")
 	assert_str(_column._get_text("not a texture")).is_empty()
 	assert_that(_column._get_sort_key(named)).is_equal("Sword")
 	assert_str(_column._get_tooltip(&"sword", named)).is_equal("Sword")

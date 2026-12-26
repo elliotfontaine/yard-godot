@@ -6,8 +6,7 @@
 extends GdUnitTestSuite
 ## Theme items of the generic spreadsheet: where they come from, and how they are overridden.
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const DataTable := Namespace.DataTable
+const DataTable := preload("res://addons/yard/editor_only/lib/data_table/data_table.gd")
 
 const THEME_OVERRIDE_PROPERTIES: Array[String] = [
 	"theme_override_colors/font_color",

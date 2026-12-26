@@ -6,9 +6,10 @@
 extends GdUnitTestSuite
 ## Drawing helpers of the columns of the generic spreadsheet: where text and icons go in a cell.
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const DataTable := Namespace.DataTable
-const DataTableColumn := Namespace.DataTableColumn
+const DataTable := preload("res://addons/yard/editor_only/lib/data_table/data_table.gd")
+const DataTableColumn := preload(
+	"res://addons/yard/editor_only/lib/data_table/data_table_column.gd"
+)
 
 const CELL_WIDTH := 200.0
 const TEXT := "abc"
