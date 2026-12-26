@@ -49,6 +49,16 @@ func test_set_data_keeps_the_given_order() -> void:
 	assert_that(_table.get_cell_value(&"sword", &"price")).is_equal(30)
 
 
+func test_set_data_copies_the_given_rows() -> void:
+	var row: Dictionary[StringName, Variant] = { &"name": "Potion", &"price": 10 }
+	var rows: Array[Dictionary] = [row]
+	var row_ids: Array[StringName] = [&"potion"]
+	_table.set_data(rows, row_ids)
+	_table.update_cell(&"potion", &"price", 15)
+	assert_that(_table.get_cell_value(&"potion", &"price")).is_equal(15)
+	assert_that(row[&"price"]).is_equal(10)
+
+
 func test_get_cell_value_of_an_unknown_cell_is_null() -> void:
 	assert_that(_table.get_cell_value(&"shield", &"price")).is_null()
 	assert_that(_table.get_cell_value(&"potion", &"weight")).is_null()
@@ -125,8 +135,22 @@ func test_select_all_rows() -> void:
 	assert_str(_table.focused_row).is_equal("potion")
 
 
+func test_select_all_rows_skips_filtered_out_rows() -> void:
+	_table.set_filter(&"name", "o")
+	_set_rows(
+		{
+			&"potion": { &"name": "Potion" },
+			&"sword": { &"name": "Sword" },
+			&"elixir": { &"name": "Elixir" },
+		},
+	)
+	_table.select_all_rows()
+	assert_array(_table.selected_rows).is_equal([&"potion", &"sword"])
+
+
 func test_add_update_and_remove_rows() -> void:
 	_table.add_row(&"shield", { &"name": "Shield", &"price": 40 })
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir", &"shield"])
 	_table.update_cell(&"shield", &"price", 45)
 	assert_that(_table.get_cell_value(&"shield", &"price")).is_equal(45)
 
