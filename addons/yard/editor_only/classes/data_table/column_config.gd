@@ -9,6 +9,7 @@ extends RefCounted
 ## derived data (range config, enum maps, etc.).
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
+const DataTable := Namespace.DataTable
 const CellType := Namespace.CellType
 const StringCellType := Namespace.StringCellType
 const StringNameCellType := Namespace.StringNameCellType
@@ -66,6 +67,7 @@ var frozen: bool = false
 var read_only: bool = false
 
 var _cache: Dictionary = { }
+var _table_id := 0
 
 
 func _init(
@@ -80,6 +82,53 @@ func _init(
 	h_alignment = p_alignment
 	if p_type in [TYPE_INT, TYPE_FLOAT]:
 		h_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+## Returns the associated [DataTable] node, or [code]null[/code] if there is none.
+func get_table() -> DataTable:
+	return instance_from_id(_table_id) as DataTable
+
+
+## Draws a single line of text in [param rect], with the font size and margins of the table. Text
+## that doesn't fit is trimmed with an ellipsis. Returns the area the text covers, for example to
+## draw an icon next to it. The area is empty if nothing is drawn. Can only be called while the
+## table draws the cells of the column.
+## [br][br]
+## If [param color] is fully transparent, uses the first color that applies:
+## [member DataTable.font_readonly_color] if the column is [member read_only],
+## [member DataTable.font_selected_color] if the row is selected, or else
+## [member DataTable.font_color]. If [param font] is [code]null[/code], uses
+## [member DataTable.font]. If [param text_alignment] is [code]-1[/code], uses the
+## [member h_alignment] of the column. Otherwise, it is a [enum HorizontalAlignment] constant.
+func draw_text(
+	rect: Rect2,
+	text: String,
+	color: Color = Color.TRANSPARENT,
+	font: Font = null,
+	text_alignment: int = -1,
+) -> Rect2:
+	var table := get_table()
+	if not table:
+		push_error("The column is not in a table.")
+		return Rect2()
+	return table._draw_cell_text(self, rect, text, color, font, text_alignment)
+
+
+## Draws [param texture] in [param rect], within the margins of the table, scaled to fit with its
+## aspect ratio kept. Returns the area it covers, for example to draw text next to it. The area is
+## empty if nothing is drawn. Can only be called while the table draws the cells of the column.
+func draw_icon(
+	rect: Rect2,
+	texture: Texture2D,
+	icon_alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER,
+	modulate: Color = Color.WHITE,
+	filter: CanvasItem.TextureFilter = CanvasItem.TEXTURE_FILTER_PARENT_NODE,
+) -> Rect2:
+	var table := get_table()
+	if not table:
+		push_error("The column is not in a table.")
+		return Rect2()
+	return table._draw_cell_icon(self, rect, texture, icon_alignment, modulate, filter)
 
 
 ## Generic memoization for CellType scripts to cache their own derived data

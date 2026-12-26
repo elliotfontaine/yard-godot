@@ -21,36 +21,49 @@ const INTEGER_TYPES: Array[Variant.Type] = [
 
 
 ## Draws a number followed by its suffix, dimmed as in the inspector. When both don't fit, the
-## number is drawn alone, cut short like any text.
+## number is drawn alone, cut short like any text. The arguments after [param suffix] are those of
+## ColumnConfig.draw_text().
 static func draw_number_with_suffix(
-	canvas: CanvasItem,
+	column: ColumnConfig,
 	rect: Rect2,
 	number_text: String,
 	suffix: String,
-	font: Font,
-	font_size: int,
-	h_align: HorizontalAlignment,
-	color: Color,
+	color := Color.TRANSPARENT,
+	font: Font = null,
+	text_alignment := -1,
 ) -> void:
 	if suffix.is_empty():
-		draw_text(canvas, rect, number_text, font, font_size, h_align, color)
+		column.draw_text(rect, number_text, color, font, text_alignment)
 		return
+	var table := column.get_table()
+	var measured_font := font if font else table.font
 	var suffix_text := SUFFIX_SEPARATOR + suffix
-	var number_width := font \
-			.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size) \
+	var number_width := measured_font \
+			.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, table.font_size) \
 			.x
-	var suffix_width := font \
-			.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size) \
+	var suffix_width := measured_font \
+			.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, table.font_size) \
 			.x
-	var x_margin: int = H_ALIGNMENT_MARGINS.get(h_align)
-	if number_width + suffix_width > rect.size.x - absf(x_margin):
-		draw_text(canvas, rect, number_text, font, font_size, h_align, color)
+	if number_width + suffix_width > rect.size.x - table.cell_margin * 2:
+		column.draw_text(rect, number_text, color, font, text_alignment)
 		return
-	# With the same alignment, each part lands right where the other one ends.
-	var number_rect := rect.grow_side(SIDE_RIGHT, -suffix_width)
-	var suffix_rect := rect.grow_side(SIDE_LEFT, -number_width)
-	draw_text(canvas, number_rect, number_text, font, font_size, h_align, color)
-	draw_text(canvas, suffix_rect, suffix_text, font, font_size, h_align, _get_suffix_color(color))
+
+	var suffix_color := _get_suffix_color(color if color.a > 0.0 else table.font_color)
+	var alignment := column.h_alignment as int if text_alignment == -1 else text_alignment
+	if alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+		var suffix_x := column \
+				.draw_text(rect, suffix_text, suffix_color, font, alignment) \
+				.position.x
+		var number_rect := rect.grow_side(SIDE_RIGHT, suffix_x - rect.end.x)
+		column.draw_text(number_rect, number_text, color, font, alignment)
+		return
+	if alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		rect = rect.grow_side(SIDE_LEFT, (number_width + suffix_width - rect.size.x) / 2.0)
+	var number_end := column \
+			.draw_text(rect, number_text, color, font, HORIZONTAL_ALIGNMENT_LEFT) \
+			.end.x
+	var suffix_rect := rect.grow_side(SIDE_LEFT, rect.position.x - number_end)
+	column.draw_text(suffix_rect, suffix_text, suffix_color, font, HORIZONTAL_ALIGNMENT_LEFT)
 
 
 ## The range the inspector gives a numeric column: the range hint's bounds and flags,

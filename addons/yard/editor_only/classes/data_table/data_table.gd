@@ -79,8 +79,6 @@ signal cell_edited(row_id: StringName, col: StringName, old_value: Variant, new_
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 # Core logic of DataTable.
 const ColumnConfig := Namespace.ColumnConfig
-const CellStyle := Namespace.CellStyle
-const CellType := Namespace.CellType
 # YARD-specific. Remove these to use DataTable standalone.
 const ClassUtils := Namespace.ClassUtils
 const YardLogger := Namespace.YardLogger
@@ -126,6 +124,16 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 	&"missing_cell": &"",
 }
 
+const _DRAWING_ERROR := "A column can only draw while the table draws its cells."
+
+# From Godot 4.6, trims the text even where no character fits. Godot 4.5 has it too, but adds an
+# ellipsis to every text.
+static var _text_overrun_behavior := (
+	ClassDB.class_get_integer_constant(&"TextServer", &"OVERRUN_TRIM_ELLIPSIS_FORCE")
+	if Engine.get_version_info().hex >= 0x040600
+	else int(TextServer.OVERRUN_TRIM_ELLIPSIS)
+) as TextServer.OverrunBehavior
+
 @export var default_minimum_column_width: float = 50.0
 
 # Show a red overlay on cells, with opacity based on their drawing performance impact.
@@ -156,6 +164,11 @@ var font: Font:
 var font_size: int:
 	get:
 		return _font_size
+## Horizontal space between the edges of a cell and its content, in pixels. Read-only: to change
+## it, override the [code]cell_margin[/code] theme item.
+var cell_margin: int:
+	get:
+		return _cell_margin
 
 # Public state: selection, focus and sort (row/column keys)
 var selected_rows: Array[StringName] = []
@@ -209,7 +222,6 @@ var _current_editor_node: Node
 var _current_editor_handler: GDScript # The script extends CellType
 var _edited_cell_preview: Variant
 var _is_edited_cell_previewed := false
-var _style := CellStyle.new()
 
 # Live cell interaction claimed via CellType.handle_input (e.g. a Range drag).
 # Only one interaction can be in flight. Once claimed, routing for follow-up
@@ -234,8 +246,12 @@ var _resource_thumb_pending: Dictionary = { }
 var _tooltip_row: StringName = &""
 var _tooltip_col: StringName = &""
 
-# Rendering
-var _pixelated_canvas_rid: RID
+# Rendering: the cell being drawn, and the canvas items that draw the icons with a filter of their
+# own, by filter and by area (frozen or not).
+var _drawn_column: ColumnConfig
+var _drawn_cell_rect := Rect2()
+var _is_drawn_row_selected := false
+var _icon_canvases: Dictionary[Vector2i, RID] = { }
 
 # Theme items resolved by _update_theme_cache().
 var _font_color := Color.WHITE
@@ -291,8 +307,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_PREDELETE:
-			if _pixelated_canvas_rid.is_valid():
-				RenderingServer.free_rid(_pixelated_canvas_rid)
+			for canvas: RID in _icon_canvases.values():
+				RenderingServer.free_rid(canvas)
 		NOTIFICATION_THEME_CHANGED:
 			_update_theme_cache()
 		NOTIFICATION_FOCUS_ENTER, NOTIFICATION_FOCUS_EXIT:
@@ -373,7 +389,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	RenderingServer.canvas_item_clear(_pixelated_canvas_rid)
+	for canvas: RID in _icon_canvases.values():
+		RenderingServer.canvas_item_clear(canvas)
 	if _panel_style:
 		draw_style_box(_panel_style, Rect2(Vector2.ZERO, size))
 	if _columns.is_empty():
@@ -381,21 +398,15 @@ func _draw() -> void:
 		return
 
 	var frozen_width := _get_frozen_width()
-	_style.frozen_width = frozen_width
 	var scrollable_start_x := frozen_width - _scroll_container.scroll_horizontal
 	var visible_width := _get_visible_width()
 	var visible_rows := _get_visible_row_range()
-	RenderingServer.canvas_item_set_clip(_pixelated_canvas_rid, true)
-	RenderingServer.canvas_item_set_custom_rect(
-		_pixelated_canvas_rid,
-		true,
-		Rect2(
-			frozen_width,
-			_header_height,
-			maxf(0.0, visible_width - frozen_width),
-			maxf(0.0, size.y - _header_height),
-		),
-	)
+	for key: Vector2i in _icon_canvases:
+		RenderingServer.canvas_item_set_custom_rect(
+			_icon_canvases[key],
+			true,
+			_get_cells_area(key.y == 1),
+		)
 
 	# Pass 1: scrollable columns
 	for row_idx in range(visible_rows.x, visible_rows.y):
@@ -457,6 +468,10 @@ func _draw() -> void:
 #region PUBLIC METHODS
 
 func set_columns(columns: Array[ColumnConfig]) -> void:
+	for column in _column_base_order:
+		column._table_id = 0
+	for column in columns:
+		column._table_id = get_instance_id()
 	_column_base_order = columns
 	_rebuild_display_columns()
 	_reset_column_widths()
@@ -740,7 +755,6 @@ func _update_theme_cache() -> void:
 	_active_cell_style = _get_style_item(&"active_cell")
 	_active_cell_unfocused_style = _get_style_item(&"active_cell_unfocused")
 	_missing_cell_style = _get_style_item(&"missing_cell")
-	_refresh_style()
 	if _scroll_container:
 		_scroll_container.offset_top = _header_height
 		_update_content_size()
@@ -837,15 +851,6 @@ func _setup_components() -> void:
 	_filter_line_edit.focus_exited.connect(_on_filter_focus_exited)
 	add_child(_filter_line_edit)
 
-	_pixelated_canvas_rid = RenderingServer.canvas_item_create()
-	RenderingServer.canvas_item_set_parent(_pixelated_canvas_rid, get_canvas_item())
-	RenderingServer.canvas_item_set_default_texture_filter(
-		_pixelated_canvas_rid,
-		RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST,
-	)
-	_style.pixelated_canvas_rid = _pixelated_canvas_rid
-	_style.get_thumbnail = _get_or_queue_thumbnail
-
 	_scroll_content = Control.new()
 	_scroll_content.mouse_filter = MOUSE_FILTER_IGNORE
 
@@ -867,27 +872,6 @@ func _setup_components() -> void:
 		scroll_bar.focus_mode = FOCUS_NONE
 		scroll_bar.value_changed.connect(_on_scroll_value_changed)
 	add_child(_scroll_container)
-
-
-func _refresh_style() -> void:
-	_style.font = _font
-	_style.mono_font = get_theme_font(&"font", &"CodeEdit")
-	_style.font_size = _font_size
-	_style.default_font_color = _font_color
-	_style.readonly_font_color = _font_readonly_color
-	_style.readonly_texture_modulate = get_theme_color(&"icon_disabled_color", &"Button")
-	_style.error_color = get_theme_color(&"error_color", &"Editor")
-	_style.checkbox_checked_icon = get_theme_icon(&"checked", &"CheckBox")
-	_style.checkbox_unchecked_icon = get_theme_icon(&"unchecked", &"CheckBox")
-	_style.checkbox_checked_disabled_icon = get_theme_icon(&"checked_disabled", &"CheckBox")
-	_style.checkbox_unchecked_disabled_icon = get_theme_icon(&"unchecked_disabled", &"CheckBox")
-	_style.file_dead_icon = get_theme_icon(&"FileDead", &"EditorIcons")
-	_style.progress_bar_start_color = get_theme_color(&"axis_x_color", &"Editor")
-	_style.progress_bar_middle_color = get_theme_color(&"executing_line_color", &"CodeEdit")
-	_style.progress_bar_end_color = get_theme_color(&"success_color", &"Editor")
-	_style.progress_background_color = get_theme_color(&"background", &"Editor")
-	_style.progress_border_color = get_theme_color(&"extra_border_color_2", &"Editor")
-	_style.progress_text_color_light = _font_color
 
 
 func _reset_column_widths() -> void:
@@ -1047,7 +1031,139 @@ func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> 
 	var value: Variant = get_cell_value(row, col)
 	if _is_edited_cell_previewed and row == _edited_row and col == _edited_col:
 		value = _edited_cell_preview
-	column.get_cell_type().draw_cell(self, cell_rect, value, column, _style)
+	_drawn_column = column
+	_drawn_cell_rect = cell_rect
+	column.get_cell_type().draw_cell(self, cell_rect, value, column)
+	_drawn_column = null
+
+
+## Draws a line of text in the cell being drawn. See ColumnConfig.draw_text().
+func _draw_cell_text(
+	column: ColumnConfig,
+	rect: Rect2,
+	text: String,
+	color: Color,
+	text_font: Font,
+	text_alignment: int,
+) -> Rect2:
+	if column != _drawn_column:
+		push_error(_DRAWING_ERROR)
+		return Rect2()
+	if not text_font:
+		text_font = _font
+	var line := TextLine.new()
+	var area := _get_cell_content_area(rect)
+	var ellipsis_width := text_font \
+			.get_string_size(line.ellipsis_char, HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size) \
+			.x
+	if text.is_empty() or area.size.x < ellipsis_width:
+		return Rect2()
+
+	if color.a <= 0.0:
+		if column.read_only:
+			color = _font_readonly_color
+		elif _is_drawn_row_selected:
+			color = _font_selected_color
+		else:
+			color = _font_color
+	var alignment := (
+		column.h_alignment if text_alignment == -1 else text_alignment as HorizontalAlignment
+	)
+	line.add_string(text, text_font, _font_size)
+	line.width = area.size.x
+	line.alignment = alignment
+	line.text_overrun_behavior = _text_overrun_behavior
+	var baseline_y := _get_text_baseline_y(text_font, _font_size, area.position.y, area.size.y)
+	var top_y := baseline_y - line.get_line_ascent()
+	line.draw(get_canvas_item(), Vector2(area.position.x, top_y), color)
+
+	var width := minf(line.get_line_width(), area.size.x)
+	var x := area.position.x
+	if alignment == HORIZONTAL_ALIGNMENT_CENTER:
+		x += (area.size.x - width) / 2.0
+	elif alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+		x = area.end.x - width
+	return Rect2(x, top_y, width, line.get_size().y)
+
+
+## Draws an icon in the cell being drawn. See ColumnConfig.draw_icon().
+func _draw_cell_icon(
+	column: ColumnConfig,
+	rect: Rect2,
+	texture: Texture2D,
+	icon_alignment: HorizontalAlignment,
+	icon_modulate: Color,
+	filter: CanvasItem.TextureFilter,
+) -> Rect2:
+	if column != _drawn_column:
+		push_error(_DRAWING_ERROR)
+		return Rect2()
+	var area := _get_cell_content_area(rect)
+	if not texture or texture.get_width() <= 0 or texture.get_height() <= 0 or not area.has_area():
+		return Rect2()
+
+	var texture_size := texture.get_size()
+	var icon_size := texture_size * minf(area.size.x / texture_size.x, area.size.y / texture_size.y)
+	var icon_position := area.position + (area.size - icon_size) / 2.0
+	if icon_alignment == HORIZONTAL_ALIGNMENT_LEFT:
+		icon_position.x = area.position.x
+	elif icon_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+		icon_position.x = area.end.x - icon_size.x
+	var icon_rect := Rect2(icon_position, icon_size)
+	if filter == CanvasItem.TEXTURE_FILTER_PARENT_NODE:
+		draw_texture_rect(texture, icon_rect, false, icon_modulate)
+	else:
+		texture.draw_rect(_get_icon_canvas(filter, column.frozen), icon_rect, false, icon_modulate)
+	return icon_rect
+
+
+## The part of [param rect] that is in the cell being drawn, out of the margins at its edges.
+func _get_cell_content_area(rect: Rect2) -> Rect2:
+	var content := _drawn_cell_rect.grow_individual(-_cell_margin, 0.0, -_cell_margin, 0.0)
+	if not rect.has_area() or not content.has_area():
+		return Rect2()
+	return rect.intersection(content)
+
+
+## The canvas item that draws the icons with [param filter], over the frozen cells or else over the
+## scrollable ones. Created when first needed.
+func _get_icon_canvas(filter: CanvasItem.TextureFilter, frozen: bool) -> RID:
+	var key := Vector2i(filter, int(frozen))
+	if not _icon_canvases.has(key):
+		var canvas := RenderingServer.canvas_item_create()
+		RenderingServer.canvas_item_set_parent(canvas, get_canvas_item())
+		RenderingServer.canvas_item_set_default_texture_filter(
+			canvas,
+			int(filter) as RenderingServer.CanvasItemTextureFilter,
+		)
+		RenderingServer.canvas_item_set_clip(canvas, true)
+		RenderingServer.canvas_item_set_custom_rect(canvas, true, _get_cells_area(frozen))
+		_icon_canvases[key] = canvas
+	return _icon_canvases[key]
+
+
+## The area of the frozen cells, or else of the scrollable ones, below the headers.
+func _get_cells_area(frozen: bool) -> Rect2:
+	var frozen_width := _get_frozen_width()
+	var height := maxf(0.0, size.y - _header_height)
+	if frozen:
+		return Rect2(0.0, _header_height, frozen_width, height)
+	var scrollable_width := maxf(0.0, _get_visible_width() - frozen_width)
+	return Rect2(frozen_width, _header_height, scrollable_width, height)
+
+
+## The baseline that centers text vertically in a rect, the same whatever the text.
+static func _get_text_baseline_y(
+	text_font: Font,
+	text_font_size: int,
+	rect_y: float,
+	rect_height: float,
+) -> float:
+	var reference_line := TextLine.new()
+	reference_line.add_string("x", text_font, text_font_size)
+	var ascent := reference_line.get_line_ascent()
+	var descent := reference_line.get_line_descent()
+	return rect_y + (rect_height + ascent - descent) / 2.0
 
 
 func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
@@ -1076,12 +1192,7 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 	if show_sort_icon:
 		sort_icon_rect = _get_sort_icon_rect(cell_x, column)
 		text_width = sort_icon_rect.position.x - (cell_x + _cell_margin)
-	var baseline_y := CellType.get_text_baseline_y(
-		_header_font,
-		_header_font_size,
-		0.0,
-		_header_height,
-	)
+	var baseline_y := _get_text_baseline_y(_header_font, _header_font_size, 0.0, _header_height)
 	draw_string(
 		_header_font,
 		Vector2(cell_x + _cell_margin, baseline_y),
@@ -1139,6 +1250,7 @@ func _draw_cells_column_range(
 	clip_left: float,
 	vis_w: float,
 ) -> void:
+	_is_drawn_row_selected = selected_rows.has(row)
 	var col_x := start_x
 	for col_idx in range(col_from, col_to):
 		var col := _columns[col_idx]
@@ -1768,7 +1880,6 @@ func _dispatch_cell_input(event: InputEvent, row: StringName, col: StringName) -
 		rect,
 		cell_value,
 		column,
-		_style,
 		state,
 	)
 	if result.is_empty():

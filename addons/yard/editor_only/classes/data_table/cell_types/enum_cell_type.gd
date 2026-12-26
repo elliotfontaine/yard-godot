@@ -13,11 +13,10 @@ static func matches(column: ColumnConfig) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
 	var value_str: String
 	if not _is_numeric(column):
@@ -27,14 +26,12 @@ static func draw_cell(
 		var choices := _get_choices(column)
 		value_str = "%s:%s" % [choices[int_value], int_value] if choices.has(int_value) else "?:%d" % int_value
 
-	draw_text(
-		canvas,
+	column.draw_text(
 		rect,
 		value_str,
-		resolve_font(column, style.font),
-		style.font_size,
+		resolve_text_color(column, _hashed_color(value_str)),
+		resolve_font(column),
 		HORIZONTAL_ALIGNMENT_CENTER,
-		resolve_text_color(column, style, _hashed_color(value_str)),
 	)
 
 

@@ -10,7 +10,6 @@ extends GdUnitTestSuite
 const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const ColumnConfig := Namespace.ColumnConfig
-const CellStyle := Namespace.CellStyle
 const CellType := Namespace.CellType
 const TextCellType := Namespace.TextCellType
 const StringCellType := Namespace.StringCellType
@@ -360,7 +359,6 @@ func test_boolean_toggles_on_ui_accept() -> void:
 		Rect2(0, 0, 100, 30),
 		false,
 		_column(TYPE_BOOL),
-		CellStyle.new(),
 		{ },
 	)
 	assert_dict(result).is_equal({ &"value": true, &"commit": true })
@@ -375,7 +373,6 @@ func test_boolean_ignores_other_input() -> void:
 		Rect2(0, 0, 100, 30),
 		false,
 		_column(TYPE_BOOL),
-		CellStyle.new(),
 		{ },
 	)
 	assert_dict(result).is_empty()

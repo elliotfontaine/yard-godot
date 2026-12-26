@@ -12,9 +12,8 @@ static func draw_cell(
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
-	draw_text_or_placeholder(canvas, rect, str(value) if value != null else "", column, style)
+	draw_text_or_placeholder(canvas, rect, str(value) if value != null else "", column)
 
 
 ## Draws the text, or when it's empty, the placeholder in the color a LineEdit gives it.
@@ -23,15 +22,13 @@ static func draw_text_or_placeholder(
 	rect: Rect2,
 	text: String,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
-	var color := resolve_text_color(column, style)
+	var color := resolve_text_color(column)
 	var placeholder := get_placeholder(column)
-	var font := resolve_font(column, style.font)
 	if text.is_empty() and placeholder:
 		text = placeholder
 		color = canvas.get_theme_color(&"font_placeholder_color", &"LineEdit")
-	draw_text(canvas, rect, text, font, style.font_size, column.h_alignment, color)
+	column.draw_text(rect, text, color, resolve_font(column))
 
 
 static func has_editor() -> bool:

@@ -14,23 +14,20 @@ static func matches(column: ColumnConfig) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
 	if value == null:
 		return
 	draw_number_with_suffix(
-		canvas,
+		column,
 		rect,
 		str(_get_text(value, column)),
 		get_suffix(column),
-		resolve_font(column, style.font),
-		style.font_size,
-		column.h_alignment,
-		resolve_text_color(column, style),
+		resolve_text_color(column),
+		resolve_font(column),
 	)
 
 

@@ -6,90 +6,45 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## Cells drawn as a thumbnail followed by a text.
 
 
-## The texture can be null: the text then takes the whole cell.
+## Draws the thumbnail, then the text after it. The texture can be null: the text then takes the
+## whole cell. The arguments after [param text] are those of ColumnConfig.draw_text().
 static func draw_thumbnail_and_text(
-	canvas: CanvasItem,
+	column: ColumnConfig,
 	rect: Rect2,
 	texture: Texture2D,
 	text: String,
-	font: Font,
-	color: Color,
-	column: ColumnConfig,
-	style: CellStyle,
+	color := Color.TRANSPARENT,
+	font: Font = null,
 ) -> void:
 	var inner_rect := rect.grow(-2.0)
-	if inner_rect.size.x <= 0.0 or inner_rect.size.y <= 0.0:
+	if not inner_rect.has_area():
 		return
-
-	var left_margin: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_LEFT)
-	var thumbnail_width := 0.0
-	if texture != null:
-		var thumbnail_rect := fit_texture_rect(texture, inner_rect, true)
-		thumbnail_rect.position.x += left_margin
-		thumbnail_width = thumbnail_rect.size.x
-		draw_filtered_texture_rect(
-			canvas,
-			style.pixelated_canvas_rid,
+	var thumbnail_rect := Rect2()
+	if texture:
+		thumbnail_rect = column.draw_icon(
+			inner_rect,
 			texture,
-			thumbnail_rect,
-			style.frozen_width,
-			resolve_texture_modulate(column, style),
+			HORIZONTAL_ALIGNMENT_LEFT,
+			resolve_texture_modulate(column),
+			get_texture_filter(texture, inner_rect),
 		)
-
-	var text_rect := inner_rect.grow_individual(-thumbnail_width - left_margin, 0, 0, 0)
-	draw_text(canvas, text_rect, text, font, style.font_size, column.h_alignment, color)
-
-
-static func fit_texture_rect(
-	texture: Texture2D,
-	container: Rect2,
-	anchor_to_left := false,
-) -> Rect2:
-	var tex_size := texture.get_size()
-	var tex_aspect := tex_size.x / tex_size.y
-	var cell_aspect := container.size.x / container.size.y
-	var thumb_size: Vector2
-	if tex_aspect > cell_aspect:
-		thumb_size = Vector2(container.size.x, container.size.x / tex_aspect)
-	else:
-		thumb_size = Vector2(container.size.y * tex_aspect, container.size.y)
-	var offset_x := 0.0 if anchor_to_left else (container.size.x - thumb_size.x) / 2.0
-	var offset_y := (container.size.y - thumb_size.y) / 2.0
-	return Rect2(container.position + Vector2(offset_x, offset_y), thumb_size)
+	var text_rect := inner_rect
+	if thumbnail_rect.has_area():
+		var text_x := thumbnail_rect.end.x + column.get_table().cell_margin
+		text_rect = inner_rect.grow_side(SIDE_LEFT, inner_rect.position.x - text_x)
+	column.draw_text(text_rect, text, color, font)
 
 
-static func draw_filtered_texture_rect(
-	canvas: CanvasItem,
-	pixelated_canvas_rid: RID,
-	texture: Texture2D,
-	rect: Rect2,
-	frozen_width: float,
-	modulate := Color.WHITE,
-) -> void:
+## Textures enlarged more than 1.5 times to fit in [param rect] are drawn without filtering, so
+## that pixel art stays sharp.
+static func get_texture_filter(texture: Texture2D, rect: Rect2) -> CanvasItem.TextureFilter:
 	var ratio := rect.size / texture.get_size()
-	if (
-		minf(ratio.x, ratio.y) > 1.5 * EditorInterface.get_editor_scale()
-		and rect.end.x > frozen_width
-	):
-		if texture is AtlasTexture:
-			RenderingServer.canvas_item_add_texture_rect_region(
-				pixelated_canvas_rid,
-				rect,
-				texture.get_rid(),
-				texture.region,
-				modulate,
-			)
-		else:
-			RenderingServer.canvas_item_add_texture_rect(
-				pixelated_canvas_rid,
-				rect,
-				texture.get_rid(),
-				false,
-				modulate,
-			)
-	else:
-		canvas.draw_texture_rect(texture, rect, false, modulate)
+	if minf(ratio.x, ratio.y) > 1.5 * EditorInterface.get_editor_scale():
+		return CanvasItem.TEXTURE_FILTER_NEAREST
+	return CanvasItem.TEXTURE_FILTER_PARENT_NODE
 
 
-static func resolve_texture_modulate(column: ColumnConfig, style: CellStyle) -> Color:
-	return style.readonly_texture_modulate if column.read_only else Color.WHITE
+static func resolve_texture_modulate(column: ColumnConfig) -> Color:
+	if column.read_only:
+		return column.get_table().get_theme_color(&"icon_disabled_color", &"Button")
+	return Color.WHITE
