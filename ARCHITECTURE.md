@@ -88,33 +88,31 @@ When working on a new feature, this layering tells you where to make the change:
 registry display / editing logic belongs in `RegistryTableView`; spreadsheet rendering / cell editing
 in `DataTable`; plugin-level operations (top-level menus, file I/O) in `RegistryEditor`.
 
-## Column and cell types
+## Columns
 
-`DataTable` never branches on value types. Type-specific behavior (drawing,
-editing, sorting, filtering, tooltips) lives in the `CellType` subclasses under
-`classes/data_table/cell_types/`.
+`DataTable` never branches on value types. Each column is a `DataTableColumn` resource, whose
+virtual methods draw, edit, sort and filter its cells (`_draw_cell()`, `_create_editor()`,
+`_cell_input()`, `_get_sort_key()`...). The registry table uses the `PropertyColumn` subclasses
+under `classes/property_columns/`, one for each kind of property.
 
-Each column is described by a `ColumnConfig`, built from the property's type and
-export hint. To pick a cell type, `ColumnConfig` tries each script in
-`CELL_TYPES_PRIORITY_LIST` and keeps the first one that matches. More specific
-types come first in the list.
+`PropertyColumnFactory.create_column()` builds the column of a property from its type and export
+hint. It tries each script in `PRIORITY_LIST` and keeps the first whose static `matches()` accepts
+the property. More specific columns come first in the list. Without a match, a plain
+`PropertyColumn` shows the value as text.
 
-Cell type scripts are never instantiated: every method is `static`, and each
-script overrides only the hooks it needs (`draw_cell()`, `create_editor()`,
-`handle_input()`, `get_sort_key()`...). They stay stateless. Derived data
-(parsed hint strings, enum maps) is memoized with `ColumnConfig.get_cached()`.
-A cell type only produces a value: `DataTable` emits `cell_edited`, and
-`RegistryTableView` writes it.
+Derived data (parsed hint strings, enum maps) is memoized with `PropertyColumn.get_cached()`,
+until the table updates the caches of its columns. A column only produces a value: it calls
+`commit_edit()`, `DataTable` emits `cell_edited`, and `RegistryTableView` writes it.
 
-`DataTable` itself knows nothing about YARD, but cell types may.
-`RegistryEntryCellType` reads the target registry through the runtime
+`DataTable` itself knows nothing about YARD, but property columns may.
+`RegistryEntryColumn` reads the target registry through the runtime
 `Registry` API. It must never call `RegistryIO`.
 
-### Adding a cell type
+### Adding a property column
 
-1. Create `cell_types/<name>_cell_type.gd`, extending by path `cell_type.gd` or the
-   base of its family: `text_`, `numeric_`, `thumbnail_` or `popup_menu_cell_type.gd`.
-2. Implement `matches()` and override only the methods you need.
+1. Create `property_columns/<name>_column.gd`, extending by path `property_column.gd` or the
+   base of its family: `text_`, `numeric_`, `thumbnail_` or `popup_menu_column.gd`.
+2. Implement the static `matches()` and override only the methods you need.
 3. Register the script in `namespace.gd`.
-4. Add it to `CELL_TYPES_PRIORITY_LIST` in `column_config.gd`, before any more
-   generic cell type that would also match its columns.
+4. Add it to `PRIORITY_LIST` in `property_column_factory.gd`, before any more
+   generic column that would also match its properties.

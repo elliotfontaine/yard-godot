@@ -127,7 +127,6 @@ const PathColumn := preload(
 const CollectionColumn := preload(
 	"res://addons/yard/editor_only/classes/property_columns/collection_column.gd"
 )
-const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
 
 # Plugins
 const FILESYSTEM_CREATE_CONTEXT_MENU_PLUGIN := preload(

@@ -9,7 +9,6 @@ extends GdUnitTestSuite
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const PropertyColumn := Namespace.PropertyColumn
 const PropertyColumnFactory := Namespace.PropertyColumnFactory
-const CellType := Namespace.CellType
 const StringColumn := Namespace.StringColumn
 const StringNameColumn := Namespace.StringNameColumn
 const MultilineColumn := Namespace.MultilineColumn
@@ -45,11 +44,6 @@ func _column(
 	)
 
 
-## The class of the column, or the cell type it forwards to if it isn't ported yet.
-func _get_handler(column: PropertyColumn) -> GDScript:
-	return column.cell_type if column.get_script() == PropertyColumn else column.get_script()
-
-
 func test_create_column_copies_the_property() -> void:
 	var column := PropertyColumnFactory.create_column(
 		{
@@ -68,14 +62,14 @@ func test_create_column_copies_the_property() -> void:
 	assert_str(column.hint_string).is_equal("Texture2D")
 	assert_str(column.class_string).is_equal("Texture2D")
 	assert_bool(column.read_only).is_true()
-	assert_object(_get_handler(column)).is_same(ResourceColumn)
+	assert_object(column.get_script()).is_same(ResourceColumn)
 	var name_only := PropertyColumnFactory.create_column({ &"name": &"name" })
 	assert_bool(name_only.read_only).is_false()
-	assert_object(_get_handler(name_only)).is_same(CellType)
+	assert_object(name_only.get_script()).is_same(PropertyColumn)
 
 
-func test_create_column_picks_the_most_specific_cell_type() -> void:
-	var expected_cell_types: Array[Array] = [
+func test_create_column_picks_the_most_specific_class() -> void:
+	var expected_classes: Array[Array] = [
 		[_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10"), RangeColumn],
 		[_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1"), RangeColumn],
 		[_column(TYPE_BOOL), BooleanColumn],
@@ -113,21 +107,19 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 		[_column(TYPE_BASIS), MathColumn],
 		[_column(TYPE_TRANSFORM3D), MathColumn],
 		[_column(TYPE_PROJECTION), MathColumn],
-		[_column(TYPE_OBJECT), CellType],
+		[_column(TYPE_OBJECT), PropertyColumn],
 	]
-	for expected: Array in expected_cell_types:
+	for expected: Array in expected_classes:
 		var column: PropertyColumn = expected[0]
-		assert_object(_get_handler(column)) \
-				.append_failure_message("type %s, hint %d"
-		% [type_string(column.type), column.property_hint]) \
-				.is_same(expected[1])
+		var message := "type %s, hint %d" % [type_string(column.type), column.property_hint]
+		assert_object(column.get_script()).append_failure_message(message).is_same(expected[1])
 
 
 func test_enum_suggestion_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, PROPERTY_HINT_ENUM_SUGGESTION, "1,2")
-	assert_object(_get_handler(column)).is_same(NumberColumn)
+	assert_object(column.get_script()).is_same(NumberColumn)
 
 
 func test_input_name_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, INPUT_NAME_HINT)
-	assert_object(_get_handler(column)).is_same(NumberColumn)
+	assert_object(column.get_script()).is_same(NumberColumn)
