@@ -61,6 +61,12 @@ const DataTable := preload("res://addons/yard/editor_only/classes/data_table/dat
 const DataTableColumn := preload(
 	"res://addons/yard/editor_only/classes/data_table/data_table_column.gd"
 )
+const DataTableTextColumn := preload(
+	"res://addons/yard/editor_only/classes/data_table/data_table_text_column.gd"
+)
+const DataTableTextureColumn := preload(
+	"res://addons/yard/editor_only/classes/data_table/data_table_texture_column.gd"
+)
 const PropertyColumn := preload(
 	"res://addons/yard/editor_only/classes/property_columns/property_column.gd"
 )
