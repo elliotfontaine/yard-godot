@@ -162,6 +162,9 @@ static var _text_overrun_behavior := (
 ) as TextServer.OverrunBehavior
 
 @export var default_minimum_column_width: float = 50.0
+## If [code]false[/code], no cell can be edited by the user. Unlike
+## [member DataTableColumn.read_only], it doesn't change the color of the text.
+@export var editable: bool = true
 ## Whether the user can select no row, one row, or several.
 @export var select_mode: SelectMode = SelectMode.SELECT_MULTI
 ## If [code]true[/code], column headers are visible.
@@ -324,25 +327,14 @@ var _filter_line_edit: LineEdit
 var _filter_edited_column: StringName = &""
 var _is_navigation_batched := false
 
-# Inline cell editing. The CellType script family is entirely static (never
-# instantiated). ColumnConfig resolves which script applies to a column, and
-# these fields are the only editing-related state DataTable keeps: the one
-# editor Node that can exist at a time, the script responsible for it, and the
-# value the editor previews in the cell, if any (CellType.get_preview_signal).
+# Editing: the cell being edited, by the editor of its column or by input on the cell, and the
+# value previewed in it. A press that the column handles captures the mouse until its release.
 var _edited_row: StringName = &""
-var _edited_col: StringName = &""
-var _current_editor_node: Node
-var _current_editor_handler: GDScript # The script extends CellType
-var _edited_cell_preview: Variant
-var _is_edited_cell_previewed := false
-
-# Live cell interaction claimed via CellType.handle_input (e.g. a Range drag).
-# Only one interaction can be in flight. Once claimed, routing for follow-up
-# motion/release events is pinned to this (row, col).
-var _live_edit_row: StringName = &""
-var _live_edit_col: StringName = &""
-var _live_edit_start_value: Variant
-var _live_edit_state: Dictionary = { }
+var _edited_column: StringName = &""
+var _editor: Node
+var _is_capturing_mouse := false
+var _edit_preview: Variant
+var _is_edit_previewed := false
 
 # Click detection (single vs. double click)
 var _double_click_timer: Timer
@@ -362,6 +354,7 @@ var _tooltip_col: StringName = &""
 # Rendering: the cell being drawn, and the canvas items that draw the icons with a filter of their
 # own, by filter and by area (frozen or not).
 var _drawn_column: ColumnConfig
+var _drawn_row: StringName = &""
 var _drawn_cell_rect := Rect2()
 var _is_drawn_row_selected := false
 var _icon_canvases: Dictionary[Vector2i, RID] = { }
@@ -585,12 +578,15 @@ func _draw() -> void:
 #region PUBLIC METHODS
 
 func set_columns(columns: Array[ColumnConfig]) -> void:
+	var edited_column := get_column(_edited_column)
 	for column in _column_base_order:
 		column._table_id = 0
 	for column in columns:
 		column._table_id = get_instance_id()
 	_column_base_order = columns
 	_rebuild_display_columns()
+	if edited_column and get_column(_edited_column) != edited_column:
+		_end_edit()
 	_reset_column_widths()
 	if filter_column != &"" and not get_column(filter_column):
 		_set_navigation(sort_column, sort_ascending, &"", "")
@@ -636,7 +632,7 @@ func set_rows(rows: Dictionary) -> void:
 	_rebuild_order()
 	_keep_displayed_selection()
 	if _edited_row != &"" and not _rows.has(_edited_row):
-		_finish_cell_editing(false)
+		_end_edit()
 
 	_resource_thumb_cache.clear()
 	_resource_thumb_pending.clear()
@@ -674,12 +670,7 @@ func remove_row(row: StringName) -> void:
 	if not _rows.has(row):
 		return
 	if row == _edited_row:
-		_finish_cell_editing(false)
-	if row == _live_edit_row:
-		_live_edit_row = &""
-		_live_edit_col = &""
-		_live_edit_start_value = null
-		_live_edit_state = { }
+		_end_edit()
 	_rows.erase(row)
 	_base_order.erase(row)
 	if _order.has(row):
@@ -745,6 +736,29 @@ func set_cell_value(row: StringName, column: StringName, value: Variant) -> void
 		return
 	_rows[row][column] = value
 	queue_redraw()
+
+
+## Starts editing a cell, as if the user double-clicked it, but without emitting
+## [signal cell_activated]. Returns [code]false[/code] if the cell can't be edited or its column has
+## no editor. See [method DataTableColumn.is_cell_editable].
+func edit_cell(row: StringName, column: StringName) -> bool:
+	if (row != _active_row or column != _active_column) and _order.has(row) and get_column(column):
+		set_active_cell(row, column)
+	var is_started := _start_editing(row, column)
+	_emit_state_signals()
+	return is_started
+
+
+## Returns [code]true[/code] if a cell is being edited.
+func is_editing() -> bool:
+	return _edited_row != &""
+
+
+## Ends the current edit and restores the value of the cell. This also happens when the row or the
+## column being edited is removed.
+func cancel_edit() -> void:
+	_end_edit()
+	_emit_state_signals()
 
 
 ## Moves the active cell, selects its row and scrolls to it. The active cell is the one that
@@ -1195,65 +1209,110 @@ func _get_page_row_count() -> int:
 	return maxi(1, floori((size.y - _header_height) / _row_height) if _row_height > 0 else 10)
 
 
-## Starts editing a cell, if it can be edited. Returns [code]false[/code] if it can't.
-func _start_cell_editing(row: StringName, col: StringName) -> bool:
-	if not has_cell(row, col):
-		return false
-
+## Starts editing a cell with the editor of its column. Returns [code]false[/code] if the cell
+## can't be edited or the column has no editor.
+func _start_editing(row: StringName, col: StringName) -> bool:
 	var column := get_column(col)
-	var handler := column.get_editor_cell_type()
-	if column.read_only or not handler.has_editor():
+	if not column or not has_cell(row, col) or not _order.has(row):
+		return false
+	if not column.is_cell_editable(row):
+		return false
+	_end_edit()
+	var editor := column._create_editor(row, get_cell_value(row, col))
+	if not editor:
 		return false
 
 	_ensure_row_visible(row)
 	_ensure_col_visible(col)
-	var cell_rect := get_cell_rect(row, col)
-	if not cell_rect:
-		return false
-
 	_edited_row = row
-	_edited_col = col
-	_current_editor_handler = handler
-	_current_editor_node = handler.create_editor(
-		self,
-		cell_rect,
-		get_cell_value(row, col),
-		column,
-		_on_editor_finished,
-	)
-	var preview_signal: Signal = handler.get_preview_signal(_current_editor_node)
-	if not preview_signal.is_null():
-		preview_signal.connect(_on_editor_previewed.bind(_current_editor_node))
+	_edited_column = col
+	_editor = editor
+	add_child(editor)
+	column._open_editor(editor, get_cell_rect(row, col))
 	_scroll_container.mouse_filter = MOUSE_FILTER_IGNORE
 	return true
 
 
-func _finish_cell_editing(save_changes: bool = true) -> void:
-	if _edited_row == &"" and _edited_col == &"":
+## Ends the current edit without saving it, and frees its editor.
+func _end_edit() -> void:
+	if _edited_row == &"":
 		return
-
-	if save_changes:
-		var column := get_column(_edited_col)
-		var old_value: Variant = get_cell_value(_edited_row, _edited_col)
-		var new_value: Variant = _current_editor_handler.read_editor_value(
-			_current_editor_node,
-			column,
-		)
-
-		var converted: Variant = type_convert(new_value, column.type)
-		set_cell_value(_edited_row, _edited_col, converted)
-		cell_edited.emit(_edited_row, _edited_col, old_value, converted)
-
+	var editor := _editor
 	_edited_row = &""
-	_edited_col = &""
-	if _current_editor_node:
-		_current_editor_node.queue_free()
-		_current_editor_node = null
-	_current_editor_handler = null
-	_edited_cell_preview = null
-	_is_edited_cell_previewed = false
+	_edited_column = &""
+	_editor = null
+	_is_capturing_mouse = false
+	_edit_preview = null
+	_is_edit_previewed = false
 	_scroll_container.mouse_filter = MOUSE_FILTER_PASS
+	if is_instance_valid(editor):
+		# Removing the editor can call back the column, which then finds no edit to end.
+		if editor.get_parent() == self:
+			remove_child(editor)
+		editor.queue_free()
 	queue_redraw()
+
+
+func _is_edited_column(column: ColumnConfig) -> bool:
+	return _edited_column != &"" and get_column(_edited_column) == column
+
+
+## Shows a value in the cell being edited. See ColumnConfig.preview_edit().
+func _preview_edit(column: ColumnConfig, value: Variant) -> void:
+	if not _is_edited_column(column):
+		return
+	_edit_preview = value
+	_is_edit_previewed = true
+	queue_redraw()
+
+
+## Saves a value in the cell being edited and ends the edit. See ColumnConfig.commit_edit().
+func _commit_edit(column: ColumnConfig, value: Variant) -> void:
+	if not _is_edited_column(column):
+		return
+	var row := _edited_row
+	var col := _edited_column
+	var old_value: Variant = get_cell_value(row, col)
+	_end_edit()
+	if typeof(old_value) == typeof(value) and old_value == value:
+		return
+	set_cell_value(row, col, value)
+	cell_edited.emit(row, col, old_value, value)
+
+
+## Ends the edit of the column, if any. See ColumnConfig.cancel_edit().
+func _cancel_edit(column: ColumnConfig) -> void:
+	if _is_edited_column(column):
+		_end_edit()
+
+
+## Passes an event to the column of a cell, and returns [code]true[/code] if the column handled it.
+## The cell counts as edited during the call, so that the column can preview and commit values. A
+## handled left press that doesn't end the edit captures the mouse until the button is released.
+func _send_cell_input(event: InputEvent, row: StringName, col: StringName) -> bool:
+	var column := get_column(col)
+	if not _is_capturing_mouse:
+		if _editor or not column or not has_cell(row, col) or not _order.has(row):
+			return false
+		if not column.is_cell_editable(row):
+			return false
+		_edited_row = row
+		_edited_column = col
+
+	var value: Variant = _edit_preview if _is_edit_previewed else get_cell_value(row, col)
+	var is_handled := column._cell_input(event, get_cell_rect(row, col), row, value)
+	var mouse_button := event as InputEventMouseButton
+	var is_left_button := mouse_button and mouse_button.button_index == MOUSE_BUTTON_LEFT
+	if _edited_row == row and _edited_column == col and not _editor:
+		if _is_capturing_mouse:
+			if is_left_button and not mouse_button.pressed:
+				_end_edit()
+		elif is_handled and is_left_button and mouse_button.pressed:
+			_is_capturing_mouse = true
+		else:
+			_end_edit()
+	queue_redraw()
+	return is_handled
 
 
 func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> void:
@@ -1263,9 +1322,10 @@ func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> 
 		return
 	var column := get_column(col)
 	var value: Variant = get_cell_value(row, col)
-	if _is_edited_cell_previewed and row == _edited_row and col == _edited_col:
-		value = _edited_cell_preview
+	if _is_edit_previewed and row == _edited_row and col == _edited_column:
+		value = _edit_preview
 	_drawn_column = column
+	_drawn_row = row
 	_drawn_cell_rect = cell_rect
 	column._draw_cell(self, cell_rect, row, value)
 	_drawn_column = null
@@ -1294,7 +1354,7 @@ func _draw_cell_text(
 		return Rect2()
 
 	if color.a <= 0.0:
-		if column.read_only:
+		if column.read_only or not column._is_cell_editable(_drawn_row):
 			color = _font_readonly_color
 		elif _is_drawn_row_selected:
 			color = _font_selected_color
@@ -1579,7 +1639,7 @@ func _rebuild_order() -> void:
 		order.sort_custom(comparator)
 	if order != _order:
 		if _edited_row != &"" and order.find(_edited_row) != _order.find(_edited_row):
-			_finish_cell_editing(false)
+			_end_edit()
 		_order = order
 		_is_order_changed = true
 
@@ -1791,8 +1851,8 @@ func _ensure_col_visible(col: StringName) -> void:
 func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	var m_pos := event.position
 
-	if _live_edit_row != &"":
-		_dispatch_cell_input(event, _live_edit_row, _live_edit_col)
+	if _is_capturing_mouse:
+		_send_cell_input(event, _edited_row, _edited_column)
 	elif _resizing_column != &"":
 		var delta_x: float = m_pos.x - _resizing_start_pos
 		var new_width: float = max(
@@ -1818,7 +1878,9 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 
 
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
-	if event.pressed:
+	if _is_capturing_mouse:
+		_send_cell_input(event, _edited_row, _edited_column)
+	elif event.pressed:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				_handle_left_press(event)
@@ -1827,7 +1889,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	else:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
-				_handle_left_release(event)
+				_handle_left_release()
 
 
 func _handle_left_press(event: InputEventMouseButton) -> void:
@@ -1854,14 +1916,6 @@ func _handle_left_press(event: InputEventMouseButton) -> void:
 		if not _filter_line_edit.visible and not _handle_header_click(m_pos):
 			_emit_empty_click(m_pos, MOUSE_BUTTON_LEFT)
 	else:
-		var row_idx := _get_row_at_y(m_pos.y)
-		var col_idx := _get_col_at_x(m_pos.x)
-		var row: StringName = _order[row_idx] if row_idx >= 0 else &""
-		var col: StringName = _columns[col_idx].identifier if col_idx != -1 else &""
-
-		var is_select_modifier := event.shift_pressed or event.ctrl_pressed or event.meta_pressed
-		if not is_select_modifier:
-			_dispatch_cell_input(event, row, col)
 		_handle_cell_click(m_pos, event)
 
 	if _mouse_over_divider >= 0:
@@ -1870,15 +1924,15 @@ func _handle_left_press(event: InputEventMouseButton) -> void:
 		_resizing_start_width = int(get_column(_resizing_column).current_width)
 
 
-func _handle_left_release(event: InputEventMouseButton) -> void:
-	if _live_edit_row != &"":
-		_dispatch_cell_input(event, _live_edit_row, _live_edit_col)
+func _handle_left_release() -> void:
 	_resizing_column = &""
 
 
+## Handles a left press on a cell. Without a selection modifier, the press goes to the column
+## first, once the cell is active and its row selected: if the column handles it, the other
+## selected rows stay selected.
 func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> void:
-	if _edited_col != &"":
-		_finish_cell_editing(false)
+	_end_edit()
 
 	var clicked_idx := _get_row_at_y(mouse_pos.y)
 	var clicked_col_idx := _get_col_at_x(mouse_pos.x)
@@ -1890,17 +1944,22 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 	var clicked_col := _columns[clicked_col_idx].identifier
 	_active_row = clicked_row
 	_active_column = clicked_col
+	_ensure_row_visible(clicked_row)
+	_ensure_col_visible(clicked_col)
 
 	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
+	var is_select_modifier := event.shift_pressed or event.ctrl_pressed or event.meta_pressed
 	if is_multi_select and event.is_shift_pressed() and _anchor_row != &"":
 		_select_range(_anchor_row, clicked_row)
 	elif is_multi_select and (event.is_ctrl_pressed() or event.is_meta_pressed()):
 		_toggle_row_selection(clicked_row)
-	else:
+	elif is_select_modifier:
 		_select_only(clicked_row)
-
-	_ensure_row_visible(_active_row)
-	_ensure_col_visible(_active_column)
+	else:
+		if not _selected_rows.has(clicked_row):
+			_select_only(clicked_row)
+		if not _send_cell_input(event, clicked_row, clicked_col):
+			_select_only(clicked_row)
 	queue_redraw()
 	_emit_state_signals()
 	cell_clicked.emit(clicked_row, clicked_col, mouse_pos, MOUSE_BUTTON_LEFT)
@@ -1914,7 +1973,7 @@ func _handle_other_press(mouse_pos: Vector2, button_index: MouseButton) -> void:
 		if col_idx == -1:
 			_emit_empty_click(mouse_pos, button_index)
 			return
-		_finish_cell_editing(false)
+		_end_edit()
 		header_clicked.emit(_columns[col_idx].identifier, mouse_pos, button_index)
 		return
 
@@ -1956,7 +2015,7 @@ func _handle_double_click(mouse_pos: Vector2) -> void:
 				and _active_row == row and _active_column == col
 			):
 				set_active_cell(row, col)
-			if not _start_cell_editing(row, col):
+			if not edit_cell(row, col):
 				cell_activated.emit(row, col)
 
 
@@ -1969,7 +2028,7 @@ func _handle_header_click(mouse_pos: Vector2) -> bool:
 			and mouse_pos.x < col_x + _columns[col_idx].current_width - _divider_width / 2.0
 		):
 			var col := _columns[col_idx].identifier
-			_finish_cell_editing(false)
+			_end_edit()
 			if _get_sort_icon_col_at(mouse_pos) == col_idx:
 				var ascending := not sort_ascending if sort_column == col else true
 				_set_navigation(col, ascending, filter_column, filter_text)
@@ -1985,7 +2044,7 @@ func _handle_header_double_click(mouse_pos: Vector2) -> void:
 		return
 	if not filtering_enabled:
 		return
-	_finish_cell_editing(false)
+	_end_edit()
 	var col_idx := _get_col_at_x(mouse_pos.x)
 	if col_idx != -1:
 		var col := _columns[col_idx].identifier
@@ -1998,14 +2057,15 @@ func _handle_key_input(event: InputEventKey) -> void:
 	var active_row_idx := _order.find(_active_row) if _active_row != &"" else -1
 	var active_column_idx := _get_column_index(_active_column) if _active_column != &"" else -1
 
+	if is_any_cell_active and _send_cell_input(event, _active_row, _active_column):
+		accept_event()
+		return
+
 	# EDIT CELL
 	if event.is_action_pressed(&"ui_accept"):
 		if not is_any_cell_active:
 			return
-		if (
-			not _dispatch_cell_input(event, _active_row, _active_column)
-			and not _start_cell_editing(_active_row, _active_column)
-		):
+		if not edit_cell(_active_row, _active_column):
 			cell_activated.emit(_active_row, _active_column)
 
 	# SELECT ALL ROWS
@@ -2201,71 +2261,12 @@ func _get_displayed_row_set() -> Dictionary[StringName, bool]:
 		displayed_rows[row] = true
 	return displayed_rows
 
-
-## Lets the CellType at (row, col) claim an InputEvent (true) or pass it
-## through (false). On claim, pins live-edit routing so follow-up motion or
-## release events keep reaching this cell even after the cursor leaves it.
-func _dispatch_cell_input(event: InputEvent, row: StringName, col: StringName) -> bool:
-	if row == &"" or col == &"":
-		return false
-
-	var column := get_column(col)
-	if column.read_only:
-		return false
-	var cell_value: Variant = get_cell_value(row, col)
-	var rect := get_cell_rect(row, col)
-	var is_live_cell := row == _live_edit_row and col == _live_edit_col
-	var state: Dictionary = _live_edit_state if is_live_cell else { }
-	var result: Dictionary = column.get_cell_type().handle_input(
-		event,
-		rect,
-		cell_value,
-		column,
-		state,
-	)
-	if result.is_empty():
-		return false
-
-	if result.has(&"value"):
-		set_cell_value(row, col, result[&"value"])
-
-	if result.get(&"commit", false):
-		var old_value: Variant = _live_edit_start_value if is_live_cell else cell_value
-		var new_value: Variant = get_cell_value(row, col)
-		if old_value != new_value:
-			cell_edited.emit(row, col, old_value, new_value)
-		_live_edit_row = &""
-		_live_edit_col = &""
-		_live_edit_start_value = null
-		_live_edit_state = { }
-	else:
-		if not is_live_cell:
-			_live_edit_row = row
-			_live_edit_col = col
-			_live_edit_start_value = cell_value
-		_live_edit_state = result.get(&"state", state)
-
-	queue_redraw()
-	return true
-
 #endregion
 
 
 #region SIGNAL CALLBACKS
 
 func _on_resized() -> void:
-	queue_redraw()
-
-
-func _on_editor_finished(save_changes: bool) -> void:
-	_finish_cell_editing(save_changes)
-
-
-func _on_editor_previewed(value: Variant, editor: Node) -> void:
-	if editor != _current_editor_node:
-		return # Sent by an editor whose edit already ended.
-	_edited_cell_preview = value
-	_is_edited_cell_previewed = true
 	queue_redraw()
 
 
@@ -2280,8 +2281,8 @@ func _on_scroll_container_sorted() -> void:
 
 
 func _on_scroll_value_changed(_value: float) -> void:
-	if _current_editor_node:
-		_finish_cell_editing(false)
+	if _editor:
+		_end_edit()
 	queue_redraw()
 
 

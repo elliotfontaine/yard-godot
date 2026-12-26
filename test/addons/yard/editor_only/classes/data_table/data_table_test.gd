@@ -27,6 +27,47 @@ class LengthColumn extends ColumnConfig:
 		return "%s: %s" % [row, value]
 
 
+## Edits its cells with a line edit. A press on a cell starts a drag, which previews the horizontal
+## position of the mouse and commits it on release. Key presses commit "key". Records its inputs.
+class EditedColumn extends ColumnConfig:
+	var editor: LineEdit
+	var inputs: Array[Array] = []
+	var locked_row: StringName = &""
+	var is_handling_input := true
+	var is_committing_on_release := true
+
+
+	func _is_cell_editable(row: StringName) -> bool:
+		return row != locked_row
+
+
+	func _cell_input(event: InputEvent, _rect: Rect2, row: StringName, value: Variant) -> bool:
+		inputs.append([event.get_class(), row, value])
+		if not is_handling_input:
+			return false
+		var mouse_button := event as InputEventMouseButton
+		if event is InputEventMouseMotion:
+			preview_edit(event.position.x)
+		elif event is InputEventKey:
+			commit_edit("key")
+		elif mouse_button and not mouse_button.pressed and is_committing_on_release:
+			commit_edit(value)
+		return true
+
+
+	func _create_editor(_row: StringName, value: Variant) -> Node:
+		editor = LineEdit.new()
+		editor.text = value
+		editor.text_submitted.connect(commit_edit)
+		return editor
+
+
+	func _open_editor(node: Node, rect: Rect2) -> void:
+		var control: Control = node
+		control.position = rect.position
+		control.size = rect.size
+
+
 func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
@@ -483,6 +524,185 @@ func _click(at_position: Vector2, button_index := MOUSE_BUTTON_LEFT) -> void:
 		event.button_index = button_index
 		event.pressed = is_pressed
 		_table._gui_input(event)
+
+
+func test_edit_cell_opens_the_editor_of_the_column_over_the_cell() -> void:
+	var column := _set_edited_column()
+	var edits: Array[Array] = []
+	_record_edits(edits)
+	assert_bool(_table.edit_cell(&"sword", &"name")).is_true()
+	assert_bool(_table.is_editing()).is_true()
+	assert_str(_table.get_active_row()).is_equal("sword")
+	assert_object(column.editor.get_parent()).is_same(_table)
+	assert_vector(column.editor.position).is_equal(_table.get_cell_rect(&"sword", &"name").position)
+
+	var editor := column.editor
+	editor.text_submitted.emit("Saber")
+	assert_bool(_table.is_editing()).is_false()
+	assert_bool(editor.is_inside_tree()).is_false()
+	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Saber")
+	assert_array(edits).is_equal([[&"sword", &"name", "Sword", "Saber"]])
+
+
+func test_an_edit_that_changes_nothing_emits_nothing() -> void:
+	var column := _set_edited_column()
+	var edits: Array[Array] = []
+	_record_edits(edits)
+	_table.edit_cell(&"sword", &"name")
+	column.commit_edit("Sword")
+	assert_bool(_table.is_editing()).is_false()
+
+	_table.edit_cell(&"sword", &"name")
+	column.preview_edit("Saber")
+	_table.cancel_edit()
+	assert_bool(_table.is_editing()).is_false()
+	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
+	column.commit_edit("Saber")
+	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
+	assert_array(edits).is_empty()
+
+
+func test_cells_that_cant_be_edited_get_no_editor() -> void:
+	var column := _set_edited_column()
+	column.locked_row = &"potion"
+	_table.set_row(&"shield", { })
+	assert_bool(_table.edit_cell(&"potion", &"name")).is_false()
+	assert_bool(_table.edit_cell(&"shield", &"name")).is_false()
+	column.read_only = true
+	assert_bool(_table.edit_cell(&"sword", &"name")).is_false()
+	column.read_only = false
+	_table.editable = false
+	assert_bool(_table.edit_cell(&"sword", &"name")).is_false()
+	assert_bool(column.is_cell_editable(&"sword")).is_false()
+	_table.editable = true
+	assert_bool(column.is_cell_editable(&"sword")).is_true()
+	assert_bool(_table.is_editing()).is_false()
+
+
+func test_removing_the_edited_row_or_column_cancels_the_edit() -> void:
+	var column := _set_edited_column()
+	_table.edit_cell(&"sword", &"name")
+	var editor := column.editor
+	_table.remove_row(&"sword")
+	assert_bool(_table.is_editing()).is_false()
+	assert_bool(editor.is_inside_tree()).is_false()
+
+	_table.edit_cell(&"potion", &"name")
+	_set_edited_column()
+	assert_bool(_table.is_editing()).is_false()
+
+
+func test_a_press_the_column_handles_captures_the_mouse_until_released() -> void:
+	var column := _set_edited_column()
+	var edits: Array[Array] = []
+	_record_edits(edits)
+	_table.select_all()
+	var cell := _table.get_cell_rect(&"sword", &"name")
+	_press(cell.get_center())
+	assert_bool(_table.is_editing()).is_true()
+	assert_str(_table.get_active_row()).is_equal("sword")
+	assert_array(_table.get_selected_rows()).is_equal([&"potion", &"sword", &"elixir"])
+
+	var motion := InputEventMouseMotion.new()
+	motion.position = Vector2(cell.end.x + 50.0, cell.end.y + 100.0)
+	_table._gui_input(motion)
+	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
+	_release(motion.position)
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(column.inputs).is_equal(
+		[
+			[&"InputEventMouseButton", &"sword", "Sword"],
+			[&"InputEventMouseMotion", &"sword", "Sword"],
+			[&"InputEventMouseButton", &"sword", motion.position.x],
+		],
+	)
+	assert_array(edits).is_equal([[&"sword", &"name", "Sword", motion.position.x]])
+
+
+func test_an_edit_still_going_on_after_the_release_is_canceled() -> void:
+	var column := _set_edited_column()
+	column.is_committing_on_release = false
+	var position := _get_cell_center(&"sword", &"name")
+	_press(position)
+	_release(position)
+	assert_bool(_table.is_editing()).is_false()
+	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
+
+
+func test_a_press_the_column_doesnt_handle_is_a_normal_click() -> void:
+	var column := _set_edited_column()
+	column.is_handling_input = false
+	_table.select_all()
+	_click(_get_cell_center(&"sword", &"name"))
+	assert_bool(_table.is_editing()).is_false()
+	assert_int(column.inputs.size()).is_equal(1)
+	assert_array(_table.get_selected_rows()).is_equal([&"sword"])
+
+
+func test_key_presses_go_to_the_column_of_the_active_cell_first() -> void:
+	var column := _set_edited_column()
+	_table.grab_focus()
+	_table.set_active_cell(&"sword", &"name")
+	var events: Array[Array] = []
+	_record_state_signals(events)
+	_press_key(KEY_ENTER)
+	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("key")
+	assert_bool(_table.is_editing()).is_false()
+
+	column.is_handling_input = false
+	_press_key(KEY_ENTER)
+	assert_bool(_table.is_editing()).is_true()
+	assert_array(events).is_empty()
+
+
+func test_double_clicking_a_cell_opens_its_editor() -> void:
+	var column := _set_edited_column()
+	column.is_handling_input = false
+	var events: Array[Array] = []
+	_record_state_signals(events)
+	var position := _get_cell_center(&"potion", &"name")
+	_click(position)
+	_click(position)
+	assert_bool(_table.is_editing()).is_true()
+	assert_array(events.back()).is_equal([&"cell_clicked", &"potion", &"name", position, 1])
+
+
+## Replaces the name column with an [EditedColumn], and returns it.
+func _set_edited_column() -> EditedColumn:
+	var column := EditedColumn.new(&"name", "Name", TYPE_STRING)
+	var columns: Array[ColumnConfig] = [column]
+	_table.set_columns(columns)
+	return column
+
+
+func _record_edits(edits: Array[Array]) -> void:
+	_table.cell_edited.connect(
+		func(row: StringName, column: StringName, old_value: Variant, new_value: Variant) -> void:
+			edits.append([row, column, old_value, new_value])
+	)
+
+
+func _press(at_position: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at_position
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	event.pressed = true
+	_table._gui_input(event)
+
+
+func _release(at_position: Vector2) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = at_position
+	event.button_index = MOUSE_BUTTON_LEFT
+	_table._gui_input(event)
+
+
+func _press_key(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.pressed = true
+	_table._gui_input(event)
 
 
 func test_scroll_vertical_set_before_the_layout_is_applied_with_it() -> void:
