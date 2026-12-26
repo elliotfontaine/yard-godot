@@ -56,8 +56,8 @@ func test_shows_the_properties_of_every_entry(
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
 	var column_ids: Array[StringName] = []
-	for column: Namespace.ColumnConfig in _view.data_table.get_all_columns():
-		column_ids.append(column.identifier)
+	for column: Namespace.DataTableColumn in _view.data_table.columns:
+		column_ids.append(column.id)
 	assert_array(column_ids).contains(
 		[RegistryTableView.STRINGID_COLUMN, RegistryTableView.UID_COLUMN, &"price", &"kind"],
 	)
@@ -73,7 +73,7 @@ func test_clearing_the_registry_empties_the_table(
 ) -> void:
 	_view.current_registry = null
 	assert_array(_view.data_table.get_displayed_rows()).is_empty()
-	assert_array(_view.data_table.get_all_columns()).is_empty()
+	assert_array(_view.data_table.columns).is_empty()
 
 
 @warning_ignore("unused_parameter")
@@ -98,15 +98,17 @@ func test_reopening_a_registry_restores_its_sort_and_filter(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	_view.data_table.set_filter(&"kind", "consumable")
-	_view.data_table.ordering_data(&"price", false)
+	_view.data_table.filter_column = &"kind"
+	_view.data_table.filter_text = "consumable"
+	_view.data_table.sort_column = &"price"
+	_view.data_table.sort_ascending = false
 	_view.update_view()
 	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion"])
 
 	_view.current_registry = null
 	_view.current_registry = _shop
 	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion"])
-	assert_str(_view.data_table.get_filter_text()).is_equal("consumable")
+	assert_str(_view.data_table.filter_text).is_equal("consumable")
 
 
 @warning_ignore("unused_parameter")
@@ -114,7 +116,7 @@ func test_selecting_a_cell_inspects_its_entry(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	_view.data_table.set_selected_cell(&"sword", &"price")
+	_view.data_table.set_active_cell(&"sword", &"price")
 	# The view inspects at most once every 30 frames.
 	for _frame in 31:
 		await get_tree().process_frame
@@ -128,9 +130,9 @@ func test_inverting_the_selection_selects_the_other_rows(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	_view.data_table.set_selected_cell(&"sword", &"price")
+	_view.data_table.set_active_cell(&"sword", &"price")
 	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.INVERT_SELECTION)
-	assert_array(_view.data_table.selected_rows).is_equal([&"elixir", &"potion"])
+	assert_array(_view.data_table.get_selected_rows()).is_equal([&"elixir", &"potion"])
 
 
 @warning_ignore("unused_parameter")
@@ -139,6 +141,6 @@ func test_selecting_all_rows_then_none(
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
 	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.SELECT_ALL)
-	assert_array(_view.data_table.selected_rows).is_equal([&"elixir", &"potion", &"sword"])
+	assert_array(_view.data_table.get_selected_rows()).is_equal([&"elixir", &"potion", &"sword"])
 	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.UNSELECT)
-	assert_array(_view.data_table.selected_rows).is_empty()
+	assert_array(_view.data_table.get_selected_rows()).is_empty()

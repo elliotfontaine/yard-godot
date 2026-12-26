@@ -36,6 +36,9 @@ const ClassUtils := Namespace.ClassUtils
 const ShortcutUtils := Namespace.ShortcutUtils
 const EditorThemeUtils := Namespace.EditorThemeUtils
 const DataTable := Namespace.DataTable
+const DataTableColumn := Namespace.DataTableColumn
+const PropertyColumn := Namespace.PropertyColumn
+const PropertyColumnFactory := Namespace.PropertyColumnFactory
 const YardLogger := Namespace.YardLogger
 const YardSettings := Namespace.YardSettings
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
@@ -100,12 +103,12 @@ func _ready() -> void:
 	ProjectSettings.settings_changed.connect(_on_project_settings_changed)
 	_resource_label_priority = YardSettings.get_setting(YardSettings.RESOURCE_LABEL_PRIORITY)
 
-	data_table.cell_selected.connect(_on_cell_selected)
-	data_table.cell_right_selected.connect(_on_cell_right_selected)
-	data_table.header_right_clicked.connect(_on_header_right_clicked)
+	data_table.active_cell_changed.connect(_inspect_cell)
+	data_table.cell_clicked.connect(_on_cell_clicked)
+	data_table.cell_activated.connect(_on_cell_activated)
+	data_table.header_clicked.connect(_on_header_clicked)
 	data_table.cell_edited.connect(_on_cell_edited)
 	data_table.column_resized.connect(_on_column_resized)
-	data_table.multiple_rows_selected.connect(_on_multiple_rows_selected)
 	footer.add_entry_requested.connect(_on_footer_add_entry_requested)
 
 	for action: EditMenuAction in ACTION_SHORTCUTS:
@@ -122,6 +125,8 @@ func _ready() -> void:
 	drag_and_drop_info_panel.get_theme_stylebox(&"panel").bg_color = lighter_base_color
 	drag_and_drop_info_panel.get_theme_stylebox(&"panel").bg_color.a = 0.8
 	focus_panel.add_theme_stylebox_override(&"panel", get_theme_stylebox(&"Focus", &"EditorStyles"))
+	_apply_editor_theme_to_table()
+	EditorInterface.get_editor_settings().settings_changed.connect(_on_editor_settings_changed)
 
 	grow_horizontal = Control.GROW_DIRECTION_END
 	grow_vertical = Control.GROW_DIRECTION_END
@@ -236,8 +241,8 @@ func update_view() -> void:
 	if not current_registry:
 		footer.toggle_add_entry_fields(false)
 		subresource_bar.visible = false
-		data_table.set_columns([])
-		data_table.set_data([], [])
+		data_table.columns = []
+		data_table.clear_rows()
 		return
 
 	if is_in_subresource_view():
@@ -253,35 +258,35 @@ func is_in_subresource_view() -> bool:
 func do_edit_menu_action(action_id: int) -> void:
 	if not current_registry:
 		return
-	var focused_row := data_table.focused_row
-	var focused_col := data_table.focused_col
+	var active_row := data_table.get_active_row()
+	var active_column := data_table.get_active_column()
 	match action_id:
 		EditMenuAction.DELETE_ENTRIES:
 			_ask_confirm_delete_entries()
 		EditMenuAction.COPY_STRING_ID:
 			DisplayServer.clipboard_set(
-				str(data_table.get_cell_value(focused_row, STRINGID_COLUMN))
+				str(data_table.get_cell_value(active_row, STRINGID_COLUMN))
 			)
 		EditMenuAction.COPY_UID:
-			DisplayServer.clipboard_set(current_registry.get_uid(focused_row))
+			DisplayServer.clipboard_set(current_registry.get_uid(active_row))
 		EditMenuAction.SHOW_IN_FILESYSTEM:
-			var uid := current_registry.get_uid(focused_row)
+			var uid := current_registry.get_uid(active_row)
 			var path := Compat.uid_to_path(uid)
 			EditorInterface.get_file_system_dock().navigate_to_path(path)
 		EditMenuAction.DUPLICATE_ENTRIES:
 			_duplicate_selected_entries()
 		EditMenuAction.SUBRESOURCES_TABLE:
-			_enter_subresource_view(focused_col)
+			_enter_subresource_view(active_column)
 		EditMenuAction.CUT_CELL_VALUE:
-			var value: Variant = data_table.get_cell_value(focused_row, focused_col)
+			var value: Variant = data_table.get_cell_value(active_row, active_column)
 			clipboard = value
-			_on_cell_edited(focused_row, focused_col, value, null)
+			_on_cell_edited(active_row, active_column, value, null)
 		EditMenuAction.COPY_CELL_VALUE:
-			var value: Variant = data_table.get_cell_value(focused_row, focused_col)
+			var value: Variant = data_table.get_cell_value(active_row, active_column)
 			clipboard = value
 		EditMenuAction.PASTE_TO_CELL:
-			var value: Variant = data_table.get_cell_value(focused_row, focused_col)
-			_on_cell_edited(focused_row, focused_col, value, clipboard)
+			var value: Variant = data_table.get_cell_value(active_row, active_column)
+			_on_cell_edited(active_row, active_column, value, clipboard)
 		EditMenuAction.SELECT_ALL:
 			_select_all()
 		EditMenuAction.INVERT_SELECTION:
@@ -346,13 +351,13 @@ func get_resource_row_data(
 
 
 func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
-	var row := data_table.focused_row
-	var col := data_table.focused_col
+	var row := data_table.get_active_row()
+	var col := data_table.get_active_column()
 	var has_selected_cell := row != &"" and col != &""
 	var has_selected_row := row != &""
 	var in_subresource := is_in_subresource_view()
 	var cant_be_cut := col in [UID_COLUMN, STRINGID_COLUMN]
-	var is_cell_invalid: bool = not data_table.is_cell_valid(row, col)
+	var is_cell_invalid: bool = not data_table.has_cell(row, col)
 	var column := data_table.get_column(col)
 	var is_read_only := column != null and column.read_only
 	edit_menu.set_item_disabled(
@@ -395,14 +400,15 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	]:
 		edit_menu.set_item_disabled(edit_menu.get_item_index(select_action), false)
 
-	if data_table.selected_rows.size() > 1:
+	var selected_count := data_table.get_selected_rows().size()
+	if selected_count > 1:
 		edit_menu.set_item_text(
 			edit_menu.get_item_index(EditMenuAction.DELETE_ENTRIES),
-			tr("Delete Entries (%s)") % data_table.selected_rows.size(),
+			tr("Delete Entries (%s)") % selected_count,
 		)
 		edit_menu.set_item_text(
 			edit_menu.get_item_index(EditMenuAction.DUPLICATE_ENTRIES),
-			tr("Duplicate Entries (%s)") % data_table.selected_rows.size(),
+			tr("Duplicate Entries (%s)") % selected_count,
 		)
 	else:
 		edit_menu.set_item_text(
@@ -420,6 +426,78 @@ func update_column_menu_items(menu: PopupMenu, column: StringName) -> void:
 	if frozen_idx != -1:
 		menu.set_item_checked(frozen_idx, is_column_frozen(column))
 	_update_subresource_menu_item(menu, column)
+
+
+## Gives the table the look of the editor, through its theme overrides.
+func _apply_editor_theme_to_table() -> void:
+	var root := EditorInterface.get_base_control()
+	var editor_settings := EditorInterface.get_editor_settings()
+	var editor_font_color := root.get_theme_color(&"font_color", &"Editor")
+	var accent_color := root.get_theme_color(&"accent_color", &"Editor")
+	var main_font := root.get_theme_font(&"main", &"EditorFonts")
+	var main_font_size := root.get_theme_font_size(&"main_size", &"EditorFonts")
+	var header_color := root.get_theme_color(&"dark_color_2", &"Editor")
+	var alternate_row_color := root.get_theme_color(&"dark_color_1", &"Editor")
+	if (
+		Compat.is_engine_version_equal_or_newer(4, 6)
+		and editor_settings.get_setting("interface/theme/style") == "Modern"
+	):
+		header_color = root.get_theme_color(&"dark_color_1", &"Editor")
+		alternate_row_color = root.get_theme_color(&"dark_color_3", &"Editor")
+	var header_style := _new_flat_style(header_color)
+	var row_selected_style := _new_flat_style(Color(1, 1, 1, 0.20))
+	var active_cell_style := StyleBoxFlat.new()
+	active_cell_style.draw_center = false
+	active_cell_style.anti_aliasing = false
+	active_cell_style.set_border_width_all(2)
+	active_cell_style.border_color = accent_color
+	active_cell_style.expand_margin_right = -1.0
+	active_cell_style.expand_margin_bottom = -1.0
+
+	data_table.begin_bulk_theme_override()
+	data_table.add_theme_font_override(&"font", main_font)
+	data_table.add_theme_font_override(&"header_font", main_font)
+	data_table.add_theme_font_size_override(&"font_size", main_font_size)
+	data_table.add_theme_font_size_override(&"header_font_size", main_font_size)
+	data_table.add_theme_color_override(&"font_color", editor_font_color)
+	data_table.add_theme_color_override(
+		&"font_readonly_color",
+		root.get_theme_color(&"readonly_color", &"EditorProperty"),
+	)
+	data_table.add_theme_color_override(&"font_selected_color", editor_font_color)
+	data_table.add_theme_color_override(&"header_font_color", editor_font_color)
+	data_table.add_theme_color_override(&"header_font_filtered_color", accent_color)
+	data_table.add_theme_color_override(
+		&"grid_color",
+		root.get_theme_color(&"dark_color_1", &"Editor").darkened(0.4),
+	)
+	data_table.add_theme_icon_override(&"sort_arrow", root.get_theme_icon(&"Sort", &"EditorIcons"))
+	data_table.add_theme_icon_override(&"filter", root.get_theme_icon(&"Search", &"EditorIcons"))
+	data_table.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
+	data_table.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
+	data_table.add_theme_stylebox_override(&"header", header_style)
+	data_table.add_theme_stylebox_override(&"header_hover", header_style)
+	data_table.add_theme_stylebox_override(
+		&"row",
+		_new_flat_style(root.get_theme_color(&"base_color", &"Editor")),
+	)
+	data_table.add_theme_stylebox_override(&"row_alternate", _new_flat_style(alternate_row_color))
+	data_table.add_theme_stylebox_override(&"row_selected", row_selected_style)
+	data_table.add_theme_stylebox_override(&"row_selected_focus", row_selected_style)
+	data_table.add_theme_stylebox_override(&"active_cell", active_cell_style)
+	data_table.add_theme_stylebox_override(&"active_cell_unfocused", active_cell_style)
+	data_table.add_theme_stylebox_override(
+		&"missing_cell",
+		_new_flat_style(EditorThemeUtils.get_base_color(0.9)),
+	)
+	data_table.end_bulk_theme_override()
+
+
+static func _new_flat_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.anti_aliasing = false
+	return style
 
 
 func _compute_columns_info(resources: Array[Resource]) -> Array[Dictionary]:
@@ -442,28 +520,25 @@ func _compute_columns_info(resources: Array[Resource]) -> Array[Dictionary]:
 func _build_columns(
 	columns_info: Array[Dictionary],
 	include_uid: bool,
-) -> Array[DataTable.ColumnConfig]:
-	var columns: Array[DataTable.ColumnConfig] = []
+) -> Array[DataTableColumn]:
+	var columns: Array[DataTableColumn] = []
 
 	if not is_column_disabled(STRINGID_COLUMN):
-		var string_id_column: DataTable.ColumnConfig = DataTable.ColumnConfig.new(
-			STRINGID_COLUMN,
-			"String ID",
-			TYPE_STRING,
+		var string_id_column := PropertyColumnFactory.create_column(
+			{ &"name": STRINGID_COLUMN, &"type": TYPE_STRING },
 		)
+		string_id_column.title = "String ID"
 		string_id_column.custom_font_color = get_theme_color(&"accent_color", &"Editor")
-		string_id_column.h_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		string_id_column.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		string_id_column.frozen = is_column_frozen(STRINGID_COLUMN)
 		columns.append(string_id_column)
 
 	if include_uid and not is_column_disabled(UID_COLUMN):
-		var uid_column: DataTable.ColumnConfig = DataTable.ColumnConfig.new(
-			UID_COLUMN,
-			"UID",
-			TYPE_STRING,
+		var uid_column := PropertyColumnFactory.create_column(
+			{ &"name": UID_COLUMN, &"type": TYPE_STRING, &"hint": PROPERTY_HINT_FILE },
 		)
+		uid_column.title = "UID"
 		uid_column.custom_font_color = get_theme_color(&"disabled_font_color", &"Editor")
-		uid_column.property_hint = PROPERTY_HINT_FILE
 		uid_column.frozen = is_column_frozen(UID_COLUMN)
 		columns.append(uid_column)
 
@@ -472,22 +547,8 @@ func _build_columns(
 		if not _can_display_property(prop) or is_column_disabled(prop_name):
 			continue
 
-		var prop_header := prop_name.capitalize()
-		var prop_type: Variant.Type = prop[&"type"]
-		var hint: PropertyHint = prop[&"hint"]
-		var hint_string: String = prop[&"hint_string"]
-		var class_string: String = prop[&"class_name"]
-		var column := DataTable.ColumnConfig.new(prop_name, prop_header, prop_type)
-		column.frozen = is_column_frozen(column.identifier)
-		column.read_only = prop[&"usage"] & PROPERTY_USAGE_READ_ONLY != 0
-
-		if hint:
-			column.property_hint = hint
-		if hint_string:
-			column.hint_string = hint_string
-		if class_string:
-			column.class_string = class_string
-
+		var column := PropertyColumnFactory.create_column(prop)
+		column.frozen = is_column_frozen(column.id)
 		columns.append(column)
 
 	return columns
@@ -550,7 +611,7 @@ func _enter_subresource_view(property: StringName) -> void:
 
 
 func _show_current_level() -> void:
-	data_table.set_selected_cell(&"", &"")
+	data_table.set_active_cell(&"", &"")
 	if is_in_subresource_view():
 		current_cache_data.subresource_view = ViewState.new()
 		_show_view_state(current_cache_data.subresource_view)
@@ -562,12 +623,15 @@ func _show_current_level() -> void:
 
 func _show_view_state(state: ViewState) -> void:
 	_set_table_navigation(state)
-	await get_tree().process_frame
-	data_table.set_scroll(state.scroll_row, state.scroll_horizontal)
+	data_table.scroll_vertical = state.scroll_row
+	data_table.scroll_horizontal = state.scroll_horizontal
 
 
 func _set_table_navigation(state: ViewState) -> void:
-	data_table.set_filter(state.filter_column, state.filter_text)
+	# Each property sorts and filters the rows again: the previous ones are of no use anymore.
+	data_table.clear_rows()
+	data_table.filter_column = state.filter_column
+	data_table.filter_text = state.filter_text
 	data_table.sort_column = state.sort_column
 	data_table.sort_ascending = state.sort_ascending
 	update_view()
@@ -575,12 +639,12 @@ func _set_table_navigation(state: ViewState) -> void:
 
 func _capture_view_state() -> ViewState:
 	var state := ViewState.new()
-	state.filter_column = data_table.get_filter_column()
-	state.filter_text = data_table.get_filter_text()
+	state.filter_column = data_table.filter_column
+	state.filter_text = data_table.filter_text
 	state.sort_column = data_table.sort_column
 	state.sort_ascending = data_table.sort_ascending
-	state.scroll_row = data_table.get_scroll_row()
-	state.scroll_horizontal = data_table.get_scroll_horizontal()
+	state.scroll_row = data_table.scroll_vertical
+	state.scroll_horizontal = data_table.scroll_horizontal
 	return state
 
 
@@ -636,8 +700,6 @@ func _update_root_view() -> void:
 	subresource_bar.visible = false
 	footer.toggle_add_entry_fields(true)
 
-	var saved_sort_col := data_table.sort_column
-	var saved_sort_asc := data_table.sort_ascending
 	var focus_owner := get_viewport().gui_get_focus_owner() if get_viewport() else null
 	var table_had_focus := (
 		focus_owner and (data_table == focus_owner or data_table.is_ancestor_of(focus_owner))
@@ -646,8 +708,7 @@ func _update_root_view() -> void:
 	var resources: Dictionary[StringName, Resource] = current_registry.load_all_blocking()
 	set_columns_data(resources.values())
 
-	var rows: Array[Dictionary] = []
-	var row_ids: Array[StringName] = []
+	var rows: Dictionary[StringName, Dictionary] = { }
 	for uid in current_registry.get_all_uids():
 		var string_id: StringName = current_registry.get_string_id(uid)
 		var entry_data: Dictionary[StringName, Variant] = { }
@@ -663,27 +724,23 @@ func _update_root_view() -> void:
 		else:
 			entry_data.set(UID_COLUMN, INVALID_UID)
 			entry_data.merge(get_resource_row_data(null, _root_properties_column_info))
-		rows.append(entry_data)
-		row_ids.append(string_id)
+		rows[string_id] = entry_data
 
-	data_table.set_columns(_build_columns(_root_properties_column_info, true))
-
-	for column: DataTable.ColumnConfig in data_table.get_all_columns():
-		match column.identifier:
+	var columns := _build_columns(_root_properties_column_info, true)
+	for column in columns:
+		match column.id:
 			UID_COLUMN:
-				column.current_width = current_cache_data.uid_column_width
+				column.width = current_cache_data.uid_column_width
 			STRINGID_COLUMN:
-				column.current_width = current_cache_data.string_id_column_width
+				column.width = current_cache_data.string_id_column_width
 			_:
-				var width_key := _cache_key(column.identifier)
+				var width_key := _cache_key(column.id)
 				if current_cache_data.property_columns_widths.has(width_key):
-					column.current_width = current_cache_data.property_columns_widths[width_key]
+					column.width = current_cache_data.property_columns_widths[width_key]
+	data_table.columns = columns
 
-	# set_data preserves focused_row and selected_rows for keys that still exist
-	data_table.set_data(rows, row_ids)
-
-	if saved_sort_col != &"":
-		data_table.ordering_data(saved_sort_col, saved_sort_asc)
+	# Keeps the active cell and the selection of the rows that still exist, and sorts the rows.
+	data_table.set_rows(rows)
 
 	if table_had_focus:
 		data_table.grab_focus()
@@ -693,8 +750,6 @@ func _update_subresource_view() -> void:
 	subresource_bar.visible = true
 	footer.toggle_add_entry_fields(false)
 
-	var saved_sort_col := data_table.sort_column
-	var saved_sort_asc := data_table.sort_ascending
 	var focus_owner := get_viewport().gui_get_focus_owner() if get_viewport() else null
 	var table_had_focus := (
 		focus_owner and (data_table == focus_owner or data_table.is_ancestor_of(focus_owner))
@@ -709,30 +764,25 @@ func _update_subresource_view() -> void:
 		leaf_resources.append(_subresource_rows[row_id][&"resource"])
 	frame.columns_info = _compute_columns_info(leaf_resources)
 
-	var rows: Array[Dictionary] = []
-	var row_ids: Array[StringName] = []
+	var rows: Dictionary[StringName, Dictionary] = { }
 	for row_id: StringName in _subresource_rows:
 		var row_data: Dictionary = _subresource_rows[row_id]
 		var entry_data: Dictionary[StringName, Variant] = { }
 		entry_data.set(STRINGID_COLUMN, row_data[&"display_id"])
 		entry_data.merge(get_resource_row_data(row_data[&"resource"], frame.columns_info))
-		rows.append(entry_data)
-		row_ids.append(row_id)
+		rows[row_id] = entry_data
 
-	data_table.set_columns(_build_columns(frame.columns_info, false))
-
-	for column: DataTable.ColumnConfig in data_table.get_all_columns():
-		if column.identifier == STRINGID_COLUMN:
-			column.current_width = current_cache_data.string_id_column_width
+	var columns := _build_columns(frame.columns_info, false)
+	for column in columns:
+		if column.id == STRINGID_COLUMN:
+			column.width = current_cache_data.string_id_column_width
 		else:
-			var width_key := _cache_key(column.identifier)
+			var width_key := _cache_key(column.id)
 			if current_cache_data.property_columns_widths.has(width_key):
-				column.current_width = current_cache_data.property_columns_widths[width_key]
+				column.width = current_cache_data.property_columns_widths[width_key]
+	data_table.columns = columns
 
-	data_table.set_data(rows, row_ids)
-
-	if saved_sort_col != &"":
-		data_table.ordering_data(saved_sort_col, saved_sort_asc)
+	data_table.set_rows(rows)
 
 	if table_had_focus:
 		data_table.grab_focus()
@@ -801,7 +851,7 @@ func _resolve_subresource_leaves() -> Dictionary[StringName, Dictionary]:
 
 ## True if this column's property is a Resource, or an Array[Resource]-like typed array,
 ## and so can be expanded into a subresource table.
-static func _column_holds_subresources(column: DataTable.ColumnConfig) -> bool:
+static func _column_holds_subresources(column: PropertyColumn) -> bool:
 	if column.type == TYPE_OBJECT and column.property_hint == PROPERTY_HINT_RESOURCE_TYPE:
 		return not column.hint_string.is_empty()
 	if column.type == TYPE_ARRAY and column.property_hint == PROPERTY_HINT_TYPE_STRING:
@@ -949,7 +999,7 @@ func _apply_property_edit(
 
 
 func _ask_confirm_delete_entries() -> void:
-	var selected_count := data_table.selected_rows.size()
+	var selected_count := data_table.get_selected_rows().size()
 	if selected_count > 1:
 		delete_entries_confirmation_dialog.dialog_text = (
 			tr("Are you sure you want to delete the selected entries (%d)?") % selected_count
@@ -1029,20 +1079,20 @@ func _update_subresource_menu_item(menu: PopupMenu, col: StringName) -> void:
 
 
 func _delete_selected_entries() -> void:
-	for string_id: StringName in data_table.selected_rows:
+	for string_id: StringName in data_table.get_selected_rows():
 		var uid := current_registry.get_uid(string_id)
 		if RegistryIO.erase_entry(current_registry, uid) != OK:
 			YardLogger.error(
 				"Failed to remove %s from %s." % [uid, current_registry.resource_path.get_file()],
 			)
 
-	data_table.set_selected_cell(&"", &"")
+	data_table.set_active_cell(&"", &"")
 	update_view()
 	registry_changed.emit()
 
 
 func _duplicate_selected_entries() -> void:
-	for string_id: StringName in data_table.selected_rows:
+	for string_id: StringName in data_table.get_selected_rows():
 		var uid := current_registry.get_uid(string_id)
 		if RegistryIO.duplicate_entry(current_registry, uid) != OK:
 			YardLogger.error(
@@ -1053,23 +1103,19 @@ func _duplicate_selected_entries() -> void:
 
 
 func _select_all() -> void:
-	data_table.select_all_rows()
-	data_table.queue_redraw()
+	data_table.select_all()
 
 
 func _invert_selection() -> void:
-	var selection := data_table.selected_rows
 	var inverted: Array[StringName] = []
 	for row: StringName in data_table.get_displayed_rows():
-		if row not in selection:
+		if not data_table.is_row_selected(row):
 			inverted.append(row)
-	data_table.selected_rows = inverted
-	data_table.queue_redraw()
+	data_table.set_selected_rows(inverted)
 
 
 func _unselect() -> void:
-	data_table.selected_rows = []
-	data_table.queue_redraw()
+	data_table.deselect_all()
 
 
 func _on_drag_begin() -> void:
@@ -1087,7 +1133,8 @@ func _on_drag_end() -> void:
 	focus_panel.hide()
 
 
-func _on_cell_selected(row_id: StringName, col: StringName) -> void:
+## Inspects the resource of a cell, or else the entry of its row.
+func _inspect_cell(row_id: StringName, col: StringName) -> void:
 	if row_id == &"" or col == &"":
 		return
 
@@ -1111,19 +1158,34 @@ func _on_cell_selected(row_id: StringName, col: StringName) -> void:
 			_uid_resource_to_inspect = uid
 
 
-func _on_cell_right_selected(string_id: StringName, _col: StringName, _mouse_pos: Vector2) -> void:
-	if string_id != &"":
-		edit_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
+func _on_cell_clicked(
+	row_id: StringName,
+	col: StringName,
+	_at_position: Vector2,
+	mouse_button_index: int,
+) -> void:
+	match mouse_button_index:
+		MOUSE_BUTTON_LEFT:
+			# Inspects the entry again, even when the click doesn't move the active cell.
+			_inspect_cell(row_id, col)
+		MOUSE_BUTTON_RIGHT:
+			edit_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
 
 
-func _on_header_right_clicked(column: StringName) -> void:
-	_context_column = column
-	if column != &"":
+func _on_cell_activated(row_id: StringName, col: StringName) -> void:
+	var column := data_table.get_column(col)
+	if not column or not data_table.has_cell(row_id, col):
+		return
+	if column.read_only:
+		YardLogger.warn("%s is read-only." % column.id)
+	elif column is PropertyColumn and not (column as PropertyColumn).has_editor():
+		YardLogger.warn("There is no editor for this type of cell.")
+
+
+func _on_header_clicked(column: StringName, _at_position: Vector2, mouse_button_index: int) -> void:
+	if mouse_button_index == MOUSE_BUTTON_RIGHT:
+		_context_column = column
 		column_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
-
-
-func _on_multiple_rows_selected(_ids: Array[StringName]) -> void:
-	pass
 
 
 func _on_cell_edited(
@@ -1140,13 +1202,13 @@ func _on_cell_edited(
 			update_view()
 		elif not _apply_property_edit(row_id, column, old_value, new_value):
 			# The table already shows new_value: put the previous one back.
-			data_table.update_cell(row_id, column, old_value)
+			data_table.set_cell_value(row_id, column, old_value)
 		return
 
 	if column not in [UID_COLUMN, STRINGID_COLUMN]:
 		if not _apply_property_edit(row_id, column, old_value, new_value):
 			# The table already shows new_value: put the previous one back.
-			data_table.update_cell(row_id, column, old_value)
+			data_table.set_cell_value(row_id, column, old_value)
 		return
 
 	if column == STRINGID_COLUMN and new_value:
@@ -1195,6 +1257,19 @@ func _on_project_settings_changed() -> void:
 	update_view()
 
 
+func _on_editor_settings_changed() -> void:
+	if not is_inside_tree():
+		return
+	for setting in EditorInterface.get_editor_settings().get_changed_settings():
+		if (
+			setting in ["interface/editor/main_font_size", "interface/editor/display_scale"]
+			or setting.begins_with("interface/theme")
+		):
+			# Waits for the editor to rebuild its theme.
+			get_tree().create_timer(3.0).timeout.connect(_apply_editor_theme_to_table)
+			return
+
+
 func _on_edit_context_menu_id_pressed(id: int) -> void:
 	do_edit_menu_action(id)
 
@@ -1209,7 +1284,7 @@ func _on_delete_entries_confirmation_dialog_confirmed() -> void:
 
 func _on_edit_context_menu_about_to_popup() -> void:
 	toggle_edit_menu_items(edit_context_menu)
-	_update_subresource_menu_item(edit_context_menu, data_table.focused_col)
+	_update_subresource_menu_item(edit_context_menu, data_table.get_active_column())
 
 
 func _on_column_context_menu_about_to_popup() -> void:

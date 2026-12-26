@@ -124,8 +124,8 @@ You can run the check locally with `reuse lint`. You'll have to install the [reu
 | `api`     | Runtime API (`registry.gd`)                                                     |
 | `dotnet`  | C# wrapper (`Registry.cs`)                                                      |
 | `model`   | Editor-side registry logic: RegistryIO, scanning, property index                |
-| `table`   | DataTable and its cells                                                         |
-| `lib`     | Other self-contained components under `classes/` (MarkdownLabel, ClassUtils...) |
+| `table`   | DataTable (`lib/data_table/`) and the property columns                          |
+| `lib`     | Other self-contained components (MarkdownLabel, ClassUtils...)                  |
 | `updater` | Update manager and update window                                                |
 | `i18n`    | Making text translatable: `tr()` calls, `plugin.pot` entries                    |
 | `l10n`    | Translations in the `.po` files                                                 |
