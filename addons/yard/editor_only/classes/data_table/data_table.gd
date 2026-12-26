@@ -67,14 +67,36 @@ extends Control
 ## cell, while the table doesn't have focus.[br]
 ## - [code]missing_cell[/code] (none): background of the cells for which the row has no value.
 
-signal cell_selected(row_id: StringName, col: StringName)
-signal multiple_rows_selected(row_ids: Array[StringName])
-signal cell_right_selected(row_id: StringName, col: StringName, mouse_pos: Vector2)
-signal header_left_clicked(column: StringName)
-signal header_right_clicked(column: StringName)
+## Emitted when the active cell changes. Both IDs are empty if there is no active cell anymore.
+signal active_cell_changed(row: StringName, column: StringName)
+## Emitted when the set of selected rows changes. See [method get_selected_rows].
+signal selection_changed
+## Emitted when a cell is clicked with any mouse button, once the active cell and the selection
+## have been updated. A right click also moves the active cell, and selects its row unless it is
+## already selected, so that a context menu can act on the selection. [param at_position] is local
+## to the table.
+signal cell_clicked(
+	row: StringName,
+	column: StringName,
+	at_position: Vector2,
+	mouse_button_index: int,
+)
+## Emitted when the user double-clicks a cell, or presses [code]ui_accept[/code] while it is active,
+## without starting an edit: the cell can't be edited, or its column has no editor.
+signal cell_activated(row: StringName, column: StringName)
+## Emitted when the user changes the value of a cell, once the edit has ended, so that a handler can
+## replace the rows and the columns. Not emitted by [method set_cell_value].
+signal cell_edited(row: StringName, column: StringName, old_value: Variant, new_value: Variant)
+## Emitted when a column header is clicked with any mouse button. [param at_position] is local to
+## the table.
+signal header_clicked(column: StringName, at_position: Vector2, mouse_button_index: int)
+## Emitted when a click is issued within the rect of the table but on empty space, neither on a
+## cell nor a header.
+signal empty_clicked(at_position: Vector2, mouse_button_index: int)
+## Emitted when the user resizes a column.
 signal column_resized(column: StringName, new_width: float)
-signal progress_changed(row_id: StringName, col: StringName, new_value: float)
-signal cell_edited(row_id: StringName, col: StringName, old_value: Variant, new_value: Variant)
+## Emitted when the displayed rows or their order change. See [method get_displayed_rows].
+signal displayed_rows_changed
 
 enum SelectMode {
 	SELECT_NONE, ## Rows can't be selected. The active cell can still be moved.
@@ -87,7 +109,6 @@ const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const ColumnConfig := Namespace.ColumnConfig
 # YARD-specific. Remove these to use DataTable standalone.
 const ClassUtils := Namespace.ClassUtils
-const YardLogger := Namespace.YardLogger
 const AnyIcon := Namespace.AnyIcon
 
 # Theme items, with the Tree item or the value each one falls back to. See _update_theme_cache().
@@ -192,6 +213,12 @@ var _active_row: StringName = &""
 var _active_column: StringName = &""
 var _selected_rows: Dictionary[StringName, bool] = { }
 var _anchor_row: StringName = &""
+
+# What the last signals reported. See _emit_state_signals().
+var _signaled_active_row: StringName = &""
+var _signaled_active_column: StringName = &""
+var _is_selection_changed := false
+var _is_order_changed := false
 
 # Column model.
 var _column_base_order: Array[ColumnConfig] = []
@@ -396,6 +423,7 @@ func _gui_input(event: InputEvent) -> void:
 		_handle_mouse_button(event)
 	elif event is InputEventKey and event.is_pressed() and has_focus():
 		_handle_key_input(event as InputEventKey)
+	_emit_state_signals()
 
 
 func _draw() -> void:
@@ -523,8 +551,7 @@ func set_rows(rows: Dictionary) -> void:
 		var row := StringName(row_id)
 		_rows[row] = _copy_cells(rows[row_id])
 		_base_order.append(row)
-	_rebuild_filtered_order()
-	_sort_order()
+	_rebuild_order()
 	_keep_displayed_selection()
 	if _edited_row != &"" and not _rows.has(_edited_row):
 		_finish_cell_editing(false)
@@ -534,6 +561,7 @@ func set_rows(rows: Dictionary) -> void:
 
 	_update_content_size()
 	queue_redraw()
+	_emit_state_signals()
 
 
 ## Adds a row, placed according to the current sorting and filtering. Fails if the row exists.
@@ -549,8 +577,10 @@ func add_row(row: StringName, cells: Dictionary) -> void:
 			_order.insert(_order.bsearch_custom(row, comparator, false), row)
 		else:
 			_order.append(row)
+		_is_order_changed = true
 	_update_content_size()
 	queue_redraw()
+	_emit_state_signals()
 
 
 ## Replaces all cell values of an existing row. See also [method set_cell_value].
@@ -574,8 +604,11 @@ func remove_row(row: StringName) -> void:
 		_live_edit_state = { }
 	_rows.erase(row)
 	_base_order.erase(row)
-	_order.erase(row)
-	_selected_rows.erase(row)
+	if _order.has(row):
+		_order.erase(row)
+		_is_order_changed = true
+	if _selected_rows.erase(row):
+		_is_selection_changed = true
 	if _active_row == row:
 		_active_row = &""
 		_active_column = &""
@@ -583,6 +616,7 @@ func remove_row(row: StringName) -> void:
 		_anchor_row = &""
 	_update_content_size()
 	queue_redraw()
+	_emit_state_signals()
 
 
 ## Removes all rows. Columns are kept.
@@ -608,11 +642,11 @@ func get_rows() -> Array[StringName]:
 ## Sorts and filters the rows again. Rows don't move when their values change, to stay in place
 ## while the user edits them. Call this method to update their position.
 func update_displayed_rows() -> void:
-	_rebuild_filtered_order()
-	_sort_order()
+	_rebuild_order()
 	_keep_displayed_selection()
 	_update_content_size()
 	queue_redraw()
+	_emit_state_signals()
 
 
 func ordering_data(column: StringName, ascending: bool = true) -> void:
@@ -621,8 +655,9 @@ func ordering_data(column: StringName, ascending: bool = true) -> void:
 	_finish_cell_editing(false)
 	sort_column = column
 	sort_ascending = ascending
-	_sort_order()
+	_rebuild_order()
 	queue_redraw()
+	_emit_state_signals()
 
 
 ## Returns [code]true[/code] if the row has a value for that column, even [code]null[/code].
@@ -659,7 +694,7 @@ func set_active_cell(row: StringName, column: StringName) -> void:
 		_active_column = &""
 		_select_only(&"")
 	queue_redraw()
-	cell_selected.emit(_active_row, _active_column)
+	_emit_state_signals()
 
 
 ## Returns the row ID of the active cell.
@@ -676,16 +711,18 @@ func get_active_column() -> StringName:
 ## doesn't move. Rows that aren't displayed are left out. With [constant SELECT_SINGLE], only the
 ## first row is selected, and with [constant SELECT_NONE], none.
 func set_selected_rows(rows: Array) -> void:
-	_selected_rows.clear()
+	var selection: Dictionary[StringName, bool] = { }
 	if select_mode != SelectMode.SELECT_NONE:
 		var displayed_rows := _get_displayed_row_set()
 		for row_id: Variant in rows:
 			var row := StringName(row_id)
 			if displayed_rows.has(row):
-				_selected_rows[row] = true
+				selection[row] = true
 				if select_mode == SelectMode.SELECT_SINGLE:
 					break
+	_replace_selection(selection)
 	queue_redraw()
+	_emit_state_signals()
 
 
 ## Returns the IDs of the selected rows, in display order.
@@ -705,8 +742,7 @@ func is_row_selected(row: StringName) -> bool:
 func select_all() -> void:
 	if select_mode != SelectMode.SELECT_MULTI or _order.is_empty():
 		return
-	for row in _order:
-		_selected_rows[row] = true
+	_replace_selection(_get_displayed_row_set())
 	if _active_row == &"":
 		_active_row = _order[0]
 		_active_column = _columns[0].identifier if not _columns.is_empty() else &""
@@ -714,12 +750,14 @@ func select_all() -> void:
 	_ensure_row_visible(_active_row)
 	_ensure_col_visible(_active_column)
 	queue_redraw()
+	_emit_state_signals()
 
 
 ## Deselects all rows. The active cell doesn't move.
 func deselect_all() -> void:
-	_selected_rows.clear()
+	_replace_selection({ })
 	queue_redraw()
+	_emit_state_signals()
 
 
 ## Returns the IDs of the rows left by the filter, in sorted order. This includes the rows that are
@@ -1012,24 +1050,21 @@ func _get_page_row_count() -> int:
 	return maxi(1, floori((size.y - _header_height) / _row_height) if _row_height > 0 else 10)
 
 
-func _start_cell_editing(row: StringName, col: StringName) -> void:
+## Starts editing a cell, if it can be edited. Returns [code]false[/code] if it can't.
+func _start_cell_editing(row: StringName, col: StringName) -> bool:
 	if not has_cell(row, col):
-		return
+		return false
 
 	var column := get_column(col)
-	if column.read_only:
-		YardLogger.warn("%s is read-only." % column.identifier)
-		return
 	var handler := column.get_editor_cell_type()
-	if not handler.has_editor():
-		YardLogger.warn("There is no editor for this type of cell.")
-		return
+	if column.read_only or not handler.has_editor():
+		return false
 
 	_ensure_row_visible(row)
 	_ensure_col_visible(col)
 	var cell_rect := _get_cell_rect(row, col)
 	if not cell_rect:
-		return
+		return false
 
 	_edited_row = row
 	_edited_col = col
@@ -1045,6 +1080,7 @@ func _start_cell_editing(row: StringName, col: StringName) -> void:
 	if not preview_signal.is_null():
 		preview_signal.connect(_on_editor_previewed.bind(_current_editor_node))
 	_scroll_container.mouse_filter = MOUSE_FILTER_IGNORE
+	return true
 
 
 func _finish_cell_editing(save_changes: bool = true) -> void:
@@ -1386,21 +1422,26 @@ func _apply_filter(search_key: String) -> void:
 	else:
 		_filter_text = search_key
 
-	_rebuild_filtered_order()
-	_scroll_container.scroll_vertical = 0
-
-	_keep_displayed_selection()
-
 	sort_column = &""
-
+	_rebuild_order()
+	_scroll_container.scroll_vertical = 0
+	_keep_displayed_selection()
 	_update_content_size()
 	queue_redraw()
+	_emit_state_signals()
 
 
-func _rebuild_filtered_order() -> void:
+## Filters and sorts the rows again.
+func _rebuild_order() -> void:
 	if _filtered_column != &"" and not get_column(_filtered_column):
 		clear_filter() # e.g. a restored filter on a column that was removed or hidden since
-	_order = _base_order.filter(_is_row_kept_by_filter)
+	var order := _base_order.filter(_is_row_kept_by_filter)
+	var comparator := _get_row_comparator()
+	if comparator.is_valid():
+		order.sort_custom(comparator)
+	if order != _order:
+		_order = order
+		_is_order_changed = true
 
 
 func _is_row_kept_by_filter(row: StringName) -> bool:
@@ -1414,12 +1455,6 @@ func _is_row_kept_by_filter(row: StringName) -> bool:
 		column,
 	)
 	return filter_key.to_lower().contains(_filter_text.to_lower())
-
-
-func _sort_order() -> void:
-	var comparator := _get_row_comparator()
-	if comparator.is_valid():
-		_order.sort_custom(comparator)
 
 
 ## Returns whether a row goes before another one in the current sort, or an invalid [Callable] if
@@ -1654,8 +1689,8 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
 				_handle_left_press(event)
-			MOUSE_BUTTON_RIGHT:
-				_handle_right_click(event.position)
+			MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
+				_handle_other_press(event.position, event.button_index)
 	else:
 		match event.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -1683,8 +1718,8 @@ func _handle_left_press(event: InputEventMouseButton) -> void:
 	_double_click_timer.start()
 
 	if m_pos.y < _header_height:
-		if not _filter_line_edit.visible:
-			_handle_header_click(m_pos)
+		if not _filter_line_edit.visible and not _handle_header_click(m_pos):
+			_emit_empty_click(m_pos, MOUSE_BUTTON_LEFT)
 	else:
 		var row_idx := _get_row_at_y(m_pos.y)
 		var col_idx := _get_col_at_x(m_pos.x)
@@ -1715,6 +1750,7 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 	var clicked_idx := _get_row_at_y(mouse_pos.y)
 	var clicked_col_idx := _get_col_at_x(mouse_pos.x)
 	if clicked_idx < 0 or clicked_col_idx == -1:
+		_emit_empty_click(mouse_pos, MOUSE_BUTTON_LEFT)
 		return
 
 	var clicked_row := _order[clicked_idx]
@@ -1730,30 +1766,46 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 	else:
 		_select_only(clicked_row)
 
-	cell_selected.emit(_active_row, _active_column)
 	_ensure_row_visible(_active_row)
 	_ensure_col_visible(_active_column)
-
-	if _selected_rows.size() > 1:
-		multiple_rows_selected.emit(get_selected_rows())
-
 	queue_redraw()
+	_emit_state_signals()
+	cell_clicked.emit(clicked_row, clicked_col, mouse_pos, MOUSE_BUTTON_LEFT)
 
 
-func _handle_right_click(mouse_pos: Vector2) -> void:
+## Handles a click with the right or middle button. A right click on a cell moves the active cell,
+## and selects its row unless it is already selected.
+func _handle_other_press(mouse_pos: Vector2, button_index: MouseButton) -> void:
 	if mouse_pos.y < _header_height:
-		_handle_header_right_click(mouse_pos)
+		var col_idx := _get_col_at_x(mouse_pos.x)
+		if col_idx == -1:
+			_emit_empty_click(mouse_pos, button_index)
+			return
+		_finish_cell_editing(false)
+		header_clicked.emit(_columns[col_idx].identifier, mouse_pos, button_index)
 		return
 
 	var clicked_idx := _get_row_at_y(mouse_pos.y)
 	var clicked_col_idx := _get_col_at_x(mouse_pos.x)
-	var clicked_row := _order[clicked_idx] if clicked_idx >= 0 else &""
-	var clicked_col := _columns[clicked_col_idx].identifier if clicked_col_idx >= 0 else &""
+	if clicked_idx < 0 or clicked_col_idx == -1:
+		_emit_empty_click(mouse_pos, button_index)
+		return
 
-	if _selected_rows.size() <= 1:
-		set_active_cell(clicked_row, clicked_col)
+	var clicked_row := _order[clicked_idx]
+	var clicked_col := _columns[clicked_col_idx].identifier
+	if button_index == MOUSE_BUTTON_RIGHT:
+		_active_row = clicked_row
+		_active_column = clicked_col
+		if not _selected_rows.has(clicked_row):
+			_select_only(clicked_row)
+		queue_redraw()
+		_emit_state_signals()
+	cell_clicked.emit(clicked_row, clicked_col, mouse_pos, button_index)
 
-	cell_right_selected.emit(clicked_row, clicked_col, get_global_mouse_position())
+
+func _emit_empty_click(mouse_pos: Vector2, button_index: MouseButton) -> void:
+	_emit_state_signals()
+	empty_clicked.emit(mouse_pos, button_index)
 
 
 func _handle_double_click(mouse_pos: Vector2) -> void:
@@ -1771,10 +1823,12 @@ func _handle_double_click(mouse_pos: Vector2) -> void:
 				and _active_row == row and _active_column == col
 			):
 				set_active_cell(row, col)
-			_start_cell_editing(row, col)
+			if not _start_cell_editing(row, col):
+				cell_activated.emit(row, col)
 
 
-func _handle_header_click(mouse_pos: Vector2) -> void:
+## Handles a left click in the header row. Returns [code]false[/code] if it is on empty space.
+func _handle_header_click(mouse_pos: Vector2) -> bool:
 	for col_idx in _columns.size():
 		var col_x := _get_col_x_pos(col_idx)
 		if (
@@ -1786,16 +1840,9 @@ func _handle_header_click(mouse_pos: Vector2) -> void:
 			if _get_sort_icon_col_at(mouse_pos) == col_idx:
 				sort_ascending = not sort_ascending if sort_column == col else true
 				ordering_data(col, sort_ascending)
-			header_left_clicked.emit(col)
-			break
-
-
-func _handle_header_right_click(mouse_pos: Vector2) -> void:
-	var col_idx := _get_col_at_x(mouse_pos.x)
-	if col_idx == -1:
-		return
-	_finish_cell_editing(false)
-	header_right_clicked.emit(_columns[col_idx].identifier)
+			header_clicked.emit(col, mouse_pos, MOUSE_BUTTON_LEFT)
+			return true
+	return _mouse_over_divider >= 0 or _get_col_at_x(mouse_pos.x) != -1
 
 
 func _handle_header_double_click(mouse_pos: Vector2) -> void:
@@ -1820,15 +1867,17 @@ func _handle_key_input(event: InputEventKey) -> void:
 	if event.is_action_pressed(&"ui_accept"):
 		if not is_any_cell_active:
 			return
-		if not _dispatch_cell_input(event, _active_row, _active_column):
-			_start_cell_editing(_active_row, _active_column)
+		if (
+			not _dispatch_cell_input(event, _active_row, _active_column)
+			and not _start_cell_editing(_active_row, _active_column)
+		):
+			cell_activated.emit(_active_row, _active_column)
 
 	# SELECT ALL ROWS
 	elif event.is_action_pressed(&"ui_text_select_all"):
 		if _order.is_empty() or select_mode != SelectMode.SELECT_MULTI:
 			return
 		select_all()
-		multiple_rows_selected.emit(get_selected_rows())
 
 	# UNSELECT
 	elif event.is_action_pressed(&"ui_cancel"):
@@ -1844,7 +1893,6 @@ func _handle_key_input(event: InputEventKey) -> void:
 			_select_only(_active_row)
 		else:
 			_toggle_row_selection(_active_row)
-		cell_selected.emit(_active_row, _active_column)
 
 	# NAVIGATE TO FIRST ROW
 	elif event.is_action_pressed(&"ui_home"):
@@ -1919,7 +1967,6 @@ func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> v
 		else &""
 	)
 	var old_row := _active_row
-	var old_col := _active_column
 
 	_active_row = new_row
 	_active_column = new_col
@@ -1933,8 +1980,6 @@ func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> v
 			)
 		if _active_row != &"":
 			_select_range(_anchor_row, _active_row)
-			if _selected_rows.size() > 1:
-				multiple_rows_selected.emit(get_selected_rows())
 	elif key_event.is_command_or_control_pressed():
 		pass
 	else:
@@ -1944,15 +1989,13 @@ func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> v
 		_ensure_row_visible(_active_row)
 		_ensure_col_visible(_active_column)
 
-	if old_row != _active_row or old_col != _active_column:
-		cell_selected.emit(_active_row, _active_column)
-
 
 ## Selects [param row] only, if [member select_mode] allows it, and makes it the anchor.
 func _select_only(row: StringName) -> void:
-	_selected_rows.clear()
+	var selection: Dictionary[StringName, bool] = { }
 	if row != &"" and select_mode != SelectMode.SELECT_NONE:
-		_selected_rows[row] = true
+		selection[row] = true
+	_replace_selection(selection)
 	_anchor_row = row
 
 
@@ -1960,9 +2003,10 @@ func _select_only(row: StringName) -> void:
 func _select_range(from_row: StringName, to_row: StringName) -> void:
 	var from_idx := _order.find(from_row)
 	var to_idx := _order.find(to_row)
-	_selected_rows.clear()
+	var selection: Dictionary[StringName, bool] = { }
 	for i in range(maxi(mini(from_idx, to_idx), 0), maxi(from_idx, to_idx) + 1):
-		_selected_rows[_order[i]] = true
+		selection[_order[i]] = true
+	_replace_selection(selection)
 
 
 func _toggle_row_selection(row: StringName) -> void:
@@ -1970,6 +2014,7 @@ func _toggle_row_selection(row: StringName) -> void:
 		_selected_rows.erase(row)
 	else:
 		_selected_rows[row] = true
+	_is_selection_changed = true
 	_anchor_row = row
 
 
@@ -1979,11 +2024,40 @@ func _keep_displayed_selection() -> void:
 	for row: StringName in _selected_rows.keys():
 		if not displayed_rows.has(row):
 			_selected_rows.erase(row)
+			_is_selection_changed = true
 	if not displayed_rows.has(_active_row):
 		_active_row = &""
 		_active_column = &""
 	if not displayed_rows.has(_anchor_row):
 		_anchor_row = &""
+
+
+func _replace_selection(selection: Dictionary[StringName, bool]) -> void:
+	if selection.size() == _selected_rows.size():
+		var is_unchanged := true
+		for row in selection:
+			if not _selected_rows.has(row):
+				is_unchanged = false
+				break
+		if is_unchanged:
+			return
+	_selected_rows = selection
+	_is_selection_changed = true
+
+
+## Emits the signals of the changes to the displayed rows, the selection and the active cell since
+## the last call.
+func _emit_state_signals() -> void:
+	if _is_order_changed:
+		_is_order_changed = false
+		displayed_rows_changed.emit()
+	if _is_selection_changed:
+		_is_selection_changed = false
+		selection_changed.emit()
+	if _active_row != _signaled_active_row or _active_column != _signaled_active_column:
+		_signaled_active_row = _active_row
+		_signaled_active_column = _active_column
+		active_cell_changed.emit(_active_row, _active_column)
 
 
 func _get_displayed_row_set() -> Dictionary[StringName, bool]:
@@ -2035,8 +2109,6 @@ func _dispatch_cell_input(event: InputEvent, row: StringName, col: StringName) -
 			_live_edit_col = col
 			_live_edit_start_value = cell_value
 		_live_edit_state = result.get(&"state", state)
-		if result.has(&"value"):
-			progress_changed.emit(row, col, result[&"value"])
 
 	queue_redraw()
 	return true
