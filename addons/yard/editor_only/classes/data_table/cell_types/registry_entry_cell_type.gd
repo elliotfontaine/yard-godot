@@ -21,35 +21,21 @@ static func draw_cell(
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
 	var text := value as String
 	if not text:
 		return
-	var font := resolve_font(column, style.font)
-	var ampersand_width := font \
-			.get_string_size(RIGHTWARDS_ARROW, HORIZONTAL_ALIGNMENT_LEFT, -1, style.font_size) \
-			.x
-	var ampersand_color: Color = canvas.get_theme_color(&"readonly_color", &"EditorProperty")
-	var x_margin: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_LEFT)
-	var text_rect := rect.grow_side(SIDE_LEFT, -(ampersand_width + x_margin))
-	draw_text(
-		canvas,
-		rect,
-		RIGHTWARDS_ARROW,
-		font,
-		style.font_size,
-		column.h_alignment,
-		ampersand_color,
-	)
-	draw_text(
-		canvas,
-		text_rect,
+	var font := resolve_font(column)
+	var arrow_color: Color = canvas.get_theme_color(&"readonly_color", &"EditorProperty")
+	var arrow_rect := column.draw_text(rect, RIGHTWARDS_ARROW, arrow_color, font)
+	if not arrow_rect.has_area():
+		return
+	var gap := column.get_table().cell_margin
+	column.draw_text(
+		rect.grow_side(SIDE_LEFT, rect.position.x - arrow_rect.end.x - gap),
 		text,
+		resolve_text_color(column, _hashed_color(text)),
 		font,
-		style.font_size,
-		column.h_alignment,
-		resolve_text_color(column, style, _hashed_color(text)),
 	)
 
 

@@ -189,6 +189,11 @@ var font: Font:
 var font_size: int:
 	get:
 		return 0
+## Horizontal space between the edges of a cell and its content, in pixels. Read-only: to change
+## it, override the [code]cell_margin[/code] theme item.
+var cell_margin: int:
+	get:
+		return 0
 
 
 #region Columns

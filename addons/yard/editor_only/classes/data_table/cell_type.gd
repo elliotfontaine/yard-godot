@@ -14,13 +14,6 @@ extends RefCounted
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const Compat := Namespace.Compat
 const ColumnConfig := Namespace.ColumnConfig
-const CellStyle := Namespace.CellStyle
-
-const H_ALIGNMENT_MARGINS = {
-	HORIZONTAL_ALIGNMENT_LEFT: 5,
-	HORIZONTAL_ALIGNMENT_CENTER: 0,
-	HORIZONTAL_ALIGNMENT_RIGHT: -5,
-}
 
 
 static func matches(_column: ColumnConfig) -> bool:
@@ -28,61 +21,16 @@ static func matches(_column: ColumnConfig) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
 	var text := str(value) if value != null else ""
-	draw_text(
-		canvas,
-		rect,
-		text,
-		resolve_font(column, style.font),
-		style.font_size,
-		column.h_alignment,
-		resolve_text_color(column, style),
-	)
+	column.draw_text(rect, text, resolve_text_color(column), resolve_font(column))
 
 
-static func draw_text(
-	canvas: CanvasItem,
-	rect: Rect2,
-	text: String,
-	font: Font,
-	font_size: int,
-	h_align: HorizontalAlignment,
-	color: Color,
-) -> void:
-	var line := TextLine.new()
-	var x_margin: int = H_ALIGNMENT_MARGINS.get(h_align)
-	var width := rect.size.x - absf(x_margin)
-	var ellipsis_width := font \
-			.get_string_size(line.ellipsis_char, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size) \
-			.x
-
-	if width < ellipsis_width:
-		return
-
-	line.add_string(text, font, font_size)
-	line.width = width
-	line.alignment = h_align
-
-	if Compat.is_engine_version_equal_or_newer(4, 6):
-		var TRIM_ELLIPSIS_FORCE := ClassDB.class_get_integer_constant(
-			&"TextServer",
-			&"OVERRUN_TRIM_ELLIPSIS_FORCE",
-		)
-		line.text_overrun_behavior = TRIM_ELLIPSIS_FORCE as TextServer.OverrunBehavior
-	else:
-		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-
-	var baseline_y := get_text_baseline_y(font, font_size, rect.position.y, rect.size.y)
-	var top_y := baseline_y - line.get_line_ascent()
-	line.draw(canvas.get_canvas_item(), Vector2(rect.position.x + x_margin, top_y), color)
-
-
+## The baseline that centers text vertically in a rect, the same whatever the text.
 static func get_text_baseline_y(
 	font: Font,
 	font_size: int,
@@ -96,22 +44,22 @@ static func get_text_baseline_y(
 	return cell_y + (cell_height + ascent - descent) / 2.0
 
 
-static func resolve_font(column: ColumnConfig, fallback_font: Font) -> Font:
+## The custom font of the column, else [param fallback_font]. Null means the font of the table.
+static func resolve_font(column: ColumnConfig, fallback_font: Font = null) -> Font:
 	return column.custom_font if column.custom_font else fallback_font
 
 
-static func resolve_text_color(
-	column: ColumnConfig,
-	style: CellStyle,
-	override: Color = Color.TRANSPARENT,
-) -> Color:
+## The color of the text of a cell: the read-only color of the table if the column is read-only,
+## else [param override], else the custom color of the column. Transparent otherwise, for the color
+## that ColumnConfig.draw_text() picks.
+static func resolve_text_color(column: ColumnConfig, override := Color.TRANSPARENT) -> Color:
 	if column.read_only:
-		return style.readonly_font_color
-	if override != Color.TRANSPARENT:
+		return column.get_table().font_readonly_color
+	if override.a > 0.0:
 		return override
 	if column.custom_font_color:
 		return column.custom_font_color
-	return style.default_font_color
+	return Color.TRANSPARENT
 
 
 # Editing: stateless factory. create_editor builds a fresh Node each time,
@@ -156,7 +104,6 @@ static func handle_input(
 	_rect: Rect2,
 	_value: Variant,
 	_column: ColumnConfig,
-	_style: CellStyle,
 	_state: Dictionary,
 ) -> Dictionary:
 	return { }

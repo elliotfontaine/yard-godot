@@ -18,23 +18,16 @@ static func draw_cell(
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
-	var text := value as String
-	var font := resolve_font(column, style.font)
-	var ampersand_width := font \
-			.get_string_size(AMPERSAND_CHAR, HORIZONTAL_ALIGNMENT_LEFT, -1, style.font_size) \
-			.x
 	var ampersand_color: Color = canvas.get_theme_color(&"readonly_color", &"EditorProperty")
-	var x_margin: int = H_ALIGNMENT_MARGINS.get(HORIZONTAL_ALIGNMENT_LEFT)
-	var text_rect := rect.grow_side(SIDE_LEFT, -(ampersand_width + x_margin / 2.0))
-	draw_text(
-		canvas,
+	var ampersand_rect := column.draw_text(
 		rect,
 		AMPERSAND_CHAR,
-		font,
-		style.font_size,
-		column.h_alignment,
 		ampersand_color,
+		resolve_font(column),
 	)
-	draw_text_or_placeholder(canvas, text_rect, text, column, style)
+	if not ampersand_rect.has_area():
+		return
+	var gap := column.get_table().cell_margin / 2.0
+	var text_rect := rect.grow_side(SIDE_LEFT, rect.position.x - ampersand_rect.end.x - gap)
+	draw_text_or_placeholder(canvas, text_rect, value as String, column)

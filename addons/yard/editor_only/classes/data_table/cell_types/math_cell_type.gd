@@ -53,32 +53,32 @@ static func draw_cell(
 	rect: Rect2,
 	value: Variant,
 	column: ColumnConfig,
-	style: CellStyle,
 ) -> void:
 	var components := get_components(value, column)
 	var labels := get_labels(column)
-	var font := resolve_font(column, style.font)
+	var font := resolve_font(column)
+	var margin := column.get_table().cell_margin
 	for i: int in components.size():
 		var slot := _get_slot_rect(rect, i, components.size())
-		var label: String = labels[i]
-		draw_text(
-			canvas,
+		if i > 0:
+			slot = slot.grow_side(SIDE_LEFT, -margin)
+		var label_rect := column.draw_text(
 			slot,
-			label,
+			labels[i],
+			resolve_text_color(column, _get_label_color(canvas, column, i)),
 			font,
-			style.font_size,
 			HORIZONTAL_ALIGNMENT_LEFT,
-			resolve_text_color(column, style, _get_label_color(canvas, column, i)),
 		)
+		if not label_rect.has_area():
+			continue
 		draw_number_with_suffix(
-			canvas,
-			slot.grow_side(SIDE_LEFT, -_get_label_width(label, font, style.font_size)),
+			column,
+			slot.grow_side(SIDE_LEFT, slot.position.x - label_rect.end.x - margin),
 			format_component(components[i], column),
 			get_component_suffix(column, i),
+			resolve_text_color(column),
 			font,
-			style.font_size,
 			HORIZONTAL_ALIGNMENT_LEFT,
-			resolve_text_color(column, style),
 		)
 
 
@@ -159,12 +159,6 @@ static func _get_label_color(canvas: CanvasItem, column: ColumnConfig, index: in
 	var axis: String = COMPONENT_AXES[column.type].values()[index]
 	var axis_color: Color = canvas.get_theme_color(StringName("property_color_" + axis), &"Editor")
 	return axis_color * Color(1, 1, 1, 0.5)
-
-
-## Horizontal space a label takes at the start of its slot, left margin included.
-static func _get_label_width(label: String, font: Font, font_size: int) -> float:
-	var x_margin: int = H_ALIGNMENT_MARGINS[HORIZONTAL_ALIGNMENT_LEFT]
-	return x_margin + font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
 static func _get_slot_rect(rect: Rect2, index: int, count: int) -> Rect2:
