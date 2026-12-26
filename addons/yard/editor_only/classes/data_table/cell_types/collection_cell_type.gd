@@ -5,7 +5,7 @@
 extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## Array/Dictionary columns. display-only: no custom editor.
 
-const EnumCellType := Namespace.EnumCellType
+const EnumColumn := Namespace.EnumColumn
 const ResourceCellType := Namespace.ResourceCellType
 
 const ARRAY_TYPES := [
@@ -114,14 +114,14 @@ static func _get_dict_value_hint_part(column: PropertyColumn) -> String:
 static func _get_values_map(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(
 		&"enum_values_map",
-		EnumCellType.parse_enum_hint_string.bind(_get_enum_value_hint_string(column)),
+		EnumColumn.parse_enum_hint_string.bind(_get_enum_value_hint_string(column)),
 	)
 
 
 static func _get_keys_map(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(
 		&"enum_keys_map",
-		EnumCellType.parse_enum_hint_string.bind(_get_enum_key_hint_string(column)),
+		EnumColumn.parse_enum_hint_string.bind(_get_enum_key_hint_string(column)),
 	)
 
 

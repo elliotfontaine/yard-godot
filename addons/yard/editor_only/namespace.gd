@@ -100,30 +100,27 @@ const BooleanColumn := preload(
 const ColorColumn := preload(
 	"res://addons/yard/editor_only/classes/property_columns/color_column.gd"
 )
+const PopupMenuColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/popup_menu_column.gd"
+)
+const EnumColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/enum_column.gd"
+)
+const InputNameColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/input_name_column.gd"
+)
+const RegistryEntryColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/registry_entry_column.gd"
+)
+const BitFlagsColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/bitflags_column.gd"
+)
 const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
-const TextCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_type.gd"
-)
-const StringCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/string_cell_type.gd"
-)
 const ResourceCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/resource_cell_type.gd"
 )
 const PathCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/path_cell_type.gd"
-)
-const EnumCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/enum_cell_type.gd"
-)
-const InputNameCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/input_name_cell_type.gd"
-)
-const BitFlagsCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/bitflags_cell_type.gd"
-)
-const RegistryEntryCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/registry_entry_cell_type.gd"
 )
 const CollectionCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/collection_cell_type.gd"

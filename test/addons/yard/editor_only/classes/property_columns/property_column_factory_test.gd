@@ -21,10 +21,10 @@ const RangeColumn := Namespace.RangeColumn
 const ColorColumn := Namespace.ColorColumn
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
-const EnumCellType := Namespace.EnumCellType
-const InputNameCellType := Namespace.InputNameCellType
-const BitFlagsCellType := Namespace.BitFlagsCellType
-const RegistryEntryCellType := Namespace.RegistryEntryCellType
+const EnumColumn := Namespace.EnumColumn
+const InputNameColumn := Namespace.InputNameColumn
+const BitFlagsColumn := Namespace.BitFlagsColumn
+const RegistryEntryColumn := Namespace.RegistryEntryColumn
 const CollectionCellType := Namespace.CollectionCellType
 
 # Custom hints have no PropertyHint member.
@@ -32,7 +32,7 @@ const CollectionCellType := Namespace.CollectionCellType
 const REGISTRY_HINT := Registry.PROPERTY_HINT_CUSTOM as PropertyHint
 # Not a PropertyHint member in Godot 4.4.
 @warning_ignore("int_as_enum_without_match")
-const INPUT_NAME_HINT := InputNameCellType.PROPERTY_HINT_INPUT_NAME as PropertyHint
+const INPUT_NAME_HINT := InputNameColumn.PROPERTY_HINT_INPUT_NAME as PropertyHint
 
 
 func _column(
@@ -83,17 +83,17 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 		[_column(TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), ResourceCellType],
 		[_column(TYPE_STRING, PROPERTY_HINT_FILE, "*.png"), PathCellType],
 		[_column(TYPE_STRING, PROPERTY_HINT_DIR), PathCellType],
-		[_column(TYPE_STRING_NAME, REGISTRY_HINT, "res://registry.tres"), RegistryEntryCellType],
-		[_column(TYPE_STRING, REGISTRY_HINT, "res://registry.tres"), RegistryEntryCellType],
-		[_column(TYPE_INT, PROPERTY_HINT_ENUM, "Low,High"), EnumCellType],
-		[_column(TYPE_STRING, PROPERTY_HINT_ENUM, "red,green"), EnumCellType],
-		[_column(TYPE_STRING_NAME, PROPERTY_HINT_ENUM_SUGGESTION, "a,b"), EnumCellType],
-		[_column(TYPE_STRING, INPUT_NAME_HINT), InputNameCellType],
-		[_column(TYPE_STRING_NAME, INPUT_NAME_HINT, "show_builtin"), InputNameCellType],
-		[_column(TYPE_INT, PROPERTY_HINT_FLAGS, "A,B,C"), BitFlagsCellType],
-		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_2D_PHYSICS), BitFlagsCellType],
-		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_3D_RENDER), BitFlagsCellType],
-		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_AVOIDANCE), BitFlagsCellType],
+		[_column(TYPE_STRING_NAME, REGISTRY_HINT, "res://registry.tres"), RegistryEntryColumn],
+		[_column(TYPE_STRING, REGISTRY_HINT, "res://registry.tres"), RegistryEntryColumn],
+		[_column(TYPE_INT, PROPERTY_HINT_ENUM, "Low,High"), EnumColumn],
+		[_column(TYPE_STRING, PROPERTY_HINT_ENUM, "red,green"), EnumColumn],
+		[_column(TYPE_STRING_NAME, PROPERTY_HINT_ENUM_SUGGESTION, "a,b"), EnumColumn],
+		[_column(TYPE_STRING, INPUT_NAME_HINT), InputNameColumn],
+		[_column(TYPE_STRING_NAME, INPUT_NAME_HINT, "show_builtin"), InputNameColumn],
+		[_column(TYPE_INT, PROPERTY_HINT_FLAGS, "A,B,C"), BitFlagsColumn],
+		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_2D_PHYSICS), BitFlagsColumn],
+		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_3D_RENDER), BitFlagsColumn],
+		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_AVOIDANCE), BitFlagsColumn],
 		[_column(TYPE_ARRAY), CollectionCellType],
 		[_column(TYPE_PACKED_STRING_ARRAY), CollectionCellType],
 		[_column(TYPE_DICTIONARY), CollectionCellType],
