@@ -71,9 +71,9 @@ leaves it out of Asset Library downloads.
 
 ### Phase 1: theme (2 to 3 commits)
 
-- [ ] Replace `CellStyle` with theme items, falling back to the `Tree` items. `draw_text()` and
+- [x] Replace `CellStyle` with theme items, falling back to the `Tree` items. `draw_text()` and
   `draw_icon()` take their final form.
-- [ ] Move the editor's look (`EditorThemeUtils`, `EditorFonts`, editor settings) into
+- [x] Move the editor's look (`EditorThemeUtils`, `EditorFonts`, editor settings) into
   `RegistryTableView`, which applies theme overrides or a `Theme`.
 
 ### Phase 2: table API (5 to 6 commits)
@@ -143,3 +143,36 @@ What a phase found that the next ones need.
   the same time break each other's `RegistryIO` tests.
 - Running `registry_table_view_test.gd` alone prints two `Parse Error: Busy` for
   `registry_editor.tscn` before the tests start. It did before phase 0, and a full run doesn't.
+
+### Phase 1
+
+- Real theme overrides work: `_get_property_list()` lists them like those of a native control, and
+  a scene saves only the ones that are set.
+- The editor's look moved into `RegistryTableView` in the same commit as the theme items: as long
+  as the table themed itself, its own overrides hid the theme in editor mode. The view applies it
+  again 3 seconds after a theme or scale setting changes, once the editor has rebuilt its theme.
+- `draw_text()` and `draw_icon()` are methods of `ColumnConfig`, in their final form. They call
+  private methods of the table, which draw nothing unless the table is drawing a cell of that
+  column. `get_table()` uses the instance ID that `set_columns()` gives each column.
+- Content keeps `cell_margin` at the edges of the cell only: a rect inside the cell isn't shrunk.
+  Cell types that split a cell (number and suffix, vector components, bit flags, thumbnails, the
+  `&` of string names, the arrow of registry entries) leave their own gaps, in multiples of
+  `cell_margin`. Right-aligned text now ends one margin from the edge instead of two, and long
+  left-aligned text stops one margin before it.
+- The spec gained `DataTable.cell_margin`, which columns need for those gaps. `draw_text()` and
+  `draw_icon()` return an empty rect when they draw nothing, and `draw_icon()` keeps the margins.
+- `draw_icon()` with a texture filter draws on a canvas item of its own, one per filter and per
+  area (frozen cells or scrollable cells), clipped to that area. These canvas items draw over
+  everything the table draws.
+- For phase 2: the table paints over cells instead of clipping them, while the spec says drawing
+  is clipped to the visible part of the column. Without a `row` style, which the `Tree` fallback
+  doesn't give, scrolled cells show under the frozen columns. Drawing the scrollable cells on the
+  content control of the `ScrollContainer`, which clips it, and passing that control as `canvas`,
+  would fix it.
+- Until phase 3, cell types reach the thumbnail cache through `get_table()`, and read the theme
+  items of other types (`CheckBox`, `Editor`, `CodeEdit`, `EditorIcons`) themselves.
+- `draw_text()` grays the text of read-only columns only: `_is_cell_editable()` comes with phase 3.
+  A number drawn in the default color gets its suffix in `font_color`, even in a selected row.
+  Phase 3 columns can use `is_row_selected()` instead.
+- Private members keep a single underscore in the current files, like the existing ones.
+- The leaks reported at exit are the same as before phase 1, in game and editor mode.
