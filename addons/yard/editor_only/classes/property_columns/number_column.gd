@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2025-2026, Elliot Fontaine <yard-godot@elliotfontaine.anonaddy.com>
+# SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
+#
+# SPDX-License-Identifier: MIT
+
+@tool
+extends "res://addons/yard/editor_only/classes/property_columns/numeric_column.gd"
+## Integer and float columns, edited as text in a LineEdit.
+
+
+static func matches(column: PropertyColumn) -> bool:
+	return column.type in [TYPE_INT, TYPE_FLOAT]
+
+
+func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+	if value == null:
+		return
+	draw_number_with_suffix(
+		rect,
+		get_number_text(value),
+		get_suffix(),
+		resolve_text_color(),
+		resolve_font(),
+	)
+
+
+func _get_sort_key(value: Variant) -> Variant:
+	return float(value)
+
+
+func has_editor() -> bool:
+	return true
+
+
+func _create_editor(_row: StringName, value: Variant) -> Node:
+	return _create_line_edit(get_number_text(value))
+
+
+## Text that isn't a number stands for none, so the edit is canceled.
+func parse_editor_text(text: String) -> Variant:
+	if not text.is_valid_float():
+		return null
+	return type_convert(from_displayed_number(snap_number(text.to_float())), type)
+
+
+## A number as its cell and its editor show it: floats with as many decimals as their step has, in
+## degrees for radians shown as degrees.
+func get_number_text(value: Variant) -> String:
+	if value == null:
+		return ""
+	if type == TYPE_FLOAT:
+		return format_number(to_displayed_number(value))
+	return str(value)

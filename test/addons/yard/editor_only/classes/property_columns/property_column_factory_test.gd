@@ -13,11 +13,11 @@ const CellType := Namespace.CellType
 const StringColumn := Namespace.StringColumn
 const StringNameColumn := Namespace.StringNameColumn
 const MultilineColumn := Namespace.MultilineColumn
-const NumberCellType := Namespace.NumberCellType
+const NumberColumn := Namespace.NumberColumn
 const VectorCellType := Namespace.VectorCellType
 const MathCellType := Namespace.MathCellType
 const BooleanCellType := Namespace.BooleanCellType
-const RangeCellType := Namespace.RangeCellType
+const RangeColumn := Namespace.RangeColumn
 const ColorCellType := Namespace.ColorCellType
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
@@ -76,8 +76,8 @@ func test_create_column_copies_the_property() -> void:
 
 func test_create_column_picks_the_most_specific_cell_type() -> void:
 	var expected_cell_types: Array[Array] = [
-		[_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10"), RangeCellType],
-		[_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1"), RangeCellType],
+		[_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10"), RangeColumn],
+		[_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1"), RangeColumn],
 		[_column(TYPE_BOOL), BooleanCellType],
 		[_column(TYPE_COLOR), ColorCellType],
 		[_column(TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), ResourceCellType],
@@ -100,8 +100,8 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 		[_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), MultilineColumn],
 		[_column(TYPE_STRING_NAME), StringNameColumn],
 		[_column(TYPE_STRING), StringColumn],
-		[_column(TYPE_INT), NumberCellType],
-		[_column(TYPE_FLOAT), NumberCellType],
+		[_column(TYPE_INT), NumberColumn],
+		[_column(TYPE_FLOAT), NumberColumn],
 		[_column(TYPE_VECTOR2), VectorCellType],
 		[_column(TYPE_VECTOR4I), VectorCellType],
 		[_column(TYPE_RECT2), VectorCellType],
@@ -125,9 +125,9 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 
 func test_enum_suggestion_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, PROPERTY_HINT_ENUM_SUGGESTION, "1,2")
-	assert_object(_get_handler(column)).is_same(NumberCellType)
+	assert_object(_get_handler(column)).is_same(NumberColumn)
 
 
 func test_input_name_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, INPUT_NAME_HINT)
-	assert_object(_get_handler(column)).is_same(NumberCellType)
+	assert_object(_get_handler(column)).is_same(NumberColumn)

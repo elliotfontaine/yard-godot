@@ -7,8 +7,6 @@
 extends "res://addons/yard/editor_only/classes/property_columns/text_column.gd"
 ## String columns.
 
-const PropertyColumn := Namespace.PropertyColumn
-
 
 static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_STRING

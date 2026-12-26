@@ -8,6 +8,8 @@ extends "res://addons/yard/editor_only/classes/property_columns/property_column.
 ## Base class of the columns edited as a line of text, strings and string names. An empty cell shows
 ## the placeholder of the property, as in the inspector.
 
+const PropertyColumn := Namespace.PropertyColumn
+
 
 func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
 	draw_text_or_placeholder(rect, str(value) if value != null else "")

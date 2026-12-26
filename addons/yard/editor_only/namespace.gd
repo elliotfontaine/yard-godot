@@ -79,6 +79,15 @@ const StringNameColumn := preload(
 const MultilineColumn := preload(
 	"res://addons/yard/editor_only/classes/property_columns/multiline_column.gd"
 )
+const NumericColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/numeric_column.gd"
+)
+const NumberColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/number_column.gd"
+)
+const RangeColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/range_column.gd"
+)
 const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
 const TextCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_type.gd"
@@ -89,9 +98,6 @@ const StringCellType := preload(
 const NumericCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"
 )
-const NumberCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/number_cell_type.gd"
-)
 const MathCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/math_cell_type.gd"
 )
@@ -100,9 +106,6 @@ const VectorCellType := preload(
 )
 const BooleanCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/boolean_cell_type.gd"
-)
-const RangeCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/range_cell_type.gd"
 )
 const ColorCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/color_cell_type.gd"
