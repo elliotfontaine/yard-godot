@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-extends "res://addons/yard/editor_only/classes/data_table/data_table_column.gd"
+extends "./data_table_column.gd"
 ## A [DataTable] column that displays textures.
 ##
 ## Each [Texture2D] value is scaled to fit its cell, with its aspect ratio kept, and placed

@@ -472,6 +472,7 @@ func _apply_editor_theme_to_table() -> void:
 		root.get_theme_color(&"dark_color_1", &"Editor").darkened(0.4),
 	)
 	data_table.add_theme_icon_override(&"sort_arrow", root.get_theme_icon(&"Sort", &"EditorIcons"))
+	data_table.add_theme_icon_override(&"filter", root.get_theme_icon(&"Search", &"EditorIcons"))
 	data_table.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
 	data_table.add_theme_stylebox_override(&"focus", StyleBoxEmpty.new())
 	data_table.add_theme_stylebox_override(&"header", header_style)
