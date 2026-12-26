@@ -40,7 +40,8 @@ extends Resource
 ##         commit_edit(new_value)
 ##     return true
 ## [/codeblock]
-## [b]Note:[/b] A [DataTableColumn] instance should not be used across multiple [DataTable] nodes.
+## [b]Note:[/b] A column can only be in one [DataTable] at a time: adding it to a second table fails
+## with an error. To reuse a column, add a copy made with [method Resource.duplicate].
 ## [br][br]
 ## [b]Note:[/b] Scripts extending this class need the [annotation @GDScript.@tool] annotation for
 ## their cells to be drawn in the editor.
@@ -71,10 +72,12 @@ extends Resource
 @export var expand_ratio: float = 1.0
 
 
-## Creates a column with the given ID and title.
+## Creates a column with the given ID and title. The column is local to the scene (see
+## [member Resource.resource_local_to_scene]), so each instance of a scene gets its own columns.
 func _init(p_id: StringName = &"", p_title: String = "") -> void:
 	id = p_id
 	title = p_title
+	resource_local_to_scene = true
 
 
 #region Virtual methods
