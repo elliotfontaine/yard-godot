@@ -56,7 +56,7 @@ func test_shows_the_properties_of_every_entry(
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
 	var column_ids: Array[StringName] = []
-	for column: Namespace.DataTableColumn in _view.data_table.get_all_columns():
+	for column: Namespace.DataTableColumn in _view.data_table.columns:
 		column_ids.append(column.id)
 	assert_array(column_ids).contains(
 		[RegistryTableView.STRINGID_COLUMN, RegistryTableView.UID_COLUMN, &"price", &"kind"],
@@ -73,7 +73,7 @@ func test_clearing_the_registry_empties_the_table(
 ) -> void:
 	_view.current_registry = null
 	assert_array(_view.data_table.get_displayed_rows()).is_empty()
-	assert_array(_view.data_table.get_all_columns()).is_empty()
+	assert_array(_view.data_table.columns).is_empty()
 
 
 @warning_ignore("unused_parameter")

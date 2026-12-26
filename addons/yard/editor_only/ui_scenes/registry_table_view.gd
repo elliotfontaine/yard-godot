@@ -240,7 +240,7 @@ func update_view() -> void:
 	if not current_registry:
 		footer.toggle_add_entry_fields(false)
 		subresource_bar.visible = false
-		data_table.set_columns([])
+		data_table.columns = []
 		data_table.clear_rows()
 		return
 
@@ -741,9 +741,8 @@ func _update_root_view() -> void:
 			entry_data.merge(get_resource_row_data(null, _root_properties_column_info))
 		rows[string_id] = entry_data
 
-	data_table.set_columns(_build_columns(_root_properties_column_info, true))
-
-	for column: DataTableColumn in data_table.get_all_columns():
+	var columns := _build_columns(_root_properties_column_info, true)
+	for column in columns:
 		match column.id:
 			UID_COLUMN:
 				column.width = current_cache_data.uid_column_width
@@ -753,6 +752,7 @@ func _update_root_view() -> void:
 				var width_key := _cache_key(column.id)
 				if current_cache_data.property_columns_widths.has(width_key):
 					column.width = current_cache_data.property_columns_widths[width_key]
+	data_table.columns = columns
 
 	# Keeps the active cell and the selection of the rows that still exist, and sorts the rows.
 	data_table.set_rows(rows)
@@ -787,15 +787,15 @@ func _update_subresource_view() -> void:
 		entry_data.merge(get_resource_row_data(row_data[&"resource"], frame.columns_info))
 		rows[row_id] = entry_data
 
-	data_table.set_columns(_build_columns(frame.columns_info, false))
-
-	for column: DataTableColumn in data_table.get_all_columns():
+	var columns := _build_columns(frame.columns_info, false)
+	for column in columns:
 		if column.id == STRINGID_COLUMN:
 			column.width = current_cache_data.string_id_column_width
 		else:
 			var width_key := _cache_key(column.id)
 			if current_cache_data.property_columns_widths.has(width_key):
 				column.width = current_cache_data.property_columns_widths[width_key]
+	data_table.columns = columns
 
 	data_table.set_rows(rows)
 
