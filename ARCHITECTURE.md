@@ -26,7 +26,8 @@ addons/yard/
     editor_context_menu_plugin.gd
     editor_export_plugin.gd
     ui_scenes/               # Editor tab UI (scenes + scripts)
-    classes/                 # Utility classes (DataTable, ClassUtils, Compat, FuzzySearch, cache...)
+    classes/                 # Utility classes (ClassUtils, Compat, FuzzySearch, property columns...)
+    lib/                     # Standalone libraries that YARD carries (DataTable)
     assets/                  # Editor icons and images
     locale/                  # Translations (.po / .pot)
     shortcuts/               # Shortcut resources
@@ -66,6 +67,18 @@ const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
 
 Do not declare `class_name` on editor-only scripts. This avoids polluting Godot's user-facing class database.
 
+The libraries under `lib/` are the exception to these imports: see below.
+
+## Standalone libraries in `lib/`
+
+`editor_only/lib/` holds libraries that YARD uses but that don't depend on it, such as `DataTable` in `lib/data_table/`. Each one is a folder that would work if copied into another project, at runtime as well as in the editor:
+
+- Its scripts preload each other by paths relative to their folder (`preload("./data_table_column.gd")`), and never `namespace.gd`. YARD still imports them through `namespace.gd`.
+- They reference nothing of YARD (`Registry`, `ClassUtils`...) nor of the editor (`EditorInterface`, editor icons...). YARD applies the editor's look from the outside, as `RegistryTableView` does with theme overrides on the table.
+- Like the rest of `editor_only/`, they declare no `class_name`.
+
+For `DataTable`, `data_table_independence_test.gd` checks the first two rules.
+
 ## UI layer architecture
 
 The core display loosely follows the [Model-View-Adapter](https://en.wikipedia.org/wiki/Model%E2%80%93view%E2%80%93adapter) pattern:
@@ -74,9 +87,9 @@ The core display loosely follows the [Model-View-Adapter](https://en.wikipedia.o
 - **Adapter**: `RegistryTableView` — translates registry entries into rows and column
   configs, and calls `RegistryIO` when a cell is edited. This is where most
   registry-specific UI logic lives.
-- **View**: `DataTable` — a generic spreadsheet. Each row has a `StringName` ID and
-  maps column IDs to `Variant` values. It has no knowledge of `Registry` or any
-  YARD-specific logic. Keep it that way.
+- **View**: `DataTable` — a generic spreadsheet, in `lib/data_table/`. Each row has a
+  `StringName` ID and maps column IDs to `Variant` values. It has no knowledge of
+  `Registry` or any YARD-specific logic. Keep it that way.
 
 `RegistryEditor` sits above this as an application shell: it manages which
 registries are open, handles file operations (open, close, recent), and owns the top
