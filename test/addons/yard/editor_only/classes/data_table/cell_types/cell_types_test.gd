@@ -11,8 +11,6 @@ const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const PropertyColumn := Namespace.PropertyColumn
 const CellType := Namespace.CellType
-const BooleanCellType := Namespace.BooleanCellType
-const ColorCellType := Namespace.ColorCellType
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
 const EnumCellType := Namespace.EnumCellType
@@ -26,9 +24,6 @@ const RegistryIO := Namespace.RegistryIO
 @warning_ignore("int_as_enum_without_match")
 const REGISTRY_HINT := Registry.PROPERTY_HINT_CUSTOM as PropertyHint
 
-const REQUIRES_EDITOR := "Requires the editor: run test/tools/run_tests_in_editor.gd"
-
-
 func _column(
 	type: Variant.Type,
 	hint: PropertyHint = PROPERTY_HINT_NONE,
@@ -40,31 +35,6 @@ func _column(
 	return column
 
 
-## Opens a color editor whose `on_finished` calls are appended to [param saves].
-func _color_editor(
-	value: Color,
-	column: PropertyColumn,
-	saves: Array[bool],
-) -> ColorCellType.EditedColor:
-	var parent: Control = auto_free(Control.new())
-	add_child(parent)
-	return ColorCellType.create_editor(
-		parent,
-		Rect2(0, 0, 60, 30),
-		value,
-		column,
-		func(save: bool) -> void:
-			saves.append(save),
-	)
-
-
-## Does what the picker does when the user picks a color.
-func _pick_color(editor: ColorCellType.EditedColor, color: Color) -> void:
-	var picker := editor.button.get_picker()
-	picker.color = color
-	picker.color_changed.emit(color)
-
-
 #region CellType
 
 func test_default_keys_are_the_value_as_text() -> void:
@@ -72,159 +42,6 @@ func test_default_keys_are_the_value_as_text() -> void:
 	assert_that(CellType.get_sort_key(Vector2(1, 2), column)).is_equal("(1.0, 2.0)")
 	assert_that(CellType.get_filter_key(Vector2(1, 2), column)).is_equal("(1.0, 2.0)")
 	assert_str(CellType.get_tooltip(Vector2(1, 2), column)).is_equal("Vector2(1, 2)")
-
-#endregion
-
-
-#region Boolean
-
-func test_boolean_sort_key() -> void:
-	assert_that(BooleanCellType.get_sort_key(true, _column(TYPE_BOOL))).is_equal(1)
-	assert_that(BooleanCellType.get_sort_key(false, _column(TYPE_BOOL))).is_equal(0)
-
-
-func test_boolean_toggles_on_ui_accept() -> void:
-	var accept := InputEventAction.new()
-	accept.action = &"ui_accept"
-	accept.pressed = true
-	var result := BooleanCellType.handle_input(
-		accept,
-		Rect2(0, 0, 100, 30),
-		false,
-		_column(TYPE_BOOL),
-		{ },
-	)
-	assert_dict(result).is_equal({ &"value": true, &"commit": true })
-
-
-func test_boolean_ignores_other_input() -> void:
-	var key := InputEventKey.new()
-	key.keycode = KEY_A
-	key.pressed = true
-	var result := BooleanCellType.handle_input(
-		key,
-		Rect2(0, 0, 100, 30),
-		false,
-		_column(TYPE_BOOL),
-		{ },
-	)
-	assert_dict(result).is_empty()
-
-#endregion
-
-
-#region Color
-
-func test_color_sort_key_orders_by_hue() -> void:
-	var column := _column(TYPE_COLOR)
-	assert_array(ColorCellType.get_sort_key(Color.RED, column)).is_equal([0.0, 1.0, 1.0, 1.0])
-	var red_key: Array = ColorCellType.get_sort_key(Color.RED, column)
-	var blue_key: Array = ColorCellType.get_sort_key(Color.BLUE, column)
-	assert_float(red_key[0]).is_less(blue_key[0])
-
-
-func test_color_tooltip() -> void:
-	assert_str(ColorCellType.get_tooltip(Color(1, 0.5, 0, 1), _column(TYPE_COLOR))).is_equal(
-		"R: 1.00\nG: 0.50\nB: 0.00\nA: 1.00\n",
-	)
-
-
-func test_color_no_alpha_tooltip_leaves_out_alpha() -> void:
-	var column := _column(TYPE_COLOR, PROPERTY_HINT_COLOR_NO_ALPHA)
-	assert_str(ColorCellType.get_tooltip(Color(1, 0.5, 0, 0.25), column)).is_equal(
-		"R: 1.00\nG: 0.50\nB: 0.00\n",
-	)
-
-
-@warning_ignore("unused_parameter")
-func test_color_editor_opens_the_inspector_picker(
-	do_skip := not Engine.is_editor_hint(),
-	skip_reason := REQUIRES_EDITOR,
-) -> void:
-	var column := _column(TYPE_COLOR)
-	var editor := _color_editor(Color(1, 0.5, 0, 0.25), column, [])
-	var picker := editor.button.get_picker()
-	assert_bool(editor.button.get_popup().visible).is_true()
-	assert_bool(picker.edit_alpha).is_true()
-	var settings := EditorInterface.get_editor_settings()
-	var default_mode: int = settings.get_setting("interface/inspector/default_color_picker_mode")
-	var default_shape: int = settings.get_setting("interface/inspector/default_color_picker_shape")
-	assert_int(picker.color_mode) \
-			.is_equal(settings.get_project_metadata("color_picker", "color_mode", default_mode))
-	assert_int(picker.picker_shape) \
-			.is_equal(settings.get_project_metadata("color_picker", "picker_shape", default_shape))
-	assert_that(ColorCellType.read_editor_value(editor, column)).is_equal(Color(1, 0.5, 0, 0.25))
-
-
-@warning_ignore("unused_parameter")
-func test_color_no_alpha_editor_hides_alpha(
-	do_skip := not Engine.is_editor_hint(),
-	skip_reason := REQUIRES_EDITOR,
-) -> void:
-	var column := _column(TYPE_COLOR, PROPERTY_HINT_COLOR_NO_ALPHA)
-	var editor := _color_editor(Color(1, 0.5, 0, 0.25), column, [])
-	assert_bool(editor.button.get_picker().edit_alpha).is_false()
-	# The stored alpha survives an edit that leaves it alone, as in the inspector.
-	assert_that(ColorCellType.read_editor_value(editor, column)).is_equal(Color(1, 0.5, 0, 0.25))
-
-
-@warning_ignore("unused_parameter")
-func test_color_editor_previews_the_picked_color_without_saving_it(
-	do_skip := not Engine.is_editor_hint(),
-	skip_reason := REQUIRES_EDITOR,
-) -> void:
-	var saves: Array[bool] = []
-	var editor := _color_editor(Color.RED, _column(TYPE_COLOR), saves)
-	var previews: Array[Color] = []
-	ColorCellType.get_preview_signal(editor).connect(
-		func(color: Color) -> void:
-			previews.append(color),
-	)
-	_pick_color(editor, Color.BLUE)
-	assert_array(previews).is_equal([Color.BLUE])
-	assert_array(saves).is_empty()
-
-
-@warning_ignore("unused_parameter")
-func test_color_editor_saves_the_color_picked_before_clicking_away(
-	do_skip := not Engine.is_editor_hint(),
-	skip_reason := REQUIRES_EDITOR,
-) -> void:
-	var saves: Array[bool] = []
-	var editor := _color_editor(Color.RED, _column(TYPE_COLOR), saves)
-	_pick_color(editor, Color.BLUE)
-	editor.button.get_popup().hide()
-	assert_array(saves).is_equal([true])
-	assert_that(ColorCellType.read_editor_value(editor, _column(TYPE_COLOR))).is_equal(Color.BLUE)
-
-
-@warning_ignore("unused_parameter")
-func test_color_editor_saves_nothing_on_escape(
-	do_skip := not Engine.is_editor_hint(),
-	skip_reason := REQUIRES_EDITOR,
-) -> void:
-	var saves: Array[bool] = []
-	var editor := _color_editor(Color.RED, _column(TYPE_COLOR), saves)
-	_pick_color(editor, Color.BLUE)
-	Input.action_press(&"ui_cancel")
-	editor.button.get_popup().hide()
-	Input.action_release(&"ui_cancel")
-	assert_array(saves).is_equal([false])
-	assert_that(ColorCellType.read_editor_value(editor, _column(TYPE_COLOR))).is_equal(Color.RED)
-
-
-@warning_ignore("unused_parameter")
-func test_color_editor_freed_by_the_table_ends_no_edit(
-	do_skip := not Engine.is_editor_hint(),
-	skip_reason := REQUIRES_EDITOR,
-) -> void:
-	var saves: Array[bool] = []
-	var editor := _color_editor(Color.RED, _column(TYPE_COLOR), saves)
-	_pick_color(editor, Color.BLUE)
-	# The table frees the editor when an edit ends some other way, as when it scrolls.
-	editor.queue_free()
-	await get_tree().process_frame
-	assert_array(saves).is_empty()
 
 #endregion
 

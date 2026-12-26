@@ -14,9 +14,9 @@ const MultilineColumn := Namespace.MultilineColumn
 const NumberColumn := Namespace.NumberColumn
 const VectorColumn := Namespace.VectorColumn
 const MathColumn := Namespace.MathColumn
-const BooleanCellType := Namespace.BooleanCellType
+const BooleanColumn := Namespace.BooleanColumn
 const RangeColumn := Namespace.RangeColumn
-const ColorCellType := Namespace.ColorCellType
+const ColorColumn := Namespace.ColorColumn
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
 const EnumCellType := Namespace.EnumCellType
@@ -30,8 +30,8 @@ const CollectionCellType := Namespace.CollectionCellType
 ## forwards to them.
 const PRIORITY_LIST: Array[GDScript] = [
 	RangeColumn,
-	BooleanCellType,
-	ColorCellType,
+	BooleanColumn,
+	ColorColumn,
 	ResourceCellType,
 	PathCellType,
 	RegistryEntryCellType,
