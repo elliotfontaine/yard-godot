@@ -155,7 +155,7 @@ func _cell_input(_event: InputEvent, _rect: Rect2, _row: StringName, _value: Var
 
 
 ## Virtual method which can be overridden to return the node that edits a cell, such as a
-## [LineEdit] or a [PopupMenu]. The table adds it as a child, then removes it and frees it when the
+## [LineEdit] or a [PopupMenu]. The table adds it as a child, then hides it and frees it when the
 ## edit ends. If [code]null[/code], cells have no editor, which is the default.
 ## [br][br]
 ## Connect the signals of the node to [method commit_edit] and [method cancel_edit]:
@@ -173,7 +173,7 @@ func _cell_input(_event: InputEvent, _rect: Rect2, _row: StringName, _value: Var
 ## [b]Note:[/b] [method commit_edit] and [method cancel_edit] end the current edit of the column,
 ## whichever it is. A callback that can run after its edit has ended, such as the timeout of a
 ## [Timer] or the confirmation of a dialog, must first check that its editor is still in use, with
-## [code]is_instance_valid(editor) and editor.is_inside_tree()[/code].
+## [code]is_instance_valid(editor) and not editor.is_queued_for_deletion()[/code].
 func _create_editor(_row: StringName, _value: Variant) -> Node:
 	return null
 

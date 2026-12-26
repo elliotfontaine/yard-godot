@@ -91,7 +91,7 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 	var editor_cell_type: GDScript = editor.get_meta(&"cell_type")
 	var holder: Control = editor
 	var on_finished := func(save_changes: bool) -> void:
-		if not is_instance_valid(holder) or not holder.is_inside_tree():
+		if not is_instance_valid(holder) or holder.is_queued_for_deletion():
 			return
 		if save_changes:
 			var editor_node: Node = holder.get_meta(&"cell_editor")
@@ -110,7 +110,7 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 	if not preview_signal.is_null():
 		preview_signal.connect(
 			func(value: Variant) -> void:
-				if is_instance_valid(holder) and holder.is_inside_tree():
+				if is_instance_valid(holder) and not holder.is_queued_for_deletion():
 					preview_edit(value)
 		)
 
