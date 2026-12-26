@@ -235,7 +235,7 @@ func get_column_width(column: StringName) -> float:
 
 ## Replaces all rows. [param rows] maps each row ID ([StringName]) to a [Dictionary] of cell values
 ## by column ID ([StringName]). Sorting and filtering are applied to the new rows. The active cell,
-## the selection and the scroll position are kept as long as their rows still exist.
+## the selection and the scroll position are kept as long as their rows are still displayed.
 ## [br][br]
 ## [b]Note:[/b] The table works on a shallow copy of each row, so editing a cell doesn't change
 ## [param rows]. Use [signal cell_edited] to update your data. Values such as [Array],
@@ -349,7 +349,8 @@ func get_active_column() -> StringName:
 
 
 ## Selects the given rows only. [param rows] is an [Array] of row IDs ([StringName]). The active cell
-## doesn't move.
+## doesn't move. Rows that aren't displayed are left out. With [constant SELECT_SINGLE], only the
+## first row is selected, and with [constant SELECT_NONE], none.
 func set_selected_rows(rows: Array) -> void:
 	pass
 
@@ -364,7 +365,8 @@ func is_row_selected(row: StringName) -> bool:
 	return false
 
 
-## Selects all displayed rows. Requires [constant SELECT_MULTI].
+## Selects all displayed rows. Requires [constant SELECT_MULTI]. If there is no active cell, the
+## first cell of the first displayed row becomes active.
 func select_all() -> void:
 	pass
 
