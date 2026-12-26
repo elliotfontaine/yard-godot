@@ -646,10 +646,14 @@ func set_rows(rows: Dictionary) -> void:
 	_emit_state_signals()
 
 
-## Adds a row, placed according to the current sorting and filtering. Fails if the row exists.
-func add_row(row: StringName, cells: Dictionary) -> void:
+## Sets the cell values of a row, by column ID ([StringName]). If the row doesn't exist, it is
+## added, placed according to the current sorting and filtering. Otherwise, all its values are
+## replaced, and the row stays in place until [method update_displayed_rows] is called. See also
+## [method set_cell_value].
+func set_row(row: StringName, cells: Dictionary) -> void:
 	if _rows.has(row):
-		push_error("The row '%s' already exists." % row)
+		_rows[row] = _copy_cells(cells)
+		queue_redraw()
 		return
 	_rows[row] = _copy_cells(cells)
 	_base_order.append(row)
@@ -663,14 +667,6 @@ func add_row(row: StringName, cells: Dictionary) -> void:
 	_update_content_size()
 	queue_redraw()
 	_emit_state_signals()
-
-
-## Replaces all cell values of an existing row. See also [method set_cell_value].
-func update_row(row: StringName, cells: Dictionary) -> void:
-	if not _rows.has(row):
-		return
-	_rows[row] = _copy_cells(cells)
-	queue_redraw()
 
 
 ## Removes a row. If it was active or selected, it no longer is.

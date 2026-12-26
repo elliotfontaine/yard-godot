@@ -32,7 +32,9 @@ leaves it out of Asset Library downloads.
   `DataTableColumn.read_only` and `_is_cell_editable()`, and a color passed to `draw_text()` wins.
 - **Rows**: rows stay dictionaries, without a row class. `set_rows()` takes an untyped
   `Dictionary` and `set_selected_rows()` an untyped `Array`, and their docstrings say what they
-  hold.
+  hold. `set_row()` adds a row or replaces it, like a dictionary does, so there is no `add_row()`
+  or `update_row()`: an ID typed wrong shows up as an extra row, and `has_row()` is there for
+  stricter code.
 - **Shipped columns**: text and texture, nothing more. YARD doesn't have to use them.
 - **Multi-cell editing** and copy/paste will live in the addon, after this rewrite (#56). The
   rewrite adds nothing for them.
