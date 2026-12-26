@@ -108,8 +108,6 @@ const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 # Core logic of DataTable.
 const DataTableColumn := Namespace.DataTableColumn
 # YARD-specific. Remove these to use DataTable standalone.
-const ClassUtils := Namespace.ClassUtils
-const AnyIcon := Namespace.AnyIcon
 
 # Theme items, with the Tree item or the value each one falls back to. See _update_theme_cache().
 const _THEME_TYPE := &"DataTable"
@@ -357,10 +355,6 @@ var _last_click_pos := Vector2.ZERO
 var _double_click_threshold := 400 # milliseconds
 var _click_position_threshold := 5 # pixels
 
-# Resource preview cache (thumbnails for resource / path columns)
-var _resource_thumb_cache: Dictionary = { }
-var _resource_thumb_pending: Dictionary = { }
-
 # Tooltip tracking
 var _tooltip_row: StringName = &""
 var _tooltip_col: StringName = &""
@@ -413,11 +407,6 @@ func _init() -> void:
 
 func _ready() -> void:
 	_update_theme_cache()
-
-	if Engine.is_editor_hint():
-		EditorInterface.get_resource_previewer().preview_invalidated.connect(
-			_on_resource_previewer_preview_invalidated
-		)
 
 	self.focus_mode = Control.FOCUS_ALL
 	self.clip_contents = true
@@ -621,8 +610,6 @@ func set_rows(rows: Dictionary) -> void:
 	if _edited_row != &"" and not _rows.has(_edited_row):
 		_end_edit()
 
-	_resource_thumb_cache.clear()
-	_resource_thumb_pending.clear()
 	_update_column_caches()
 
 	_update_content_size()
@@ -1715,22 +1702,6 @@ func _draw_header_column_range(
 		hx += width
 
 
-func _get_or_queue_thumbnail(resource_path: String, type_name: String = "") -> Texture2D:
-	if _resource_thumb_cache.has(resource_path):
-		return _resource_thumb_cache[resource_path]
-	if not _resource_thumb_pending.has(resource_path):
-		_resource_thumb_pending[resource_path] = true
-		if type_name.is_empty():
-			type_name = ClassUtils.get_type_name(load(resource_path))
-		EditorInterface.get_resource_previewer().queue_resource_preview(
-			resource_path,
-			self,
-			&"_on_resource_cell_thumb_ready",
-			{ &"resource_path": resource_path, &"class": type_name },
-		)
-	return null
-
-
 func _start_filtering(col: StringName) -> void:
 	if _filter_edited_column == col and _filter_line_edit.visible:
 		return
@@ -2453,31 +2424,5 @@ func _on_filter_editing_toggled(toggled_on: bool) -> void:
 	if not toggled_on:
 		# Discards the filter edits on `ui_cancel` (Escape). Submitting already applied them.
 		_filter_line_edit.visible = false
-
-
-func _on_resource_previewer_preview_invalidated(path: String) -> void:
-	if _resource_thumb_cache.has(path):
-		_resource_thumb_cache.erase(path)
-
-
-func _on_resource_cell_thumb_ready(
-	resource_path: String,
-	preview: Texture2D,
-	thumbnail_preview: Texture2D,
-	userdata: Variant,
-) -> void:
-	if typeof(userdata) != TYPE_DICTIONARY:
-		return
-
-	var tex: Texture2D = thumbnail_preview if thumbnail_preview else preview
-
-	if not tex:
-		tex = AnyIcon.get_class_icon(userdata.get(&"class", &"Resource"))
-
-	_resource_thumb_cache[resource_path] = tex
-	_resource_thumb_pending.erase(resource_path)
-
-	await get_tree().create_timer(0.01).timeout
-	queue_redraw()
 
 #endregion

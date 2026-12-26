@@ -11,8 +11,6 @@ const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const PropertyColumn := Namespace.PropertyColumn
 const CellType := Namespace.CellType
-const ResourceCellType := Namespace.ResourceCellType
-const PathCellType := Namespace.PathCellType
 const CollectionCellType := Namespace.CollectionCellType
 
 
@@ -83,37 +81,5 @@ func test_collection_tooltip_is_indented() -> void:
 	assert_str(CollectionCellType.get_tooltip([1, [2]], column)).is_equal(
 		"[\n    1,\n    [\n        2\n    ]\n]",
 	)
-
-#endregion
-
-
-#region Paths
-
-func test_file_filters_come_from_the_hint_string() -> void:
-	var column := _column(TYPE_STRING, PROPERTY_HINT_FILE, "*.png, *.webp ; WebP Images,")
-	assert_array(PathCellType.get_file_filters(column)) \
-			.contains_exactly(["*.png", "*.webp ; WebP Images"])
-	var unfiltered_column := _column(TYPE_STRING, PROPERTY_HINT_FILE)
-	assert_array(PathCellType.get_file_filters(unfiltered_column)).is_empty()
-
-#endregion
-
-
-#region Resources
-
-func test_resource_label_falls_back_to_the_file_name() -> void:
-	var potion: Resource = load(Fixtures.POTION_UID)
-	assert_str(ResourceCellType.get_label(potion)).is_equal("potion.tres")
-	var named := Gradient.new()
-	named.resource_name = "Sunset"
-	assert_str(ResourceCellType.get_label(named)).is_equal("Sunset")
-	assert_str(ResourceCellType.get_label(Gradient.new())).is_equal("Gradient")
-
-
-func test_resource_keys() -> void:
-	var column := _column(TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE, "Resource")
-	var potion: Resource = load(Fixtures.POTION_UID)
-	assert_that(ResourceCellType.get_sort_key(potion, column)).is_equal("potion.tres")
-	assert_that(ResourceCellType.get_filter_key(null, column)).is_equal("<empty>")
 
 #endregion

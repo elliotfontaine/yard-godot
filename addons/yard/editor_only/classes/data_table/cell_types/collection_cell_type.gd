@@ -6,7 +6,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd"
 ## Array/Dictionary columns. display-only: no custom editor.
 
 const EnumColumn := Namespace.EnumColumn
-const ResourceCellType := Namespace.ResourceCellType
+const ResourceColumn := Namespace.ResourceColumn
 
 const ARRAY_TYPES := [
 	TYPE_ARRAY,
@@ -174,7 +174,7 @@ static func _format_element_text(
 	if elem == null:
 		return null_text
 	if elem is Resource:
-		return "<%s>" % ResourceCellType.get_label(elem)
+		return "<%s>" % ResourceColumn.get_label(elem)
 	if elem is Array:
 		return "Array(%d)" % (elem as Array).size()
 	if elem is Dictionary:
@@ -229,7 +229,7 @@ static func _value_to_string_pretty(
 		TYPE_NIL:
 			formatted += null_text
 		TYPE_OBJECT when value is Resource:
-			formatted += ResourceCellType.get_inline_summary(value)
+			formatted += ResourceColumn.get_inline_summary(value)
 		_:
 			formatted += var_to_str(value)
 	return formatted

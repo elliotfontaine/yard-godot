@@ -131,10 +131,6 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 	popup.popup()
 
 
-static func _is_editor_in_use(editor: Node) -> bool:
-	return is_instance_valid(editor) and not editor.is_queued_for_deletion()
-
-
 ## The object the inspector's color editor edits, and the editor Node the table keeps. The
 ## color editor is its child, so the two are freed together.
 class EditedColor extends Node:

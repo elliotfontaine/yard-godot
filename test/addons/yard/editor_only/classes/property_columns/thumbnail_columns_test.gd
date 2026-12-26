@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: 2025-2026, Elliot Fontaine <yard-godot@elliotfontaine.anonaddy.com>
+# SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
+#
+# SPDX-License-Identifier: MIT
+
+extends GdUnitTestSuite
+## Thumbnail columns: the cache of thumbnails, resource labels and keys, and the file dialog of
+## path columns.
+
+const Fixtures := preload("res://test/fixtures/fixtures.gd")
+const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
+const DataTable := Namespace.DataTable
+const DataTableColumn := Namespace.DataTableColumn
+const PropertyColumn := Namespace.PropertyColumn
+const ThumbnailColumn := Namespace.ThumbnailColumn
+const ResourceColumn := Namespace.ResourceColumn
+const PathColumn := Namespace.PathColumn
+
+const REQUIRES_EDITOR := "Requires the editor: run test/tools/run_tests_in_editor.gd"
+
+var _table: DataTable
+var _edits: Array = []
+
+
+func _path_column(hint: PropertyHint, hint_string: String = "") -> PathColumn:
+	var column := PathColumn.new(&"column", "", TYPE_STRING)
+	column.property_hint = hint
+	column.hint_string = hint_string
+	return column
+
+
+## Shows [param column] in a table whose only row holds [param value], and edits that cell.
+## Returns the editor. The edits are appended to [member _edits].
+func _edit(column: PropertyColumn, value: Variant) -> Node:
+	_table = auto_free(DataTable.new())
+	add_child(_table)
+	_table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_table.size = Vector2(800.0, 400.0)
+	var columns: Array[DataTableColumn] = [column]
+	_table.columns = columns
+	_table.set_rows({ &"row": { column.id: value } })
+	_edits = []
+	_table.cell_edited.connect(
+		func(_row: StringName, _column: StringName, old_value: Variant, new_value: Variant) -> void:
+			_edits.append([old_value, new_value])
+	)
+	_table.edit_cell(&"row", column.id)
+	return _table._editor
+
+
+#region Thumbnails
+
+func test_thumbnails_are_kept_until_the_cache_is_updated() -> void:
+	var column := ThumbnailColumn.new(&"column")
+	var texture := PlaceholderTexture2D.new()
+	column._on_thumbnail_ready("res://icon.png", null, texture, { &"class": &"Texture2D" })
+	assert_object(column.get_thumbnail("res://icon.png")).is_same(texture)
+	column.update_cache()
+	assert_dict(column._thumbnails).is_empty()
+
+
+func test_an_invalidated_preview_is_made_again() -> void:
+	var column := ThumbnailColumn.new(&"column")
+	column._on_thumbnail_ready("res://icon.png", PlaceholderTexture2D.new(), null, { })
+	assert_bool(column._thumbnails.has("res://icon.png")).is_true()
+	column._on_preview_invalidated("res://icon.png")
+	assert_bool(column._thumbnails.has("res://icon.png")).is_false()
+
+#endregion
+
+
+#region Resources
+
+func test_resource_label_falls_back_to_the_file_name() -> void:
+	var potion: Resource = load(Fixtures.POTION_UID)
+	assert_str(ResourceColumn.get_label(potion)).is_equal("potion.tres")
+	var named := Gradient.new()
+	named.resource_name = "Sunset"
+	assert_str(ResourceColumn.get_label(named)).is_equal("Sunset")
+	assert_str(ResourceColumn.get_label(Gradient.new())).is_equal("Gradient")
+
+
+func test_resource_keys() -> void:
+	var column := ResourceColumn.new(&"column", "", TYPE_OBJECT)
+	var potion: Resource = load(Fixtures.POTION_UID)
+	assert_that(column._get_sort_key(potion)).is_equal("potion.tres")
+	assert_str(column._get_filter_text(null)).is_equal("<empty>")
+
+
+func test_resource_editor_shows_nothing_in_the_table() -> void:
+	var column := ResourceColumn.new(&"column", "", TYPE_OBJECT)
+	var editor: Node = auto_free(column._create_editor(&"row", null))
+	assert_bool(editor is CanvasItem or editor is Window).is_false()
+
+#endregion
+
+
+#region Paths
+
+func test_file_filters_come_from_the_hint_string() -> void:
+	var column := _path_column(PROPERTY_HINT_FILE, "*.png, *.webp ; WebP Images,")
+	assert_array(column.get_file_filters()).contains_exactly(["*.png", "*.webp ; WebP Images"])
+	assert_array(_path_column(PROPERTY_HINT_FILE).get_file_filters()).is_empty()
+
+
+@warning_ignore("unused_parameter")
+func test_picking_a_file_commits_its_uid(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var dialog: EditorFileDialog = _edit(_path_column(PROPERTY_HINT_FILE, "*.tres"), "")
+	assert_bool(dialog.visible).is_true()
+	assert_int(dialog.file_mode).is_equal(EditorFileDialog.FILE_MODE_OPEN_FILE)
+	assert_array(dialog.filters).contains_exactly(["*.tres"])
+	var path := ResourceUID.get_id_path(ResourceUID.text_to_id(Fixtures.POTION_UID))
+	dialog.current_path = path
+	dialog.file_selected.emit(path)
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(_edits).is_equal([["", String(Fixtures.POTION_UID)]])
+
+
+@warning_ignore("unused_parameter")
+func test_closing_the_file_dialog_cancels_the_edit(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var dialog: EditorFileDialog = _edit(_path_column(PROPERTY_HINT_DIR), "")
+	assert_int(dialog.file_mode).is_equal(EditorFileDialog.FILE_MODE_OPEN_DIR)
+	dialog.canceled.emit()
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(_edits).is_empty()
+
+#endregion

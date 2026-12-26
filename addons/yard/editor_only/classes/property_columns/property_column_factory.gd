@@ -17,8 +17,8 @@ const MathColumn := Namespace.MathColumn
 const BooleanColumn := Namespace.BooleanColumn
 const RangeColumn := Namespace.RangeColumn
 const ColorColumn := Namespace.ColorColumn
-const ResourceCellType := Namespace.ResourceCellType
-const PathCellType := Namespace.PathCellType
+const ResourceColumn := Namespace.ResourceColumn
+const PathColumn := Namespace.PathColumn
 const EnumColumn := Namespace.EnumColumn
 const InputNameColumn := Namespace.InputNameColumn
 const BitFlagsColumn := Namespace.BitFlagsColumn
@@ -32,8 +32,8 @@ const PRIORITY_LIST: Array[GDScript] = [
 	RangeColumn,
 	BooleanColumn,
 	ColorColumn,
-	ResourceCellType,
-	PathCellType,
+	ResourceColumn,
+	PathColumn,
 	RegistryEntryColumn,
 	EnumColumn,
 	InputNameColumn,
