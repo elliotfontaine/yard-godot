@@ -98,15 +98,17 @@ func test_reopening_a_registry_restores_its_sort_and_filter(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	_view.data_table.set_filter(&"kind", "consumable")
-	_view.data_table.ordering_data(&"price", false)
+	_view.data_table.filter_column = &"kind"
+	_view.data_table.filter_text = "consumable"
+	_view.data_table.sort_column = &"price"
+	_view.data_table.sort_ascending = false
 	_view.update_view()
 	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion"])
 
 	_view.current_registry = null
 	_view.current_registry = _shop
 	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion"])
-	assert_str(_view.data_table.get_filter_text()).is_equal("consumable")
+	assert_str(_view.data_table.filter_text).is_equal("consumable")
 
 
 @warning_ignore("unused_parameter")

@@ -641,7 +641,10 @@ func _show_view_state(state: ViewState) -> void:
 
 
 func _set_table_navigation(state: ViewState) -> void:
-	data_table.set_filter(state.filter_column, state.filter_text)
+	# Each property sorts and filters the rows again: the previous ones are of no use anymore.
+	data_table.clear_rows()
+	data_table.filter_column = state.filter_column
+	data_table.filter_text = state.filter_text
 	data_table.sort_column = state.sort_column
 	data_table.sort_ascending = state.sort_ascending
 	update_view()
@@ -649,8 +652,8 @@ func _set_table_navigation(state: ViewState) -> void:
 
 func _capture_view_state() -> ViewState:
 	var state := ViewState.new()
-	state.filter_column = data_table.get_filter_column()
-	state.filter_text = data_table.get_filter_text()
+	state.filter_column = data_table.filter_column
+	state.filter_text = data_table.filter_text
 	state.sort_column = data_table.sort_column
 	state.sort_ascending = data_table.sort_ascending
 	state.scroll_row = data_table.scroll_vertical

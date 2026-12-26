@@ -55,7 +55,7 @@ func test_set_rows_takes_string_keys() -> void:
 
 
 func test_set_rows_applies_the_sort() -> void:
-	_table.ordering_data(&"price")
+	_table.sort_column = &"price"
 	_table.set_rows(
 		{
 			&"sword": { &"price": 30 },
@@ -94,33 +94,34 @@ func test_get_cell_value_of_an_unknown_cell_is_null() -> void:
 	assert_that(_table.get_cell_value(&"potion", &"weight")).is_null()
 
 
-func test_ordering_by_a_numeric_column() -> void:
-	_table.ordering_data(&"price")
+func test_sorting_by_a_numeric_column() -> void:
+	_table.sort_column = &"price"
 	assert_array(_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
-	_table.ordering_data(&"price", false)
+	_table.sort_ascending = false
 	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion", &"elixir"])
 	assert_str(_table.sort_column).is_equal("price")
 	assert_bool(_table.sort_ascending).is_false()
 
 
-func test_ordering_by_a_text_column() -> void:
-	_table.ordering_data(&"name")
+func test_sorting_by_a_text_column() -> void:
+	_table.sort_column = &"name"
 	assert_array(_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
 
 
-func test_ordering_by_a_color_column_sorts_by_hue() -> void:
-	_table.ordering_data(&"color")
+func test_sorting_by_a_color_column_sorts_by_hue() -> void:
+	_table.sort_column = &"color"
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"elixir", &"sword"])
 
 
-func test_ordering_by_an_unknown_column_does_nothing() -> void:
-	_table.ordering_data(&"weight")
+func test_sorting_by_an_unknown_column_keeps_the_order() -> void:
+	_table.sort_column = &"weight"
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
-	assert_str(_table.sort_column).is_empty()
+	assert_str(_table.sort_column).is_equal("weight")
 
 
 func test_filter_is_case_insensitive_and_applied_on_set_rows() -> void:
-	_table.set_filter(&"name", "O")
+	_table.filter_column = &"name"
+	_table.filter_text = "O"
 	_table.set_rows(
 		{
 			&"potion": { &"name": "Potion", &"price": 10 },
@@ -129,17 +130,38 @@ func test_filter_is_case_insensitive_and_applied_on_set_rows() -> void:
 		},
 	)
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword"])
-	assert_str(_table.get_filter_column()).is_equal("name")
-	assert_str(_table.get_filter_text()).is_equal("O")
+	assert_str(_table.filter_column).is_equal("name")
+	assert_str(_table.filter_text).is_equal("O")
 	assert_bool(_table.has_row(&"elixir")).is_true()
 	assert_array(_table.get_rows()).is_equal([&"potion", &"sword", &"elixir"])
 
 
+func test_filter_on_an_unknown_column_keeps_every_row() -> void:
+	_table.filter_column = &"weight"
+	_table.filter_text = "heavy"
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
+	assert_str(_table.filter_column).is_equal("weight")
+
+
 func test_filter_on_a_removed_column_is_cleared() -> void:
-	_table.set_filter(&"weight", "heavy")
-	_table.set_rows({ &"potion": { &"name": "Potion" } })
-	assert_array(_table.get_displayed_rows()).is_equal([&"potion"])
-	assert_str(_table.get_filter_column()).is_empty()
+	_table.filter_column = &"price"
+	_table.filter_text = "3"
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword"])
+	var columns: Array[ColumnConfig] = [ColumnConfig.new(&"name", "Name", TYPE_STRING)]
+	_table.set_columns(columns)
+	assert_str(_table.filter_column).is_empty()
+	assert_str(_table.filter_text).is_empty()
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
+
+
+func test_filtering_keeps_the_sort() -> void:
+	_table.sort_column = &"price"
+	_table.sort_ascending = false
+	_table.filter_column = &"name"
+	_table.filter_text = "o"
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion"])
+	_table.filter_text = ""
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion", &"elixir"])
 
 
 func test_set_rows_keeps_the_selection_of_remaining_rows() -> void:
@@ -176,7 +198,8 @@ func test_select_all() -> void:
 
 
 func test_select_all_skips_filtered_out_rows() -> void:
-	_table.set_filter(&"name", "o")
+	_table.filter_column = &"name"
+	_table.filter_text = "o"
 	_table.set_rows(
 		{
 			&"potion": { &"name": "Potion" },
@@ -206,9 +229,10 @@ func test_add_update_and_remove_rows() -> void:
 
 
 func test_add_row_follows_the_sort_and_the_filter() -> void:
-	_table.set_filter(&"name", "o")
+	_table.filter_column = &"name"
+	_table.filter_text = "o"
 	_table.update_displayed_rows()
-	_table.ordering_data(&"price")
+	_table.sort_column = &"price"
 	_table.add_row(&"bow", { &"name": "Bow", &"price": 20 })
 	_table.add_row(&"club", { &"name": "Club", &"price": 1 })
 	_table.add_row(&"torch", { &"name": "Torch", &"price": 2 })
@@ -227,7 +251,7 @@ func test_add_row_fails_if_the_row_exists() -> void:
 
 
 func test_rows_move_only_when_the_displayed_rows_are_updated() -> void:
-	_table.ordering_data(&"price")
+	_table.sort_column = &"price"
 	_table.set_cell_value(&"elixir", &"price", 50)
 	assert_array(_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
 	_table.update_displayed_rows()
@@ -280,12 +304,14 @@ func test_select_mode_limits_the_selection() -> void:
 
 func test_rows_filtered_out_are_no_longer_active_or_selected() -> void:
 	_table.select_all()
-	_table.set_filter(&"name", "o")
+	_table.filter_column = &"name"
+	_table.filter_text = "o"
 	_table.update_displayed_rows()
 	assert_array(_table.get_selected_rows()).is_equal([&"potion", &"sword"])
 
 	_table.set_active_cell(&"sword", &"name")
-	_table.set_filter(&"name", "elixir")
+	_table.filter_column = &"name"
+	_table.filter_text = "elixir"
 	_table.update_displayed_rows()
 	assert_str(_table.get_active_row()).is_empty()
 	assert_str(_table.get_active_column()).is_empty()
@@ -299,7 +325,8 @@ func test_selection_changed_follows_removed_and_filtered_out_rows() -> void:
 	_table.remove_row(&"elixir")
 	assert_array(events).is_equal([[&"displayed_rows_changed"]])
 	_table.remove_row(&"sword")
-	_table.set_filter(&"name", "shield")
+	_table.filter_column = &"name"
+	_table.filter_text = "shield"
 	_table.update_displayed_rows()
 	assert_array(events).is_equal(
 		[
@@ -316,8 +343,8 @@ func test_selection_changed_follows_removed_and_filtered_out_rows() -> void:
 func test_displayed_rows_changed_only_when_they_change() -> void:
 	var events: Array[Array] = []
 	_record_state_signals(events)
-	_table.ordering_data(&"price")
-	_table.ordering_data(&"price")
+	_table.sort_column = &"price"
+	_table.sort_column = &"price"
 	_table.set_cell_value(&"potion", &"price", 1)
 	_table.update_displayed_rows()
 	_table.add_row(&"shield", { &"price": 40 })
@@ -502,3 +529,42 @@ func _get_numbered_rows(count: int) -> Dictionary:
 	for i in count:
 		rows[StringName("row_%d" % i)] = { &"name": "Row %d" % i }
 	return rows
+
+
+func test_the_sort_icon_sorts_unless_sorting_is_disabled() -> void:
+	var header := _table.get_header_rect(&"price")
+	var icon_size := _table._sort_icon.get_size()
+	var icon_center := Vector2(
+		header.end.x - _table.cell_margin - icon_size.x / 2.0,
+		header.get_center().y,
+	)
+	_click(icon_center)
+	assert_str(_table.sort_column).is_equal("price")
+	assert_bool(_table.sort_ascending).is_true()
+	await get_tree().create_timer(0.5).timeout
+	_click(icon_center)
+	assert_bool(_table.sort_ascending).is_false()
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion", &"elixir"])
+
+	_table.sorting_enabled = false
+	await get_tree().create_timer(0.5).timeout
+	_click(icon_center)
+	assert_bool(_table.sort_ascending).is_false()
+
+
+func test_double_clicking_a_header_filters_unless_filtering_is_disabled() -> void:
+	var header_center := _table.get_header_rect(&"name").get_center()
+	_table.filtering_enabled = false
+	_click(header_center)
+	_click(header_center)
+	assert_bool(_table._filter_line_edit.visible).is_false()
+
+	_table.filtering_enabled = true
+	await get_tree().create_timer(0.5).timeout
+	_click(header_center)
+	_click(header_center)
+	assert_bool(_table._filter_line_edit.visible).is_true()
+	_table._filter_line_edit.text_submitted.emit("sw")
+	assert_str(_table.filter_column).is_equal("name")
+	assert_str(_table.filter_text).is_equal("sw")
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword"])
