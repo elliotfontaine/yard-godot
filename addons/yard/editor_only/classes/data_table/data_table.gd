@@ -172,6 +172,41 @@ static var _text_overrun_behavior := (
 ## If [code]true[/code], the user can resize columns by dragging the edge of their header.
 @export var column_resizing_enabled: bool = true
 
+@export_group("Sort and Filter")
+## If [code]true[/code], the user can sort rows from the column headers.
+@export var sorting_enabled: bool = true:
+	set(value):
+		sorting_enabled = value
+		queue_redraw()
+## If [code]true[/code], the user can filter rows by double-clicking a column header.
+@export var filtering_enabled: bool = true
+## ID of the column that sorts the rows. If empty, rows keep the order they were added in.
+@export var sort_column: StringName = &"":
+	set(value):
+		if value != sort_column:
+			sort_column = value
+			_update_navigation()
+## If [code]true[/code], rows are sorted in ascending order.
+@export var sort_ascending: bool = true:
+	set(value):
+		if value != sort_ascending:
+			sort_ascending = value
+			_update_navigation()
+## ID of the column that [member filter_text] is searched in. If empty, all rows are displayed. The
+## filter is cleared when its column is removed.
+@export var filter_column: StringName = &"":
+	set(value):
+		if value != filter_column:
+			filter_column = value
+			_update_navigation()
+## Only the rows whose cell in [member filter_column] contains this text are displayed. The case is
+## ignored.
+@export var filter_text: String = "":
+	set(value):
+		if value != filter_text:
+			filter_text = value
+			_update_navigation()
+
 @export_group("Scroll", "scroll_")
 ## Vertical scroll position, in rows. Can be fractional.
 ## [br][br]
@@ -241,10 +276,6 @@ var cell_margin: int:
 	get:
 		return _cell_margin
 
-# Public state: sort (column key)
-var sort_column: StringName = &""
-var sort_ascending: bool = true
-
 # Row model: key -> cells (the data), and the current display order
 var _rows: Dictionary[StringName, Dictionary] = { }
 var _base_order: Array[StringName] = [] # insertion order, source for filter
@@ -287,10 +318,11 @@ var _sort_icon: Texture2D
 var _hovered_header_col: StringName = &""
 var _is_sort_icon_hovered := false
 
-# Column filter (double-click a header to search within that column)
+# Column filter (double-click a header to search within that column). While several sort and
+# filter properties change at once, the rows are sorted and filtered once, at the end.
 var _filter_line_edit: LineEdit
-var _filtered_column: StringName = &""
-var _filter_text: String = ""
+var _filter_edited_column: StringName = &""
+var _is_navigation_batched := false
 
 # Inline cell editing. The CellType script family is entirely static (never
 # instantiated). ColumnConfig resolves which script applies to a column, and
@@ -560,6 +592,8 @@ func set_columns(columns: Array[ColumnConfig]) -> void:
 	_column_base_order = columns
 	_rebuild_display_columns()
 	_reset_column_widths()
+	if filter_column != &"" and not get_column(filter_column):
+		_set_navigation(sort_column, sort_ascending, &"", "")
 	queue_redraw()
 
 
@@ -697,17 +731,6 @@ func update_displayed_rows() -> void:
 	_emit_state_signals()
 
 
-func ordering_data(column: StringName, ascending: bool = true) -> void:
-	if not get_column(column):
-		return
-	_finish_cell_editing(false)
-	sort_column = column
-	sort_ascending = ascending
-	_rebuild_order()
-	queue_redraw()
-	_emit_state_signals()
-
-
 ## Returns [code]true[/code] if the row has a value for that column, even [code]null[/code].
 func has_cell(row: StringName, column: StringName) -> bool:
 	return _rows.has(row) and _rows[row].has(column)
@@ -812,27 +835,6 @@ func deselect_all() -> void:
 ## scrolled out of view.
 func get_displayed_rows() -> Array[StringName]:
 	return _order.duplicate()
-
-
-## Clears the active column filter without rebuilding data.
-func clear_filter() -> void:
-	_filtered_column = &""
-	_filter_text = ""
-
-
-func get_filter_column() -> StringName:
-	return _filtered_column
-
-
-func get_filter_text() -> String:
-	return _filter_text
-
-
-## Sets the column filter without rebuilding data. The next set_rows() or update_displayed_rows()
-## applies it.
-func set_filter(column: StringName, text: String) -> void:
-	_filtered_column = column
-	_filter_text = text
 
 
 ## Returns the ID of the row at [param at_position], in local coordinates.
@@ -1418,11 +1420,11 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 
 	var header_text := column.header
 	var text_color := _font_readonly_color if column.read_only else _header_font_color
-	if column.identifier == _filtered_column:
+	if column.identifier == filter_column and not filter_text.is_empty():
 		text_color = _header_font_filtered_color
 		header_text += " (" + str(_order.size()) + ")"
 
-	var show_sort_icon := _sort_icon != null and (is_sorted or is_hovered)
+	var show_sort_icon := _sort_icon != null and (is_sorted or (is_hovered and sorting_enabled))
 	var text_width: float = column.current_width - _cell_margin
 	var sort_icon_rect := Rect2()
 	if show_sort_icon:
@@ -1526,13 +1528,13 @@ func _get_or_queue_thumbnail(resource_path: String, type_name: String = "") -> T
 
 
 func _start_filtering(col: StringName) -> void:
-	if _filtered_column == col and _filter_line_edit.visible:
+	if _filter_edited_column == col and _filter_line_edit.visible:
 		return
 
 	var col_idx := _get_column_index(col)
 	var col_x := _get_col_x_pos(col_idx)
 	var header_rect := Rect2(col_x, 0, get_column(col).current_width, _header_height)
-	_filtered_column = col
+	_filter_edited_column = col
 	_filter_line_edit.position = header_rect.position + Vector2(1, 1)
 	_filter_line_edit.size = header_rect.size - Vector2(2, 2)
 	_filter_line_edit.text = ""
@@ -1545,48 +1547,58 @@ func _apply_filter(search_key: String) -> void:
 		return
 
 	_filter_line_edit.visible = false
-	if _filtered_column == &"":
-		return
-
 	if search_key.is_empty():
-		_filtered_column = &""
-		_filter_text = ""
+		_set_navigation(sort_column, sort_ascending, &"", "")
 	else:
-		_filter_text = search_key
-
-	sort_column = &""
-	_rebuild_order()
+		_set_navigation(sort_column, sort_ascending, _filter_edited_column, search_key)
 	_scroll_container.scroll_vertical = 0
-	_keep_displayed_selection()
-	_update_content_size()
-	queue_redraw()
-	_emit_state_signals()
 
 
-## Filters and sorts the rows again.
+## Sets the sort and the filter, then sorts and filters the rows once.
+func _set_navigation(
+	new_sort_column: StringName,
+	new_sort_ascending: bool,
+	new_filter_column: StringName,
+	new_filter_text: String,
+) -> void:
+	_is_navigation_batched = true
+	sort_column = new_sort_column
+	sort_ascending = new_sort_ascending
+	filter_column = new_filter_column
+	filter_text = new_filter_text
+	_is_navigation_batched = false
+	_update_navigation()
+
+
+func _update_navigation() -> void:
+	if not _is_navigation_batched:
+		update_displayed_rows()
+
+
+## Filters and sorts the rows again. An edit ends if its row moves.
 func _rebuild_order() -> void:
-	if _filtered_column != &"" and not get_column(_filtered_column):
-		clear_filter() # e.g. a restored filter on a column that was removed or hidden since
 	var order := _base_order.filter(_is_row_kept_by_filter)
 	var comparator := _get_row_comparator()
 	if comparator.is_valid():
 		order.sort_custom(comparator)
 	if order != _order:
+		if _edited_row != &"" and order.find(_edited_row) != _order.find(_edited_row):
+			_finish_cell_editing(false)
 		_order = order
 		_is_order_changed = true
 
 
 func _is_row_kept_by_filter(row: StringName) -> bool:
-	var column := get_column(_filtered_column)
-	if not column or _filter_text.is_empty():
+	var column := get_column(filter_column)
+	if not column or filter_text.is_empty():
 		return true
-	if not has_cell(row, _filtered_column):
+	if not has_cell(row, filter_column):
 		return false
 	var filter_key: String = column.get_cell_type().get_filter_key(
-		_rows[row][_filtered_column],
+		_rows[row][filter_column],
 		column,
 	)
-	return filter_key.to_lower().contains(_filter_text.to_lower())
+	return filter_key.to_lower().contains(filter_text.to_lower())
 
 
 ## Returns whether a row goes before another one in the current sort, or an invalid [Callable] if
@@ -1687,7 +1699,7 @@ func _get_sort_icon_rect(cell_x: float, column: ColumnConfig) -> Rect2:
 
 ## Returns the index of the column whose sort icon is under mouse_pos, or -1.
 func _get_sort_icon_col_at(mouse_pos: Vector2) -> int:
-	if not _sort_icon or mouse_pos.y >= _header_height:
+	if not sorting_enabled or not _sort_icon or mouse_pos.y >= _header_height:
 		return -1
 	var col_idx := _get_col_at_x(mouse_pos.x)
 	if col_idx == -1:
@@ -1970,8 +1982,8 @@ func _handle_header_click(mouse_pos: Vector2) -> bool:
 			var col := _columns[col_idx].identifier
 			_finish_cell_editing(false)
 			if _get_sort_icon_col_at(mouse_pos) == col_idx:
-				sort_ascending = not sort_ascending if sort_column == col else true
-				ordering_data(col, sort_ascending)
+				var ascending := not sort_ascending if sort_column == col else true
+				_set_navigation(col, ascending, filter_column, filter_text)
 			header_clicked.emit(col, mouse_pos, MOUSE_BUTTON_LEFT)
 			return true
 	return _mouse_over_divider >= 0 or _get_col_at_x(mouse_pos.x) != -1
@@ -1981,6 +1993,8 @@ func _handle_header_double_click(mouse_pos: Vector2) -> void:
 	# Rapid clicks on the sort icon keep toggling the sort, not open the filter.
 	if _get_sort_icon_col_at(mouse_pos) != -1:
 		_handle_header_click(mouse_pos)
+		return
+	if not filtering_enabled:
 		return
 	_finish_cell_editing(false)
 	var col_idx := _get_col_at_x(mouse_pos.x)
@@ -2289,8 +2303,8 @@ func _on_filter_focus_exited() -> void:
 
 func _on_filter_editing_toggled(toggled_on: bool) -> void:
 	if not toggled_on:
-		# Discard filter edits when pressing `ui_cancel` (Escape)
-		_apply_filter(_filter_text)
+		# Discards the filter edits on `ui_cancel` (Escape). Submitting already applied them.
+		_filter_line_edit.visible = false
 
 
 func _on_resource_previewer_preview_invalidated(path: String) -> void:
