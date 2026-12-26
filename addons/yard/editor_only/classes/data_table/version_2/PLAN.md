@@ -121,15 +121,15 @@ Cell types are static scripts today, never instantiated. They become `DataTableC
 
 ### Phase 4: extract (2 to 3 commits)
 
-- [ ] Decide first about class names. ARCHITECTURE.md forbids `class_name` in editor-only scripts.
+- [x] Decide first about class names. ARCHITECTURE.md forbids `class_name` in editor-only scripts.
   A standalone addon needs them, but YARD would then add four global names (`DataTable`...) to
   every project that installs it, which can collide with the project's own classes.
-- [ ] Finish the decoupling: `data_table.gd` no longer uses `EditorInterface`, `EditorThemeUtils`,
+- [x] Finish the decoupling: `data_table.gd` no longer uses `EditorInterface`, `EditorThemeUtils`,
   `EditorIcons`, `EditorFonts`, `YardLogger`, `ClassUtils`, `Compat` or `AnyIcon`.
-- [ ] Move the table, the base column and the shipped columns to their own addon folder. YARD's
+- [x] Move the table, the base column and the shipped columns to their own addon folder. YARD's
   columns stay in YARD.
-- [ ] Add a test that fails if the addon references `res://addons/yard` or an editor class.
-- [ ] Update ARCHITECTURE.md, whose cell type section describes static scripts, and the README of
+- [x] Add a test that fails if the addon references `res://addons/yard` or an editor class.
+- [x] Update ARCHITECTURE.md, whose cell type section describes static scripts, and the README of
   this folder's parent. Then delete this folder.
 
 ## Notes
@@ -262,3 +262,20 @@ What a phase found that the next ones need.
 - The shipped columns have no `class_name` until phase 4. Their tests subclass them to record what
   they draw.
 - The leaks reported at exit are the same as before phase 1, in game and editor mode.
+
+### Phase 4
+
+- No `class_name`: YARD preloads the table, as the rest of `editor_only/`. The table is not an
+  addon of its own but a folder of `editor_only/lib/`, for the standalone libraries that YARD
+  carries. YARD's columns stay in `classes/property_columns/`.
+- The table and its columns preload each other by relative paths. `PropertyColumn` declares the
+  namespace, which its subclasses took from the base column until then.
+- The filter field takes its icon from a new `filter` theme item, without fallback: the default
+  theme has no search icon. `RegistryTableView` sets the `Search` icon of the editor. The spec
+  says so.
+- The tests of the table preload it rather than the namespace. `data_table_independence_test.gd`
+  reads its scripts and fails on `res://`, `../`, an `Editor` class or a name of YARD, out of the
+  license header.
+- The public API of the implementation matches this spec, declaration by declaration, but for the
+  constants that preload the scripts. The table lacked the introduction of its class description.
+- `classes/markdownlabel` is another library that YARD carries, a candidate for `lib/`.
