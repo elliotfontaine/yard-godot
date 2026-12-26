@@ -1350,6 +1350,7 @@ func _start_editing(row: StringName, col: StringName) -> bool:
 	_edited_column = col
 	_editor = editor
 	add_child(editor)
+	editor.tree_exiting.connect(_on_editor_tree_exiting.bind(editor))
 	column._open_editor(editor, get_cell_rect(row, col))
 	_scroll_container.mouse_filter = MOUSE_FILTER_IGNORE
 	return true
@@ -1374,6 +1375,16 @@ func _end_edit() -> void:
 		if editor.get_parent() == self:
 			remove_child(editor)
 	queue_redraw()
+
+
+## The editor leaves the tree with the table, which can't remove it then: the edit ends, and the
+## editor is only freed.
+func _on_editor_tree_exiting(editor: Node) -> void:
+	if editor != _editor:
+		return
+	_editor = null
+	editor.queue_free()
+	_end_edit()
 
 
 func _is_edited_column(column: DataTableColumn) -> bool:

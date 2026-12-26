@@ -710,6 +710,25 @@ func test_removing_the_edited_row_or_column_cancels_the_edit() -> void:
 	assert_bool(_table.is_editing()).is_false()
 
 
+
+func test_the_edit_ends_without_saving_when_the_table_leaves_the_tree() -> void:
+	var column := _set_edited_column()
+	var edits: Array[Array] = []
+	_record_edits(edits)
+	_table.edit_cell(&"sword", &"name")
+	var editor := column.editor
+	# As the text editors do, which save when they lose the focus.
+	editor.focus_exited.connect(
+		func() -> void:
+			column.commit_edit(editor.text)
+	)
+	editor.text = "Saber"
+	remove_child(_table)
+	assert_bool(_table.is_editing()).is_false()
+	assert_bool(editor.is_queued_for_deletion()).is_true()
+	assert_array(edits).is_empty()
+	add_child(_table)
+
 func test_a_press_the_column_handles_captures_the_mouse_until_released() -> void:
 	var column := _set_edited_column()
 	var edits: Array[Array] = []
