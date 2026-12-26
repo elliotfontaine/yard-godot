@@ -61,12 +61,12 @@ leaves it out of Asset Library downloads.
 
 ### Phase 0: prepare
 
-- [ ] Commit this folder as the spec, with `.gdignore` and without `.uid` files.
-- [ ] Control the view state that `registry_table_view_test.gd` reads from the editor cache.
-- [ ] Test editing then undoing, the view state kept per registry (sort and filter), and the
+- [x] Commit this folder as the spec, with `.gdignore` and without `.uid` files.
+- [x] Control the view state that `registry_table_view_test.gd` reads from the editor cache.
+- [x] Test editing then undoing, the view state kept per registry (sort and filter), and the
   selection in `RegistryTableView`. Its tests check YARD's behavior, so their expectations stay
   valid through every phase: only their calls to the table change.
-- [ ] Mutation pass on `data_table_test.gd`: break the table, check that a test fails, strengthen
+- [x] Mutation pass on `data_table_test.gd`: break the table, check that a test fails, strengthen
   the tests that don't.
 
 ### Phase 1: theme (2 to 3 commits)
@@ -120,3 +120,26 @@ Cell types are static scripts today, never instantiated. They become `DataTableC
 ## Notes
 
 What a phase found that the next ones need.
+
+### Phase 0
+
+- `data_table_test.gd` catches all 22 mutations tried on `data_table.gd` and on the color sort key.
+  Three of them needed new checks: `set_data()` copying the rows, `select_all_rows()` with a
+  filter, and the displayed rows after `add_row()`. A mutation that leaves a variable unused
+  fails to compile under the strict warnings, which doesn't count as caught.
+- `registry_table_view_test.gd` catches all 8 mutations tried on `registry_table_view.gd`: undo,
+  the refresh after undo, the saved filter and sort, the inspection of the selected entry, and
+  the edit menu's select all, invert and unselect.
+- The view tests stand for a user edit by emitting the table's `cell_edited` signal, which keeps
+  its name in the new API. They undo through
+  `EditorUndoRedoManager.get_history_undo_redo()`, since scripts can't call its `undo()`. They
+  wait 31 frames for the inspector, which the view updates once every 30 frames.
+- Without a cached view state, the view sorts by string ID, so the shop shows elixir, potion,
+  sword.
+- In phase 2, the view tests keep their expectations. Only their calls to the table change:
+  `set_selected_cell()`, `selected_rows`, `set_filter()`, `ordering_data()`, `get_filter_text()`
+  and `get_all_columns()`.
+- GdUnit's temporary folder is `user://tmp`, shared by every copy of the project. Two test runs at
+  the same time break each other's `RegistryIO` tests.
+- Running `registry_table_view_test.gd` alone prints two `Parse Error: Busy` for
+  `registry_editor.tscn` before the tests start. It did before phase 0, and a full run doesn't.
