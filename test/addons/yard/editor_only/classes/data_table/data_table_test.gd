@@ -71,6 +71,29 @@ class EditedColumn extends DataTableColumn:
 		return editor
 
 
+## Edited by a control that cancels the edit when it closes.
+class ClosingColumn extends DataTableColumn:
+	var editor: ClosingEditor
+
+
+	func _create_editor(_row: StringName, _value: Variant) -> Node:
+		editor = ClosingEditor.new()
+		editor.closed.connect(cancel_edit)
+		return editor
+
+
+## Uses its tree after it emits [signal closed], as ColorPickerButton does after popup_closed.
+class ClosingEditor extends Control:
+	signal closed
+
+	var is_in_tree_once_closed := false
+
+
+	func close() -> void:
+		closed.emit()
+		is_in_tree_once_closed = is_inside_tree()
+
+
 func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
@@ -651,7 +674,8 @@ func test_edit_cell_opens_the_editor_of_the_column_over_the_cell() -> void:
 	var editor := column.editor
 	editor.text_submitted.emit("Saber")
 	assert_bool(_table.is_editing()).is_false()
-	assert_bool(editor.is_inside_tree()).is_false()
+	assert_bool(editor.is_queued_for_deletion()).is_true()
+	assert_bool(editor.visible).is_false()
 	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Saber")
 	assert_array(edits).is_equal([[&"sword", &"name", "Sword", "Saber"]])
 
@@ -697,7 +721,8 @@ func test_removing_the_edited_row_or_column_cancels_the_edit() -> void:
 	var editor := column.editor
 	_table.remove_row(&"sword")
 	assert_bool(_table.is_editing()).is_false()
-	assert_bool(editor.is_inside_tree()).is_false()
+	assert_bool(editor.is_queued_for_deletion()).is_true()
+	assert_bool(editor.visible).is_false()
 
 	_table.edit_cell(&"potion", &"name")
 	_set_edited_column()
@@ -708,7 +733,6 @@ func test_removing_the_edited_row_or_column_cancels_the_edit() -> void:
 	column.visible = false
 	column.emit_changed()
 	assert_bool(_table.is_editing()).is_false()
-
 
 
 func test_the_edit_ends_without_saving_when_the_table_leaves_the_tree() -> void:
@@ -728,6 +752,20 @@ func test_the_edit_ends_without_saving_when_the_table_leaves_the_tree() -> void:
 	assert_bool(editor.is_queued_for_deletion()).is_true()
 	assert_array(edits).is_empty()
 	add_child(_table)
+
+
+func test_the_editor_can_finish_the_signal_that_ends_its_edit() -> void:
+	var column := ClosingColumn.new(&"name", "Name")
+	var columns: Array[DataTableColumn] = [column]
+	_table.columns = columns
+	_table.edit_cell(&"sword", &"name")
+	var editor := column.editor
+	editor.close()
+	assert_bool(_table.is_editing()).is_false()
+	assert_bool(editor.is_in_tree_once_closed).is_true()
+	assert_bool(editor.is_queued_for_deletion()).is_true()
+	assert_bool(editor.visible).is_false()
+
 
 func test_a_press_the_column_handles_captures_the_mouse_until_released() -> void:
 	var column := _set_edited_column()

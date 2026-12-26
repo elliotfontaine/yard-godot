@@ -1369,11 +1369,15 @@ func _end_edit() -> void:
 	_is_edit_previewed = false
 	_scroll_container.mouse_filter = MOUSE_FILTER_PASS
 	if is_instance_valid(editor):
-		# Queued for deletion by the tree of the table, before it leaves it. Removing the editor can
-		# call back the column, which then finds no edit to end.
+		# Freed at the end of the frame rather than removed now: the edit can end in a signal of the
+		# editor, such as the closing of its popup, which removing the editor would cut short.
+		# Hidden at once, the editor gives up the focus, whose loss can call back the column, which
+		# then finds no edit to end.
 		editor.queue_free()
-		if editor.get_parent() == self:
-			remove_child(editor)
+		if editor is CanvasItem:
+			(editor as CanvasItem).hide()
+		elif editor is Window:
+			(editor as Window).hide()
 	queue_redraw()
 
 
