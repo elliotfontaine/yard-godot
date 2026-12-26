@@ -22,7 +22,7 @@ func before_test() -> void:
 		ColumnConfig.new(&"color", "Color", TYPE_COLOR),
 	]
 	_table.set_columns(columns)
-	_set_rows(
+	_table.set_rows(
 		{
 			&"potion": { &"name": "Potion", &"price": 10, &"color": Color.RED },
 			&"sword": { &"name": "Sword", &"price": 30, &"color": Color.BLUE },
@@ -31,32 +31,59 @@ func before_test() -> void:
 	)
 
 
-## DataTable expects each row as a Dictionary[StringName, Variant], like RegistryTableView builds
-## them. Untyped rows break sorting and filtering.
-func _set_rows(rows_by_id: Dictionary) -> void:
-	var rows: Array[Dictionary] = []
-	var row_ids: Array[StringName] = []
-	for row_id: StringName in rows_by_id:
-		var row: Dictionary[StringName, Variant] = { }
-		row.assign(rows_by_id[row_id])
-		row_ids.append(row_id)
-		rows.append(row)
-	_table.set_data(rows, row_ids)
-
-
-func test_set_data_keeps_the_given_order() -> void:
+func test_set_rows_keeps_the_given_order() -> void:
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
+	assert_array(_table.get_rows()).is_equal([&"potion", &"sword", &"elixir"])
 	assert_that(_table.get_cell_value(&"sword", &"price")).is_equal(30)
 
 
-func test_set_data_copies_the_given_rows() -> void:
-	var row: Dictionary[StringName, Variant] = { &"name": "Potion", &"price": 10 }
-	var rows: Array[Dictionary] = [row]
-	var row_ids: Array[StringName] = [&"potion"]
-	_table.set_data(rows, row_ids)
-	_table.update_cell(&"potion", &"price", 15)
+func test_set_rows_copies_the_given_rows() -> void:
+	var row := { &"name": "Potion", &"price": 10 }
+	_table.set_rows({ &"potion": row })
+	_table.set_cell_value(&"potion", &"price", 15)
 	assert_that(_table.get_cell_value(&"potion", &"price")).is_equal(15)
 	assert_that(row[&"price"]).is_equal(10)
+
+
+func test_set_rows_takes_string_keys() -> void:
+	_table.set_rows({ "shield": { "name": "Shield" } })
+	assert_bool(_table.has_row(&"shield")).is_true()
+	assert_that(_table.get_cell_value(&"shield", &"name")).is_equal("Shield")
+
+
+func test_set_rows_applies_the_sort() -> void:
+	_table.ordering_data(&"price")
+	_table.set_rows(
+		{
+			&"sword": { &"price": 30 },
+			&"shield": { &"price": 40 },
+			&"club": { &"price": 3 },
+		},
+	)
+	assert_array(_table.get_displayed_rows()).is_equal([&"club", &"sword", &"shield"])
+	assert_array(_table.get_rows()).is_equal([&"sword", &"shield", &"club"])
+
+
+func test_clear_rows_keeps_the_columns() -> void:
+	_table.clear_rows()
+	assert_array(_table.get_rows()).is_empty()
+	assert_array(_table.get_displayed_rows()).is_empty()
+	assert_int(_table.get_all_columns().size()).is_equal(3)
+
+
+func test_get_row_returns_a_copy() -> void:
+	var row := _table.get_row(&"potion")
+	assert_that(row).is_equal({ &"name": "Potion", &"price": 10, &"color": Color.RED })
+	row[&"price"] = 99
+	assert_that(_table.get_cell_value(&"potion", &"price")).is_equal(10)
+	assert_that(_table.get_row(&"shield")).is_equal({ })
+
+
+func test_has_cell() -> void:
+	_table.update_row(&"potion", { &"name": "Potion", &"price": null })
+	assert_bool(_table.has_cell(&"potion", &"price")).is_true()
+	assert_bool(_table.has_cell(&"potion", &"color")).is_false()
+	assert_bool(_table.has_cell(&"shield", &"name")).is_false()
 
 
 func test_get_cell_value_of_an_unknown_cell_is_null() -> void:
@@ -89,9 +116,9 @@ func test_ordering_by_an_unknown_column_does_nothing() -> void:
 	assert_str(_table.sort_column).is_empty()
 
 
-func test_filter_is_case_insensitive_and_applied_on_set_data() -> void:
+func test_filter_is_case_insensitive_and_applied_on_set_rows() -> void:
 	_table.set_filter(&"name", "O")
-	_set_rows(
+	_table.set_rows(
 		{
 			&"potion": { &"name": "Potion", &"price": 10 },
 			&"sword": { &"name": "Sword", &"price": 30 },
@@ -101,22 +128,24 @@ func test_filter_is_case_insensitive_and_applied_on_set_data() -> void:
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword"])
 	assert_str(_table.get_filter_column()).is_equal("name")
 	assert_str(_table.get_filter_text()).is_equal("O")
+	assert_bool(_table.has_row(&"elixir")).is_true()
+	assert_array(_table.get_rows()).is_equal([&"potion", &"sword", &"elixir"])
 
 
 func test_filter_on_a_removed_column_is_cleared() -> void:
 	_table.set_filter(&"weight", "heavy")
-	_set_rows({ &"potion": { &"name": "Potion" } })
+	_table.set_rows({ &"potion": { &"name": "Potion" } })
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion"])
 	assert_str(_table.get_filter_column()).is_empty()
 
 
-func test_set_data_keeps_the_selection_of_remaining_rows() -> void:
+func test_set_rows_keeps_the_selection_of_remaining_rows() -> void:
 	_table.set_selected_cell(&"sword", &"name")
-	_set_rows({ &"sword": { &"name": "Sword" }, &"shield": { &"name": "Shield" } })
+	_table.set_rows({ &"sword": { &"name": "Sword" }, &"shield": { &"name": "Shield" } })
 	assert_array(_table.selected_rows).is_equal([&"sword"])
 	assert_str(_table.focused_row).is_equal("sword")
 
-	_set_rows({ &"shield": { &"name": "Shield" } })
+	_table.set_rows({ &"shield": { &"name": "Shield" } })
 	assert_array(_table.selected_rows).is_empty()
 	assert_str(_table.focused_row).is_empty()
 
@@ -137,7 +166,7 @@ func test_select_all_rows() -> void:
 
 func test_select_all_rows_skips_filtered_out_rows() -> void:
 	_table.set_filter(&"name", "o")
-	_set_rows(
+	_table.set_rows(
 		{
 			&"potion": { &"name": "Potion" },
 			&"sword": { &"name": "Sword" },
@@ -151,7 +180,7 @@ func test_select_all_rows_skips_filtered_out_rows() -> void:
 func test_add_update_and_remove_rows() -> void:
 	_table.add_row(&"shield", { &"name": "Shield", &"price": 40 })
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir", &"shield"])
-	_table.update_cell(&"shield", &"price", 45)
+	_table.set_cell_value(&"shield", &"price", 45)
 	assert_that(_table.get_cell_value(&"shield", &"price")).is_equal(45)
 
 	_table.update_row(&"potion", { &"name": "Big Potion" })
@@ -163,3 +192,32 @@ func test_add_update_and_remove_rows() -> void:
 	assert_array(_table.get_displayed_rows()).not_contains([&"sword"])
 	assert_array(_table.selected_rows).is_empty()
 	assert_str(_table.focused_row).is_empty()
+
+
+func test_add_row_follows_the_sort_and_the_filter() -> void:
+	_table.set_filter(&"name", "o")
+	_table.update_displayed_rows()
+	_table.ordering_data(&"price")
+	_table.add_row(&"bow", { &"name": "Bow", &"price": 20 })
+	_table.add_row(&"club", { &"name": "Club", &"price": 1 })
+	_table.add_row(&"torch", { &"name": "Torch", &"price": 2 })
+	assert_array(_table.get_displayed_rows()).is_equal([&"torch", &"potion", &"bow", &"sword"])
+	assert_array(_table.get_rows()).is_equal(
+		[&"potion", &"sword", &"elixir", &"bow", &"club", &"torch"],
+	)
+
+
+func test_add_row_fails_if_the_row_exists() -> void:
+	# is_push_error() is a coroutine, but declared @abstract, so the analyzer can't tell.
+	@warning_ignore("redundant_await")
+	await assert_error(func() -> void: _table.add_row(&"potion", { &"name": "Copy" })) \
+			.is_push_error("The row 'potion' already exists.")
+	assert_that(_table.get_cell_value(&"potion", &"name")).is_equal("Potion")
+
+
+func test_rows_move_only_when_the_displayed_rows_are_updated() -> void:
+	_table.ordering_data(&"price")
+	_table.set_cell_value(&"elixir", &"price", 50)
+	assert_array(_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
+	_table.update_displayed_rows()
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])

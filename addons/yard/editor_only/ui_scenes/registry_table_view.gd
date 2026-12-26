@@ -239,7 +239,7 @@ func update_view() -> void:
 		footer.toggle_add_entry_fields(false)
 		subresource_bar.visible = false
 		data_table.set_columns([])
-		data_table.set_data([], [])
+		data_table.clear_rows()
 		return
 
 	if is_in_subresource_view():
@@ -354,7 +354,7 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	var has_selected_row := row != &""
 	var in_subresource := is_in_subresource_view()
 	var cant_be_cut := col in [UID_COLUMN, STRINGID_COLUMN]
-	var is_cell_invalid: bool = not data_table.is_cell_valid(row, col)
+	var is_cell_invalid: bool = not data_table.has_cell(row, col)
 	var column := data_table.get_column(col)
 	var is_read_only := column != null and column.read_only
 	edit_menu.set_item_disabled(
@@ -709,8 +709,6 @@ func _update_root_view() -> void:
 	subresource_bar.visible = false
 	footer.toggle_add_entry_fields(true)
 
-	var saved_sort_col := data_table.sort_column
-	var saved_sort_asc := data_table.sort_ascending
 	var focus_owner := get_viewport().gui_get_focus_owner() if get_viewport() else null
 	var table_had_focus := (
 		focus_owner and (data_table == focus_owner or data_table.is_ancestor_of(focus_owner))
@@ -719,8 +717,7 @@ func _update_root_view() -> void:
 	var resources: Dictionary[StringName, Resource] = current_registry.load_all_blocking()
 	set_columns_data(resources.values())
 
-	var rows: Array[Dictionary] = []
-	var row_ids: Array[StringName] = []
+	var rows: Dictionary[StringName, Dictionary] = { }
 	for uid in current_registry.get_all_uids():
 		var string_id: StringName = current_registry.get_string_id(uid)
 		var entry_data: Dictionary[StringName, Variant] = { }
@@ -736,8 +733,7 @@ func _update_root_view() -> void:
 		else:
 			entry_data.set(UID_COLUMN, INVALID_UID)
 			entry_data.merge(get_resource_row_data(null, _root_properties_column_info))
-		rows.append(entry_data)
-		row_ids.append(string_id)
+		rows[string_id] = entry_data
 
 	data_table.set_columns(_build_columns(_root_properties_column_info, true))
 
@@ -752,11 +748,8 @@ func _update_root_view() -> void:
 				if current_cache_data.property_columns_widths.has(width_key):
 					column.current_width = current_cache_data.property_columns_widths[width_key]
 
-	# set_data preserves focused_row and selected_rows for keys that still exist
-	data_table.set_data(rows, row_ids)
-
-	if saved_sort_col != &"":
-		data_table.ordering_data(saved_sort_col, saved_sort_asc)
+	# Keeps the active cell and the selection of the rows that still exist, and sorts the rows.
+	data_table.set_rows(rows)
 
 	if table_had_focus:
 		data_table.grab_focus()
@@ -766,8 +759,6 @@ func _update_subresource_view() -> void:
 	subresource_bar.visible = true
 	footer.toggle_add_entry_fields(false)
 
-	var saved_sort_col := data_table.sort_column
-	var saved_sort_asc := data_table.sort_ascending
 	var focus_owner := get_viewport().gui_get_focus_owner() if get_viewport() else null
 	var table_had_focus := (
 		focus_owner and (data_table == focus_owner or data_table.is_ancestor_of(focus_owner))
@@ -782,15 +773,13 @@ func _update_subresource_view() -> void:
 		leaf_resources.append(_subresource_rows[row_id][&"resource"])
 	frame.columns_info = _compute_columns_info(leaf_resources)
 
-	var rows: Array[Dictionary] = []
-	var row_ids: Array[StringName] = []
+	var rows: Dictionary[StringName, Dictionary] = { }
 	for row_id: StringName in _subresource_rows:
 		var row_data: Dictionary = _subresource_rows[row_id]
 		var entry_data: Dictionary[StringName, Variant] = { }
 		entry_data.set(STRINGID_COLUMN, row_data[&"display_id"])
 		entry_data.merge(get_resource_row_data(row_data[&"resource"], frame.columns_info))
-		rows.append(entry_data)
-		row_ids.append(row_id)
+		rows[row_id] = entry_data
 
 	data_table.set_columns(_build_columns(frame.columns_info, false))
 
@@ -802,10 +791,7 @@ func _update_subresource_view() -> void:
 			if current_cache_data.property_columns_widths.has(width_key):
 				column.current_width = current_cache_data.property_columns_widths[width_key]
 
-	data_table.set_data(rows, row_ids)
-
-	if saved_sort_col != &"":
-		data_table.ordering_data(saved_sort_col, saved_sort_asc)
+	data_table.set_rows(rows)
 
 	if table_had_focus:
 		data_table.grab_focus()
@@ -1213,13 +1199,13 @@ func _on_cell_edited(
 			update_view()
 		elif not _apply_property_edit(row_id, column, old_value, new_value):
 			# The table already shows new_value: put the previous one back.
-			data_table.update_cell(row_id, column, old_value)
+			data_table.set_cell_value(row_id, column, old_value)
 		return
 
 	if column not in [UID_COLUMN, STRINGID_COLUMN]:
 		if not _apply_property_edit(row_id, column, old_value, new_value):
 			# The table already shows new_value: put the previous one back.
-			data_table.update_cell(row_id, column, old_value)
+			data_table.set_cell_value(row_id, column, old_value)
 		return
 
 	if column == STRINGID_COLUMN and new_value:
