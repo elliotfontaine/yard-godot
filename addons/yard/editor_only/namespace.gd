@@ -124,10 +124,10 @@ const ResourceColumn := preload(
 const PathColumn := preload(
 	"res://addons/yard/editor_only/classes/property_columns/path_column.gd"
 )
-const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
-const CollectionCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/collection_cell_type.gd"
+const CollectionColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/collection_column.gd"
 )
+const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
 
 # Plugins
 const FILESYSTEM_CREATE_CONTEXT_MENU_PLUGIN := preload(

@@ -25,7 +25,7 @@ const EnumColumn := Namespace.EnumColumn
 const InputNameColumn := Namespace.InputNameColumn
 const BitFlagsColumn := Namespace.BitFlagsColumn
 const RegistryEntryColumn := Namespace.RegistryEntryColumn
-const CollectionCellType := Namespace.CollectionCellType
+const CollectionColumn := Namespace.CollectionColumn
 
 # Custom hints have no PropertyHint member.
 @warning_ignore("int_as_enum_without_match")
@@ -94,9 +94,9 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_2D_PHYSICS), BitFlagsColumn],
 		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_3D_RENDER), BitFlagsColumn],
 		[_column(TYPE_INT, PROPERTY_HINT_LAYERS_AVOIDANCE), BitFlagsColumn],
-		[_column(TYPE_ARRAY), CollectionCellType],
-		[_column(TYPE_PACKED_STRING_ARRAY), CollectionCellType],
-		[_column(TYPE_DICTIONARY), CollectionCellType],
+		[_column(TYPE_ARRAY), CollectionColumn],
+		[_column(TYPE_PACKED_STRING_ARRAY), CollectionColumn],
+		[_column(TYPE_DICTIONARY), CollectionColumn],
 		[_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), MultilineColumn],
 		[_column(TYPE_STRING_NAME), StringNameColumn],
 		[_column(TYPE_STRING), StringColumn],
