@@ -164,6 +164,48 @@ static var _text_overrun_behavior := (
 @export var default_minimum_column_width: float = 50.0
 ## Whether the user can select no row, one row, or several.
 @export var select_mode: SelectMode = SelectMode.SELECT_MULTI
+## If [code]true[/code], column headers are visible.
+@export var header_visible: bool = true:
+	set(value):
+		header_visible = value
+		_update_header_height()
+## If [code]true[/code], the user can resize columns by dragging the edge of their header.
+@export var column_resizing_enabled: bool = true
+
+@export_group("Scroll", "scroll_")
+## Vertical scroll position, in rows. Can be fractional.
+## [br][br]
+## [b]Note:[/b] Can be set before the table is laid out. It is then applied with the first layout.
+@export var scroll_vertical: float = 0.0:
+	get:
+		if _is_scroll_pending or not _scroll_container or _row_height <= 0:
+			return _requested_scroll.x
+		return _scroll_container.scroll_vertical / _row_height
+	set(value):
+		_requested_scroll = Vector2(value, scroll_horizontal)
+		_apply_scroll()
+## Horizontal scroll position, in pixels. Frozen columns don't scroll.
+@export var scroll_horizontal: int = 0:
+	get:
+		if _is_scroll_pending or not _scroll_container:
+			return int(_requested_scroll.y)
+		return _scroll_container.scroll_horizontal
+	set(value):
+		_requested_scroll = Vector2(scroll_vertical, value)
+		_apply_scroll()
+## If [code]true[/code], the minimum height of the table fits all its displayed rows, instead of
+## scrolling vertically.
+@export var scroll_fit_content_height: bool = false:
+	set(value):
+		scroll_fit_content_height = value
+		_update_content_size()
+## If [code]true[/code], the minimum width of the table fits all its columns, instead of scrolling
+## horizontally.
+@export var scroll_fit_content_width: bool = false:
+	set(value):
+		scroll_fit_content_width = value
+		_update_content_size()
+@export_group("")
 
 # Show a red overlay on cells, with opacity based on their drawing performance impact.
 var _DEBUG_show_cell_draw_profiling: bool = false
@@ -224,12 +266,14 @@ var _is_order_changed := false
 var _column_base_order: Array[ColumnConfig] = []
 var _columns: Array[ColumnConfig] = []
 var _column_index_by_id: Dictionary[StringName, int] = { } # Position cache into _columns.
-var n_frozen_columns: int = 0 ## Derived value
+var _frozen_column_count := 0
 
-# Scrolling.
+# Scrolling. A scroll position set before the layout is applied again once the container is sorted.
 var _scroll_container: ScrollContainer
 var _scroll_content: Control
 var _scroll_panel_style: StyleBoxEmpty # Left margin = frozen width
+var _requested_scroll := Vector2.ZERO # In rows, then in pixels.
+var _is_scroll_pending := false
 
 # Column resizing (dragging a header divider)
 var _resizing_column: StringName = &""
@@ -330,6 +374,7 @@ func _ready() -> void:
 
 	_setup_components()
 	_reset_column_widths()
+	_apply_scroll()
 
 	resized.connect(_on_resized)
 
@@ -454,7 +499,7 @@ func _draw() -> void:
 		_draw_cells_column_range(
 			row,
 			row_y,
-			n_frozen_columns,
+			_frozen_column_count,
 			_columns.size(),
 			scrollable_start_x,
 			frozen_width,
@@ -462,28 +507,30 @@ func _draw() -> void:
 		)
 
 	# Pass 2: frozen columns drawn on top
-	if n_frozen_columns > 0:
+	if _frozen_column_count > 0:
 		for row_idx in range(visible_rows.x, visible_rows.y):
 			var row := _order[row_idx]
 			var row_y := _get_row_y(row_idx)
 			_draw_row_background(row_idx, Rect2(0, row_y, frozen_width, _row_height))
-			_draw_cells_column_range(row, row_y, 0, n_frozen_columns, 0.0, 0.0, frozen_width)
+			_draw_cells_column_range(row, row_y, 0, _frozen_column_count, 0.0, 0.0, frozen_width)
 
 	# Pass 3: header drawn last, over the partially scrolled-out top row
-	if _header_style:
-		draw_style_box(_header_style, Rect2(0, 0, size.x, _header_height))
-	_draw_header_column_range(
-		n_frozen_columns,
-		_columns.size(),
-		scrollable_start_x,
-		frozen_width,
-		visible_width,
-	)
-
-	if n_frozen_columns > 0:
+	if header_visible:
 		if _header_style:
-			draw_style_box(_header_style, Rect2(0, 0, frozen_width, _header_height))
-		_draw_header_column_range(0, n_frozen_columns, 0.0, 0.0, visible_width)
+			draw_style_box(_header_style, Rect2(0, 0, size.x, _header_height))
+		_draw_header_column_range(
+			_frozen_column_count,
+			_columns.size(),
+			scrollable_start_x,
+			frozen_width,
+			visible_width,
+		)
+
+	if _frozen_column_count > 0:
+		if header_visible:
+			if _header_style:
+				draw_style_box(_header_style, Rect2(0, 0, frozen_width, _header_height))
+			_draw_header_column_range(0, _frozen_column_count, 0.0, 0.0, visible_width)
 
 		var separator_bottom := minf(_get_row_y(_order.size()), size.y)
 		draw_line(
@@ -534,7 +581,8 @@ func set_column_frozen(identifier: StringName, frozen: bool) -> void:
 		return
 	column.frozen = frozen
 	_rebuild_display_columns()
-	refresh_layout()
+	_update_content_size()
+	queue_redraw()
 
 
 ## Replaces all rows. [param rows] maps each row ID ([StringName]) to a [Dictionary] of cell values
@@ -787,27 +835,71 @@ func set_filter(column: StringName, text: String) -> void:
 	_filter_text = text
 
 
-## Vertical scroll position, in rows (fractional).
-func get_scroll_row() -> float:
-	if not _scroll_container or _row_height <= 0:
-		return 0.0
-	return _scroll_container.scroll_vertical / _row_height
+## Returns the ID of the row at [param at_position], in local coordinates.
+func get_row_at_position(at_position: Vector2) -> StringName:
+	if not Rect2(Vector2.ZERO, size).has_point(at_position):
+		return &""
+	var row_idx := _get_row_at_y(at_position.y)
+	return _order[row_idx] if row_idx >= 0 else &""
 
 
-func get_scroll_horizontal() -> int:
-	return _scroll_container.scroll_horizontal if _scroll_container else 0
+## Returns the ID of the column at [param at_position], in local coordinates. Headers count as part
+## of their column.
+func get_column_at_position(at_position: Vector2) -> StringName:
+	if not Rect2(Vector2.ZERO, size).has_point(at_position):
+		return &""
+	var col_idx := _get_col_at_x(at_position.x)
+	return _columns[col_idx].identifier if col_idx >= 0 else &""
 
 
-func set_scroll(row: float, horizontal: int) -> void:
-	_scroll_container.scroll_vertical = roundi(row * _row_height)
-	_scroll_container.scroll_horizontal = horizontal
+## Returns the [Rect2] of a cell in local coordinates, or an empty one if it is out of view.
+func get_cell_rect(row: StringName, column: StringName) -> Rect2:
+	var row_idx := _order.find(row)
+	var col_idx := _get_column_index(column)
+	if row_idx < 0 or col_idx < 0:
+		return Rect2()
+	var row_y := _get_row_y(row_idx)
+	if row_y + _row_height <= _header_height or row_y >= size.y:
+		return Rect2()
+	var cell_x := _get_col_x_pos(col_idx)
+	var width := _columns[col_idx].current_width
+	if cell_x + width <= _get_scrolled_columns_left(col_idx) or cell_x >= _get_visible_width():
+		return Rect2()
+	return Rect2(cell_x, row_y, width, _row_height)
 
 
-## Call after changing column widths or other layout properties. (Freeze
-## changes via set_column_frozen()/set_columns() already call this.)
-func refresh_layout() -> void:
-	_update_content_size()
-	queue_redraw()
+## Returns the [Rect2] of a header in local coordinates, or an empty one if it is out of view.
+func get_header_rect(column: StringName) -> Rect2:
+	var col_idx := _get_column_index(column)
+	if col_idx < 0 or not header_visible:
+		return Rect2()
+	var header_x := _get_col_x_pos(col_idx)
+	var width := _columns[col_idx].current_width
+	if header_x + width <= _get_scrolled_columns_left(col_idx) or header_x >= _get_visible_width():
+		return Rect2()
+	return Rect2(header_x, 0.0, width, _header_height)
+
+
+## Scrolls by the smallest amount that brings a cell into view.
+func ensure_cell_visible(row: StringName, column: StringName) -> void:
+	_ensure_row_visible(row)
+	_ensure_col_visible(column)
+
+
+## Returns the horizontal scroll bar.
+## [br][br]
+## [b]Warning:[/b] This is a required internal node, removing and freeing it may cause a crash. If
+## you wish to hide it, use its [member CanvasItem.visible] property.
+func get_h_scroll_bar() -> HScrollBar:
+	return _scroll_container.get_h_scroll_bar()
+
+
+## Returns the vertical scroll bar.
+## [br][br]
+## [b]Warning:[/b] This is a required internal node, removing and freeing it may cause a crash. If
+## you wish to hide it, use its [member CanvasItem.visible] property.
+func get_v_scroll_bar() -> VScrollBar:
+	return _scroll_container.get_v_scroll_bar()
 
 #endregion
 
@@ -845,8 +937,7 @@ func _update_theme_cache() -> void:
 	_header_font_size = _get_font_size_item(&"header_font_size")
 	var row_height := _get_constant_item(&"row_height")
 	_row_height = row_height if row_height > 0 else _font_size * 2
-	var header_height := _get_constant_item(&"header_height")
-	_header_height = header_height if header_height > 0 else _header_font_size * 2
+	_update_header_height()
 	_sort_icon = _get_icon_item(&"sort_arrow")
 	_panel_style = _get_style_item(&"panel")
 	_focus_style = _get_style_item(&"focus")
@@ -861,9 +952,20 @@ func _update_theme_cache() -> void:
 	_active_cell_style = _get_style_item(&"active_cell")
 	_active_cell_unfocused_style = _get_style_item(&"active_cell_unfocused")
 	_missing_cell_style = _get_style_item(&"missing_cell")
+	_update_content_size()
+	queue_redraw()
+
+
+func _update_header_height() -> void:
+	var header_height := _get_constant_item(&"header_height")
+	if not header_visible:
+		_header_height = 0.0
+	elif header_height > 0:
+		_header_height = header_height
+	else:
+		_header_height = _header_font_size * 2
 	if _scroll_container:
 		_scroll_container.offset_top = _header_height
-		_update_content_size()
 	queue_redraw()
 
 
@@ -971,6 +1073,7 @@ func _setup_components() -> void:
 	_scroll_container.focus_mode = FOCUS_NONE
 	_scroll_container.add_theme_stylebox_override(&"panel", _scroll_panel_style)
 	_scroll_container.add_child(_scroll_content)
+	_scroll_container.sort_children.connect(_on_scroll_container_sorted)
 	for scroll_bar: ScrollBar in [
 		_scroll_container.get_h_scroll_bar(),
 		_scroll_container.get_v_scroll_bar(),
@@ -998,22 +1101,66 @@ func _rebuild_display_columns() -> void:
 	for col in _column_base_order:
 		(frozen_cols if col.frozen else scrollable_cols).append(col)
 	_columns = frozen_cols + scrollable_cols
-	n_frozen_columns = frozen_cols.size()
+	_frozen_column_count = frozen_cols.size()
 	_column_index_by_id.clear()
 	for i in _columns.size():
 		_column_index_by_id[_columns[i].identifier] = i
 
 
 func _update_content_size() -> void:
+	update_minimum_size()
 	if not _scroll_container:
 		return
 
 	_scroll_panel_style.content_margin_left = _get_frozen_width()
+	_scroll_container.horizontal_scroll_mode = (
+		ScrollContainer.SCROLL_MODE_DISABLED
+		if scroll_fit_content_width
+		else ScrollContainer.SCROLL_MODE_AUTO
+	)
+	_scroll_container.vertical_scroll_mode = (
+		ScrollContainer.SCROLL_MODE_DISABLED
+		if scroll_fit_content_height
+		else ScrollContainer.SCROLL_MODE_AUTO
+	)
 
 	var scrollable_width := 0.0
-	for col_idx in range(n_frozen_columns, _columns.size()):
+	for col_idx in range(_frozen_column_count, _columns.size()):
 		scrollable_width += _columns[col_idx].current_width
 	_scroll_content.custom_minimum_size = Vector2(scrollable_width, _order.size() * _row_height)
+
+
+func _get_minimum_size() -> Vector2:
+	var minimum_size := Vector2.ZERO
+	if scroll_fit_content_width:
+		for column in _columns:
+			minimum_size.x += column.current_width
+	if scroll_fit_content_height:
+		minimum_size.y = _header_height + _order.size() * _row_height
+	return minimum_size
+
+
+## Scrolls to the requested position. Until the container is laid out, it may not scroll that far:
+## the scroll is then applied again once it is sorted.
+func _apply_scroll() -> void:
+	_is_scroll_pending = true
+	if not _scroll_container:
+		return
+	var vertical := roundi(_requested_scroll.x * _row_height)
+	var horizontal := int(_requested_scroll.y)
+	_scroll_container.scroll_vertical = vertical
+	_scroll_container.scroll_horizontal = horizontal
+	_is_scroll_pending = (
+		_scroll_container.scroll_vertical != vertical
+		or _scroll_container.scroll_horizontal != horizontal
+	)
+	queue_redraw()
+
+
+## Where the cells of the column at [param col_idx] stop being visible on the left: after the frozen
+## columns, unless the column is frozen.
+func _get_scrolled_columns_left(col_idx: int) -> float:
+	return 0.0 if col_idx < _frozen_column_count else _get_frozen_width()
 
 
 func _get_visible_width() -> float:
@@ -1062,7 +1209,7 @@ func _start_cell_editing(row: StringName, col: StringName) -> bool:
 
 	_ensure_row_visible(row)
 	_ensure_col_visible(col)
-	var cell_rect := _get_cell_rect(row, col)
+	var cell_rect := get_cell_rect(row, col)
 	if not cell_rect:
 		return false
 
@@ -1109,21 +1256,6 @@ func _finish_cell_editing(save_changes: bool = true) -> void:
 	_is_edited_cell_previewed = false
 	_scroll_container.mouse_filter = MOUSE_FILTER_PASS
 	queue_redraw()
-
-
-func _get_cell_rect(row: StringName, col: StringName) -> Rect2:
-	var row_idx := _order.find(row)
-	var col_idx := _get_column_index(col)
-	if row_idx < 0 or col_idx < 0:
-		return Rect2()
-	var row_y := _get_row_y(row_idx)
-	if row_y + _row_height <= _header_height or row_y >= size.y:
-		return Rect2()
-	var cell_x := _get_col_x_pos(col_idx)
-	var col_cfg := get_column(col)
-	if cell_x + col_cfg.current_width <= 0 or cell_x >= _get_visible_width():
-		return Rect2()
-	return Rect2(cell_x, row_y, col_cfg.current_width, _row_height)
 
 
 func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> void:
@@ -1500,14 +1632,14 @@ func _get_col_at_x(x: float) -> int:
 	var col_x := 0.0
 
 	if x < frozen_w:
-		for col_idx in n_frozen_columns:
+		for col_idx in _frozen_column_count:
 			if x < col_x + _columns[col_idx].current_width:
 				return col_idx
 			col_x += _columns[col_idx].current_width
 		return -1
 
 	col_x = frozen_w - _scroll_container.scroll_horizontal
-	for col_idx in range(n_frozen_columns, _columns.size()):
+	for col_idx in range(_frozen_column_count, _columns.size()):
 		var col_end := col_x + _columns[col_idx].current_width
 		if x >= maxf(col_x, frozen_w) and x < col_end:
 			return col_idx
@@ -1524,20 +1656,20 @@ func _get_row_at_y(y: float) -> int:
 
 func _get_frozen_width() -> float:
 	var w := 0.0
-	for i in mini(n_frozen_columns, _columns.size()):
+	for i in mini(_frozen_column_count, _columns.size()):
 		w += _columns[i].current_width
 	return w
 
 
 func _get_col_x_pos(col_idx: int) -> float:
-	if col_idx < n_frozen_columns:
+	if col_idx < _frozen_column_count:
 		var x := 0.0
 		for i in col_idx:
 			x += _columns[i].current_width
 		return x
 	else:
 		var x := _get_frozen_width() - _scroll_container.scroll_horizontal
-		for i in range(n_frozen_columns, col_idx):
+		for i in range(_frozen_column_count, col_idx):
 			x += _columns[i].current_width
 		return x
 
@@ -1568,10 +1700,10 @@ func _check_mouse_over_divider(mouse_pos: Vector2) -> void:
 	_mouse_over_divider = -1
 	mouse_default_cursor_shape = CURSOR_ARROW
 
-	if mouse_pos.y < _header_height:
+	if column_resizing_enabled and mouse_pos.y < _header_height:
 		for col_idx in _columns.size():
 			var divider_x := _get_col_x_pos(col_idx) + _columns[col_idx].current_width
-			if col_idx >= n_frozen_columns and divider_x <= _get_frozen_width():
+			if col_idx >= _frozen_column_count and divider_x <= _get_frozen_width():
 				continue
 			var divider_rect := Rect2(
 				divider_x - _divider_width / 2.0,
@@ -1637,11 +1769,11 @@ func _ensure_row_visible(row: StringName) -> void:
 
 func _ensure_col_visible(col: StringName) -> void:
 	var col_idx := _get_column_index(col)
-	if col_idx < 0 or col_idx < n_frozen_columns:
+	if col_idx < 0 or col_idx < _frozen_column_count:
 		return
 
 	var col_scroll_pos := 0.0
-	for i in range(n_frozen_columns, col_idx):
+	for i in range(_frozen_column_count, col_idx):
 		col_scroll_pos += _columns[i].current_width
 	var col_scroll_end := col_scroll_pos + _columns[col_idx].current_width
 	var viewport_width := _scroll_container.get_h_scroll_bar().page
@@ -2078,7 +2210,7 @@ func _dispatch_cell_input(event: InputEvent, row: StringName, col: StringName) -
 	if column.read_only:
 		return false
 	var cell_value: Variant = get_cell_value(row, col)
-	var rect := _get_cell_rect(row, col)
+	var rect := get_cell_rect(row, col)
 	var is_live_cell := row == _live_edit_row and col == _live_edit_col
 	var state: Dictionary = _live_edit_state if is_live_cell else { }
 	var result: Dictionary = column.get_cell_type().handle_input(
@@ -2136,6 +2268,12 @@ func _on_editor_previewed(value: Variant, editor: Node) -> void:
 
 func _on_double_click_timeout() -> void:
 	_click_count = 0
+
+
+func _on_scroll_container_sorted() -> void:
+	if _is_scroll_pending:
+		_apply_scroll()
+		_is_scroll_pending = false
 
 
 func _on_scroll_value_changed(_value: float) -> void:
