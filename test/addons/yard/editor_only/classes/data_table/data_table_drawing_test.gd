@@ -23,6 +23,9 @@ var _column: DataTableColumn
 func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
+	# Its _ready() anchors it to the full rect of its parent, which isn't a control here.
+	_table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_table.size = Vector2(800.0, 400.0)
 	_column = CallingColumn.new(&"drawing", "Drawing")
 	_column.width = CELL_WIDTH
 	var columns: Array[DataTableColumn] = [_column]
@@ -140,7 +143,49 @@ func test_columns_know_their_table() -> void:
 	assert_object(_column.get_table()).is_null()
 
 
+
+func test_each_column_draws_on_its_own_canvas_in_the_coordinates_of_the_table() -> void:
+	var other := CallingColumn.new(&"other", "Other")
+	_table.add_column(other)
+	var draw := func(_drawn_column: DataTableColumn, _rect: Rect2) -> void:
+		pass
+	_table.set_rows({ &"row": { &"drawing": draw, &"other": draw } })
+	_table.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var canvas := (_column as CallingColumn).drawn_canvas
+	assert_object(canvas).is_not_null()
+	assert_object(canvas).is_not_same(_table)
+	assert_object(other.drawn_canvas).is_not_null()
+	assert_object(other.drawn_canvas).is_not_same(canvas)
+	var transform := canvas.get_global_transform()
+	assert_bool(transform.is_equal_approx(_table.get_global_transform())).is_true()
+
+
+func test_drawing_is_clipped_to_the_visible_part_of_the_column() -> void:
+	var frozen := DataTableColumn.new(&"frozen", "Frozen")
+	frozen.width = 300.0
+	frozen.frozen = true
+	var wide := DataTableColumn.new(&"wide", "Wide")
+	wide.width = 1000.0
+	_table.add_column(frozen)
+	_table.add_column(wide)
+	await get_tree().process_frame
+	_table.scroll_horizontal = 150
+	assert_int(_table.scroll_horizontal).is_equal(150)
+
+	var top := _table.get_header_rect(&"frozen").end.y
+	var height := 400.0 - top
+	assert_that(_table._get_visible_column_rect(0)).is_equal(Rect2(0.0, top, 300.0, height))
+	assert_that(_table._get_visible_column_rect(1)).is_equal(Rect2(300.0, top, 50.0, height))
+	assert_that(_table._get_visible_column_rect(2)).is_equal(Rect2(350.0, top, 450.0, height))
+	_table.scroll_horizontal = 400
+	assert_bool(_table._get_visible_column_rect(1).has_area()).is_false()
+
 ## Draws a cell by calling its value with the column and the rect of the cell.
 class CallingColumn extends DataTableColumn:
-	func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+	var drawn_canvas: CanvasItem
+
+	func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+		drawn_canvas = canvas
 		(value as Callable).call(self, rect)

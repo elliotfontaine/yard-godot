@@ -49,7 +49,7 @@ static func matches(column: PropertyColumn) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: PropertyColumn,
@@ -65,7 +65,7 @@ static func draw_cell(
 		var label_rect := column.draw_text(
 			slot,
 			labels[i],
-			resolve_text_color(column, _get_label_color(canvas, column, i)),
+			resolve_text_color(column, _get_label_color(column.get_table(), column, i)),
 			font,
 			HORIZONTAL_ALIGNMENT_LEFT,
 		)
@@ -155,9 +155,9 @@ static func get_component_suffix(column: PropertyColumn, index: int) -> String:
 
 
 ## The inspector draws a component's label in its axis color, at half opacity.
-static func _get_label_color(canvas: CanvasItem, column: PropertyColumn, index: int) -> Color:
+static func _get_label_color(control: Control, column: PropertyColumn, index: int) -> Color:
 	var axis: String = COMPONENT_AXES[column.type].values()[index]
-	var axis_color: Color = canvas.get_theme_color(StringName("property_color_" + axis), &"Editor")
+	var axis_color: Color = control.get_theme_color(StringName("property_color_" + axis), &"Editor")
 	return axis_color * Color(1, 1, 1, 0.5)
 
 

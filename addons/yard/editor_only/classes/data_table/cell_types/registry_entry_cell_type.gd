@@ -17,7 +17,7 @@ static func matches(column: PropertyColumn) -> bool:
 
 
 static func draw_cell(
-	canvas: CanvasItem,
+	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
 	column: PropertyColumn,
@@ -26,11 +26,12 @@ static func draw_cell(
 	if not text:
 		return
 	var font := resolve_font(column)
-	var arrow_color: Color = canvas.get_theme_color(&"readonly_color", &"EditorProperty")
+	var table := column.get_table()
+	var arrow_color: Color = table.get_theme_color(&"readonly_color", &"EditorProperty")
 	var arrow_rect := column.draw_text(rect, RIGHTWARDS_ARROW, arrow_color, font)
 	if not arrow_rect.has_area():
 		return
-	var gap := column.get_table().cell_margin
+	var gap := table.cell_margin
 	column.draw_text(
 		rect.grow_side(SIDE_LEFT, rect.position.x - arrow_rect.end.x - gap),
 		text,
