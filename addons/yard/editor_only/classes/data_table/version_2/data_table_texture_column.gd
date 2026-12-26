@@ -8,9 +8,9 @@ class_name DataTableTextureColumn
 extends DataTableColumn
 ## A [DataTable] column that displays textures.
 ##
-## Each [Texture2D] value is scaled to fit its cell, with its aspect ratio kept, and placed according
-## to the [member DataTableColumn.alignment] of the column. Other values display nothing. Cells have
-## no editor, so double-clicking one emits [signal DataTable.cell_activated].
+## Each [Texture2D] value is scaled to fit its cell, with its aspect ratio kept, and placed
+## according to the [member DataTableColumn.alignment] of the column. Other values display nothing.
+## Cells have no editor, so double-clicking one emits [signal DataTable.cell_activated].
 ## [br][br]
 ## The text of a texture, which sorts, filters and shows as a tooltip, is its
 ## [member Resource.resource_name], or else the file name of its [member Resource.resource_path].
