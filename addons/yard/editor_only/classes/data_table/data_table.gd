@@ -499,19 +499,23 @@ func set_column_frozen(identifier: StringName, frozen: bool) -> void:
 	refresh_layout()
 
 
-## Replace all rows. Preserves focused_row and selected_rows for keys that still exist.
-## Re-applies the active filter and sort after rebuilding.
-func set_data(rows: Array[Dictionary], row_ids: Array[StringName]) -> void:
+## Replaces all rows. [param rows] maps each row ID ([StringName]) to a [Dictionary] of cell values
+## by column ID ([StringName]). Sorting and filtering are applied to the new rows. The active cell,
+## the selection and the scroll position are kept as long as their rows still exist.
+## [br][br]
+## [b]Note:[/b] The table works on a shallow copy of each row, so editing a cell doesn't change
+## [param rows]. Use [signal cell_edited] to update your data. Values such as [Array],
+## [Dictionary] and [Resource] are still shared with [param rows].
+func set_rows(rows: Dictionary) -> void:
 	_rows.clear()
 	_base_order.clear()
-	for i in row_ids.size():
-		var row_id := row_ids[i]
-		_rows[row_id] = rows[i].duplicate() if i < rows.size() else { }
-		_base_order.append(row_id)
-	_order = _base_order.duplicate()
+	for row_id: Variant in rows:
+		var row := StringName(row_id)
+		_rows[row] = _copy_cells(rows[row_id])
+		_base_order.append(row)
 	_rebuild_filtered_order()
+	_sort_order()
 
-	# Preserve selection / focus for rows that still exist
 	var kept_rows: Array[StringName] = []
 	for row in selected_rows:
 		if _rows.has(row):
@@ -523,6 +527,8 @@ func set_data(rows: Array[Dictionary], row_ids: Array[StringName]) -> void:
 		focused_col = &""
 	if not _rows.has(_anchor_row):
 		_anchor_row = &""
+	if _edited_row != &"" and not _rows.has(_edited_row):
+		_finish_cell_editing(false)
 
 	_resource_thumb_cache.clear()
 	_resource_thumb_pending.clear()
@@ -531,29 +537,42 @@ func set_data(rows: Array[Dictionary], row_ids: Array[StringName]) -> void:
 	queue_redraw()
 
 
-## Update a single row in place without rebuilding the full dataset.
-func update_row(row: StringName, cells: Dictionary[StringName, Variant]) -> void:
-	if not _rows.has(row):
-		return
-	_rows[row] = cells.duplicate()
-	queue_redraw()
-
-
-## Append a new row. No-op if the row already exists.
-func add_row(row: StringName, cells: Dictionary[StringName, Variant]) -> void:
+## Adds a row, placed according to the current sorting and filtering. Fails if the row exists.
+func add_row(row: StringName, cells: Dictionary) -> void:
 	if _rows.has(row):
+		push_error("The row '%s' already exists." % row)
 		return
-	_rows[row] = cells.duplicate()
+	_rows[row] = _copy_cells(cells)
 	_base_order.append(row)
-	_order.append(row)
+	if _is_row_kept_by_filter(row):
+		var comparator := _get_row_comparator()
+		if comparator.is_valid():
+			_order.insert(_order.bsearch_custom(row, comparator, false), row)
+		else:
+			_order.append(row)
 	_update_content_size()
 	queue_redraw()
 
 
-## Remove a row by key. Clears selection/focus if they pointed to it.
+## Replaces all cell values of an existing row. See also [method set_cell_value].
+func update_row(row: StringName, cells: Dictionary) -> void:
+	if not _rows.has(row):
+		return
+	_rows[row] = _copy_cells(cells)
+	queue_redraw()
+
+
+## Removes a row. If it was active or selected, it no longer is.
 func remove_row(row: StringName) -> void:
 	if not _rows.has(row):
 		return
+	if row == _edited_row:
+		_finish_cell_editing(false)
+	if row == _live_edit_row:
+		_live_edit_row = &""
+		_live_edit_col = &""
+		_live_edit_start_value = null
+		_live_edit_state = { }
 	_rows.erase(row)
 	_base_order.erase(row)
 	_order.erase(row)
@@ -567,54 +586,63 @@ func remove_row(row: StringName) -> void:
 	queue_redraw()
 
 
+## Removes all rows. Columns are kept.
+func clear_rows() -> void:
+	set_rows({ })
+
+
+## Returns [code]true[/code] if the row exists, even if it is filtered out.
+func has_row(row: StringName) -> bool:
+	return _rows.has(row)
+
+
+## Returns a copy of the cell values of a row, by column ID.
+func get_row(row: StringName) -> Dictionary:
+	return _rows.get(row, { }).duplicate()
+
+
+## Returns the IDs of all rows, in the order they were added.
+func get_rows() -> Array[StringName]:
+	return _base_order.duplicate()
+
+
+## Sorts and filters the rows again. Rows don't move when their values change, to stay in place
+## while the user edits them. Call this method to update their position.
+func update_displayed_rows() -> void:
+	_rebuild_filtered_order()
+	_sort_order()
+	_update_content_size()
+	queue_redraw()
+
+
 func ordering_data(column: StringName, ascending: bool = true) -> void:
-	var column_cfg := get_column(column)
-	if not column_cfg:
+	if not get_column(column):
 		return
 	_finish_cell_editing(false)
 	sort_column = column
 	sort_ascending = ascending
-	var handler := column_cfg.get_cell_type()
-
-	_order.sort_custom(
-		func(a: StringName, b: StringName) -> bool:
-			var a_cells: Dictionary[StringName, Variant] = _rows.get(a, { })
-			var b_cells: Dictionary[StringName, Variant] = _rows.get(b, { })
-			var va: Variant = a_cells.get(column, null)
-			var vb: Variant = b_cells.get(column, null)
-			var ka: Variant = handler.get_sort_key(va, column_cfg) if va != null else null
-			var kb: Variant = handler.get_sort_key(vb, column_cfg) if vb != null else null
-			if ka == null and kb == null:
-				return false
-			if ka == null:
-				return ascending
-			if kb == null:
-				return not ascending
-			if typeof(ka) == TYPE_ARRAY and typeof(kb) == TYPE_ARRAY:
-				var n := mini(ka.size(), kb.size())
-				for i in range(n):
-					if ka[i] != kb[i]:
-						return ka[i] < kb[i] if ascending else ka[i] > kb[i]
-				return ka.size() < kb.size() if ascending else ka.size() > kb.size()
-			if (typeof(ka) in [TYPE_INT, TYPE_FLOAT]) and (typeof(kb) in [TYPE_INT, TYPE_FLOAT]):
-				return ka < kb if ascending else ka > kb
-			return str(ka) < str(kb) if ascending else str(ka) > str(kb),
-	)
-
+	_sort_order()
 	queue_redraw()
 
 
-func update_cell(row: StringName, col: StringName, value: Variant) -> void:
-	if not is_cell_valid(row, col):
-		return
-	_rows[row][col] = value
-	queue_redraw()
+## Returns [code]true[/code] if the row has a value for that column, even [code]null[/code].
+func has_cell(row: StringName, column: StringName) -> bool:
+	return _rows.has(row) and _rows[row].has(column)
 
 
-func get_cell_value(row: StringName, col: StringName) -> Variant:
-	if not is_cell_valid(row, col):
+## Returns the value of a cell, or [code]null[/code] if it doesn't exist.
+func get_cell_value(row: StringName, column: StringName) -> Variant:
+	if not has_cell(row, column):
 		return null
-	return _rows[row][col]
+	return _rows[row][column]
+
+
+## Sets the value of a cell. Does not emit [signal cell_edited].
+func set_cell_value(row: StringName, column: StringName, value: Variant) -> void:
+	if not _rows.has(row):
+		return
+	_rows[row][column] = value
+	queue_redraw()
 
 
 func set_selected_cell(row: StringName, col: StringName) -> void:
@@ -651,12 +679,8 @@ func select_all_rows() -> void:
 	_ensure_col_visible(focused_col)
 
 
-func is_cell_valid(row: StringName, col: StringName) -> bool:
-	return _rows.has(row) and _rows[row].has(col)
-
-
-## Returns the rows currently visible (after sort/filter), in display order.
-## /!\ These are not the rows in view (when there is overflow + HScrollbar)
+## Returns the IDs of the rows left by the filter, in sorted order. This includes the rows that are
+## scrolled out of view.
 func get_displayed_rows() -> Array[StringName]:
 	return _order.duplicate()
 
@@ -675,7 +699,8 @@ func get_filter_text() -> String:
 	return _filter_text
 
 
-## Sets the column filter without rebuilding data. The next set_data() applies it.
+## Sets the column filter without rebuilding data. The next set_rows() or update_displayed_rows()
+## applies it.
 func set_filter(column: StringName, text: String) -> void:
 	_filtered_column = column
 	_filter_text = text
@@ -945,7 +970,7 @@ func _get_page_row_count() -> int:
 
 
 func _start_cell_editing(row: StringName, col: StringName) -> void:
-	if not is_cell_valid(row, col):
+	if not has_cell(row, col):
 		return
 
 	var column := get_column(col)
@@ -992,7 +1017,7 @@ func _finish_cell_editing(save_changes: bool = true) -> void:
 		)
 
 		var converted: Variant = type_convert(new_value, column.type)
-		update_cell(_edited_row, _edited_col, converted)
+		set_cell_value(_edited_row, _edited_col, converted)
 		cell_edited.emit(_edited_row, _edited_col, old_value, converted)
 
 	_edited_row = &""
@@ -1023,7 +1048,7 @@ func _get_cell_rect(row: StringName, col: StringName) -> Rect2:
 
 
 func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> void:
-	if not is_cell_valid(row, col):
+	if not has_cell(row, col):
 		if _missing_cell_style:
 			draw_style_box(_missing_cell_style, cell_rect)
 		return
@@ -1339,19 +1364,64 @@ func _apply_filter(search_key: String) -> void:
 func _rebuild_filtered_order() -> void:
 	if _filtered_column != &"" and not get_column(_filtered_column):
 		clear_filter() # e.g. a restored filter on a column that was removed or hidden since
-	if _filtered_column == &"" or _filter_text.is_empty():
-		_order = _base_order.duplicate()
-		return
+	_order = _base_order.filter(_is_row_kept_by_filter)
+
+
+func _is_row_kept_by_filter(row: StringName) -> bool:
 	var column := get_column(_filtered_column)
+	if not column or _filter_text.is_empty():
+		return true
+	if not has_cell(row, _filtered_column):
+		return false
+	var filter_key: String = column.get_cell_type().get_filter_key(
+		_rows[row][_filtered_column],
+		column,
+	)
+	return filter_key.to_lower().contains(_filter_text.to_lower())
+
+
+func _sort_order() -> void:
+	var comparator := _get_row_comparator()
+	if comparator.is_valid():
+		_order.sort_custom(comparator)
+
+
+## Returns whether a row goes before another one in the current sort, or an invalid [Callable] if
+## the rows aren't sorted.
+func _get_row_comparator() -> Callable:
+	var column := get_column(sort_column)
+	if not column:
+		return Callable()
 	var cell_type := column.get_cell_type()
-	_order.clear()
-	var key_lower := _filter_text.to_lower()
-	for row in _base_order:
-		var row_data: Dictionary[StringName, Variant] = _rows.get(row, { })
-		if is_cell_valid(row, _filtered_column):
-			var filter_key: String = cell_type.get_filter_key(row_data[_filtered_column], column)
-			if filter_key.to_lower().contains(key_lower):
-				_order.append(row)
+	var ascending := sort_ascending
+	return func(a: StringName, b: StringName) -> bool:
+		var a_value: Variant = _rows[a].get(column.identifier)
+		var b_value: Variant = _rows[b].get(column.identifier)
+		var a_key: Variant = cell_type.get_sort_key(a_value, column) if a_value != null else null
+		var b_key: Variant = cell_type.get_sort_key(b_value, column) if b_value != null else null
+		if a_key == null and b_key == null:
+			return false
+		if a_key == null:
+			return ascending
+		if b_key == null:
+			return not ascending
+		if typeof(a_key) == TYPE_ARRAY and typeof(b_key) == TYPE_ARRAY:
+			var a_array: Array = a_key
+			var b_array: Array = b_key
+			for i in mini(a_array.size(), b_array.size()):
+				if a_array[i] != b_array[i]:
+					return a_array[i] < b_array[i] if ascending else a_array[i] > b_array[i]
+			return a_array.size() < b_array.size() if ascending else a_array.size() > b_array.size()
+		if typeof(a_key) in [TYPE_INT, TYPE_FLOAT] and typeof(b_key) in [TYPE_INT, TYPE_FLOAT]:
+			return a_key < b_key if ascending else a_key > b_key
+		return str(a_key) < str(b_key) if ascending else str(a_key) > str(b_key)
+
+
+## A typed copy of the cell values of a row. String keys become [StringName].
+static func _copy_cells(cells: Dictionary) -> Dictionary[StringName, Variant]:
+	var copy: Dictionary[StringName, Variant] = { }
+	copy.assign(cells)
+	return copy
 
 
 func _get_col_at_x(x: float) -> int:
@@ -1886,7 +1956,7 @@ func _dispatch_cell_input(event: InputEvent, row: StringName, col: StringName) -
 		return false
 
 	if result.has(&"value"):
-		update_cell(row, col, result[&"value"])
+		set_cell_value(row, col, result[&"value"])
 
 	if result.get(&"commit", false):
 		var old_value: Variant = _live_edit_start_value if is_live_cell else cell_value
