@@ -182,6 +182,7 @@ func test_drawing_is_clipped_to_the_visible_part_of_the_column() -> void:
 	_table.scroll_horizontal = 400
 	assert_bool(_table._get_visible_column_rect(1).has_area()).is_false()
 
+
 ## Draws a cell by calling its value with the column and the rect of the cell.
 class CallingColumn extends DataTableColumn:
 	var drawn_canvas: CanvasItem
