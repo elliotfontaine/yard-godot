@@ -88,12 +88,12 @@ leaves it out of Asset Library downloads.
 
 One commit per group, which also updates `RegistryTableView` and `data_table_test.gd`:
 
-- [ ] Rows: `set_data()` becomes `set_rows()` and its neighbors, with untyped dictionaries. This
+- [x] Rows: `set_data()` becomes `set_rows()` and its neighbors, with untyped dictionaries. This
   settles the row type issue of the test suite.
-- [ ] Active cell and selection.
-- [ ] Signals, as listed in `data_table.gd`.
-- [ ] Scrolling and layout.
-- [ ] Sort and filter as properties.
+- [x] Active cell and selection.
+- [x] Signals, as listed in `data_table.gd`.
+- [x] Scrolling and layout.
+- [x] Sort and filter as properties.
 
 ### Phase 3: columns (12 to 15 commits)
 
@@ -101,6 +101,11 @@ Cell types are static scripts today, never instantiated. They become `DataTableC
 
 - [ ] The table calls the column instead of the cell type, and `ColumnConfig` forwards the calls to
   its `CellType`.
+- [ ] The rest of the table API, which phase 2 left because it depends on the columns: `columns`,
+  `add_column()`, `remove_column()`, `get_displayed_columns()` and `get_column_width()`; and for
+  editing, `edit_cell()`, `is_editing()`, `cancel_edit()` and `editable`.
+- [ ] Clip the drawing of each cell to the visible part of its column, as `_draw_cell()` promises
+  (see the notes of phase 1 and 2).
 - [ ] `ColumnConfig` becomes `DataTableColumn`: a `Resource` with the properties and virtual
   methods of the API, the `commit_edit()` and `cancel_edit()` cycle, and `_cell_input()`. The
   fields specific to YARD (`type`, `property_hint`, `hint_string`, `class_string`) move to a YARD
@@ -184,3 +189,39 @@ What a phase found that the next ones need.
   Phase 3 columns can use `is_row_selected()` instead.
 - Private members keep a single underscore in the current files, like the existing ones.
 - The leaks reported at exit are the same as before phase 1, in game and editor mode.
+
+### Phase 2
+
+- One commit per group, in the planned order. The view tests kept their expectations: only their
+  calls to the table changed.
+- `set_rows()` copies each row into a typed dictionary with `assign()`, which turns String keys
+  into StringName on 4.4.1 and 4.8. It also applies the sort, so the view no longer sorts after it.
+- The active cell and the selection only hold displayed rows: a filter or `set_rows()` drops the
+  others, so an action on the selection can't reach a row the user doesn't see. `select_all()`
+  still makes the first cell active when there is none, because the edit menu of the view needs an
+  active row. The spec says both, and what `set_selected_rows()` does with each select mode.
+- `_emit_state_signals()` emits `displayed_rows_changed`, `selection_changed` and
+  `active_cell_changed` when their state has changed since its last call. Every public method and
+  `_gui_input()` end with it, and click signals come after it.
+- The view warns about read-only cells and cells without an editor on `cell_activated`, so the
+  table no longer uses `YardLogger`.
+- Behavior changes seen in YARD: a right click on a cell moves the active cell and selects its row
+  unless it is selected, and on empty space it no longer clears the selection; filtering from a
+  header keeps the sort; Escape in the filter field no longer moves the previous filter to the
+  edited column.
+- A scroll position set before the layout is applied again on the `sort_children` signal of the
+  scroll container, so the view no longer waits a frame to restore it.
+- Each sort and filter property sorts and filters the rows at once. `_set_navigation()` sets them
+  together for the header clicks and the filter field. The view clears the rows before restoring
+  the sort and filter of another registry, or the previous rows would be sorted up to four times.
+- A filter on an unknown column keeps every row, and `set_columns()` clears a filter whose column
+  is gone, as the table did before: a restored filter on a hidden column disappears. A sort on an
+  unknown column is kept, also as before.
+- Phase 2 also implemented the properties that no group listed but that only concern the table:
+  `select_mode`, `header_visible`, `column_resizing_enabled`, `sorting_enabled`,
+  `filtering_enabled` and `scroll_fit_content_*`. What depends on the columns went to phase 3.
+- The clipping noted in phase 1 went to phase 3 too: the canvas that columns draw on belongs to
+  `_draw_cell()`, and drawing cells on clipped child controls changes what the headers and the
+  focus style draw over. YARD doesn't show the issue, as its `row` style is opaque.
+- The tests click by calling `_gui_input()` with mouse events, on a table given top-left anchors
+  and a size of 800 × 400: its `_ready()` anchors it to the full rect of its parent.
