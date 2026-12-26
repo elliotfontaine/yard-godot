@@ -84,15 +84,46 @@ func _init(
 		h_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
 
-## Returns the associated [DataTable] node, or [code]null[/code] if there is none.
-func get_table() -> DataTable:
-	return instance_from_id(_table_id) as DataTable
+#region Virtual methods
 
+## Virtual method which can be overridden to draw a cell, with the drawing methods of
+## [param canvas], [method draw_text] and [method draw_icon]. [param rect] is in the coordinates of
+## [param canvas]. The background, the grid and the selection are drawn by the table.
+## [br][br]
+## [b]Note:[/b] Use [param value] rather than [method DataTable.get_cell_value], as it can be a
+## preview of the current edit. For the fonts and colors of the table, see [method get_table].
+func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+	get_cell_type().draw_cell(canvas, rect, value, self)
+
+
+## Virtual method which can be overridden to return the key that sorts [param value]. Must return a
+## number, a [String], or an [Array] of them, compared element by element. Not called for
+## [code]null[/code], which comes first in ascending order.
+func _get_sort_key(value: Variant) -> Variant:
+	return get_cell_type().get_sort_key(value, self)
+
+
+## Virtual method which can be overridden to return the text searched by
+## [member DataTable.filter_text].
+func _get_filter_text(value: Variant) -> String:
+	return str(get_cell_type().get_filter_key(value, self))
+
+
+## Virtual method which can be overridden to return the tooltip of a cell. If empty, no tooltip is
+## shown.
+func _get_tooltip(_row: StringName, value: Variant) -> String:
+	var cell_type := get_cell_type()
+	return "" if cell_type.suppresses_tooltip() else cell_type.get_tooltip(value, self)
+
+#endregion
+
+
+#region Drawing helpers
 
 ## Draws a single line of text in [param rect], with the font size and margins of the table. Text
 ## that doesn't fit is trimmed with an ellipsis. Returns the area the text covers, for example to
-## draw an icon next to it. The area is empty if nothing is drawn. Can only be called while the
-## table draws the cells of the column.
+## draw an icon next to it. The area is empty if nothing is drawn. Can only be called from
+## [method _draw_cell].
 ## [br][br]
 ## If [param color] is fully transparent, uses the first color that applies:
 ## [member DataTable.font_readonly_color] if the column is [member read_only],
@@ -116,7 +147,7 @@ func draw_text(
 
 ## Draws [param texture] in [param rect], within the margins of the table, scaled to fit with its
 ## aspect ratio kept. Returns the area it covers, for example to draw text next to it. The area is
-## empty if nothing is drawn. Can only be called while the table draws the cells of the column.
+## empty if nothing is drawn. Can only be called from [method _draw_cell].
 func draw_icon(
 	rect: Rect2,
 	texture: Texture2D,
@@ -129,6 +160,13 @@ func draw_icon(
 		push_error("The column is not in a table.")
 		return Rect2()
 	return table._draw_cell_icon(self, rect, texture, icon_alignment, modulate, filter)
+
+#endregion
+
+
+## Returns the associated [DataTable] node, or [code]null[/code] if there is none.
+func get_table() -> DataTable:
+	return instance_from_id(_table_id) as DataTable
 
 
 ## Generic memoization for CellType scripts to cache their own derived data

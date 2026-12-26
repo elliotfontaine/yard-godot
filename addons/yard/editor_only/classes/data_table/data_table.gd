@@ -1267,7 +1267,7 @@ func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> 
 		value = _edited_cell_preview
 	_drawn_column = column
 	_drawn_cell_rect = cell_rect
-	column.get_cell_type().draw_cell(self, cell_rect, value, column)
+	column._draw_cell(self, cell_rect, row, value)
 	_drawn_column = null
 
 
@@ -1590,10 +1590,7 @@ func _is_row_kept_by_filter(row: StringName) -> bool:
 		return true
 	if not has_cell(row, filter_column):
 		return false
-	var filter_key: String = column.get_cell_type().get_filter_key(
-		_rows[row][filter_column],
-		column,
-	)
+	var filter_key := column._get_filter_text(_rows[row][filter_column])
 	return filter_key.to_lower().contains(filter_text.to_lower())
 
 
@@ -1603,13 +1600,12 @@ func _get_row_comparator() -> Callable:
 	var column := get_column(sort_column)
 	if not column:
 		return Callable()
-	var cell_type := column.get_cell_type()
 	var ascending := sort_ascending
 	return func(a: StringName, b: StringName) -> bool:
 		var a_value: Variant = _rows[a].get(column.identifier)
 		var b_value: Variant = _rows[b].get(column.identifier)
-		var a_key: Variant = cell_type.get_sort_key(a_value, column) if a_value != null else null
-		var b_key: Variant = cell_type.get_sort_key(b_value, column) if b_value != null else null
+		var a_key: Variant = column._get_sort_key(a_value) if a_value != null else null
+		var b_key: Variant = column._get_sort_key(b_value) if b_value != null else null
 		if a_key == null and b_key == null:
 			return false
 		if a_key == null:
@@ -1750,10 +1746,7 @@ func _update_tooltip(mouse_pos: Vector2) -> void:
 		if row_idx >= 0:
 			new_row = _order[row_idx]
 			new_col = col
-			var column := get_column(col)
-			var cell_type := column.get_cell_type()
-			if not cell_type.suppresses_tooltip():
-				new_tooltip = cell_type.get_tooltip(get_cell_value(new_row, col), column)
+			new_tooltip = get_column(col)._get_tooltip(new_row, get_cell_value(new_row, col))
 
 	if new_row != _tooltip_row or new_col != _tooltip_col:
 		_tooltip_row = new_row
