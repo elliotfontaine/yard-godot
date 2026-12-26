@@ -9,6 +9,8 @@ extends "res://addons/yard/editor_only/classes/data_table/data_table_column.gd"
 ## edit, sort and filter the cells of each kind of property, and PropertyColumnFactory picks one
 ## for a property. By itself, it shows the value as text, which can't be edited.
 
+const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
+
 var type: Variant.Type
 var property_hint: PropertyHint
 var hint_string: String

@@ -45,8 +45,7 @@ extends Resource
 ## [b]Note:[/b] Scripts extending this class need the [annotation @GDScript.@tool] annotation for
 ## their cells to be drawn in the editor.
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const DataTable := Namespace.DataTable
+const DataTable := preload("./data_table.gd")
 
 ## Unique ID of the column in its table, and key of its values in the rows.
 @export var id: StringName = &""

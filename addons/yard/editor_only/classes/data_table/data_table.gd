@@ -46,7 +46,8 @@ extends Control
 ## [br][br]
 ## [b]Icons:[/b][br]
 ## - [code]sort_arrow[/code] ([theme_item Tree.arrow]): sort button of the headers, pointing down.
-## Flipped vertically for the ascending order.
+## Flipped vertically for the ascending order.[br]
+## - [code]filter[/code] (none): drawn at the right of the field that edits the filter of a column.
 ## [br][br]
 ## [b]Styles:[/b][br]
 ## - [code]panel[/code] ([theme_item Tree.panel]): background of the table.[br]
@@ -104,10 +105,7 @@ enum SelectMode {
 	SELECT_MULTI, ## Several rows can be selected, by holding [kbd]Shift[/kbd] or [kbd]Ctrl[/kbd].
 }
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-# Core logic of DataTable.
-const DataTableColumn := Namespace.DataTableColumn
-# YARD-specific. Remove these to use DataTable standalone.
+const DataTableColumn := preload("./data_table_column.gd")
 
 # Theme items, with the Tree item or the value each one falls back to. See _update_theme_cache().
 const _THEME_TYPE := &"DataTable"
@@ -134,6 +132,7 @@ const _THEME_FONT_SIZES: Dictionary[StringName, StringName] = {
 }
 const _THEME_ICONS: Dictionary[StringName, StringName] = {
 	&"sort_arrow": &"arrow",
+	&"filter": &"",
 }
 const _THEME_STYLES: Dictionary[StringName, StringName] = {
 	&"panel": &"panel",
@@ -330,6 +329,7 @@ var _divider_width := 5
 
 # Header sort rendering
 var _sort_icon: Texture2D
+var _filter_icon: Texture2D
 var _hovered_header_col: StringName = &""
 var _is_sort_icon_hovered := false
 
@@ -952,6 +952,9 @@ func _update_theme_cache() -> void:
 	_update_header_height()
 	_update_column_widths()
 	_sort_icon = _get_icon_item(&"sort_arrow")
+	_filter_icon = _get_icon_item(&"filter")
+	if _filter_line_edit:
+		_filter_line_edit.right_icon = _filter_icon
 	_panel_style = _get_style_item(&"panel")
 	_focus_style = _get_style_item(&"focus")
 	_header_style = _get_style_item(&"header")
@@ -1020,7 +1023,8 @@ func _get_icon_item(item: StringName) -> Texture2D:
 		return get_theme_icon(item)
 	if has_theme_icon(item, _THEME_TYPE):
 		return get_theme_icon(item, _THEME_TYPE)
-	return get_theme_icon(_THEME_ICONS[item], &"Tree")
+	var tree_item: StringName = _THEME_ICONS[item]
+	return get_theme_icon(tree_item, &"Tree") if tree_item else null
 
 
 func _get_style_item(item: StringName) -> StyleBox:
@@ -1066,7 +1070,7 @@ func _setup_components() -> void:
 
 	_filter_line_edit = LineEdit.new()
 	_filter_line_edit.visible = false
-	_filter_line_edit.right_icon = get_theme_icon(&"Search", &"EditorIcons")
+	_filter_line_edit.right_icon = _filter_icon
 	_filter_line_edit.text_submitted.connect(_apply_filter)
 	_filter_line_edit.editing_toggled.connect(_on_filter_editing_toggled)
 	_filter_line_edit.focus_exited.connect(_on_filter_focus_exited)

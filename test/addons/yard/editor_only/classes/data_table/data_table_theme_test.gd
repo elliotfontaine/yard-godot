@@ -24,6 +24,7 @@ const THEME_OVERRIDE_PROPERTIES: Array[String] = [
 	"theme_override_font_sizes/font_size",
 	"theme_override_font_sizes/header_font_size",
 	"theme_override_icons/sort_arrow",
+	"theme_override_icons/filter",
 	"theme_override_styles/panel",
 	"theme_override_styles/focus",
 	"theme_override_styles/header",
@@ -77,6 +78,16 @@ func test_theme_overrides_come_before_the_theme() -> void:
 	table.remove_theme_color_override(&"font_color")
 	await get_tree().process_frame
 	assert_that(table.font_color).is_equal(Color.RED)
+
+
+func test_the_filter_icon_has_no_fallback_and_shows_in_the_filter_field() -> void:
+	var filter_field: LineEdit = _table._filter_line_edit
+	assert_object(filter_field.right_icon).is_null()
+
+	var icon := PlaceholderTexture2D.new()
+	_table.add_theme_icon_override(&"filter", icon)
+	await get_tree().process_frame
+	assert_object(filter_field.right_icon).is_same(icon)
 
 
 func test_every_theme_item_has_an_override_property() -> void:

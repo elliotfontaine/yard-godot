@@ -63,7 +63,8 @@ extends Control
 ## [br][br]
 ## [b]Icons:[/b][br]
 ## - [code]sort_arrow[/code] ([theme_item Tree.arrow]): sort button of the headers, pointing down.
-## Flipped vertically for the ascending order.
+## Flipped vertically for the ascending order.[br]
+## - [code]filter[/code] (none): drawn at the right of the field that edits the filter of a column.
 ## [br][br]
 ## [b]Styles:[/b][br]
 ## - [code]panel[/code] ([theme_item Tree.panel]): background of the table.[br]

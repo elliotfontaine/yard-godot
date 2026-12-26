@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-extends "res://addons/yard/editor_only/classes/data_table/data_table_column.gd"
+extends "./data_table_column.gd"
 ## A [DataTable] column that displays text and edits it in a [LineEdit].
 ##
 ## Cells display the text returned by [method DataTableColumn._get_text]. The user edits a cell by
