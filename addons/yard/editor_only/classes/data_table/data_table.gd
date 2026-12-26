@@ -76,6 +76,12 @@ signal column_resized(column: StringName, new_width: float)
 signal progress_changed(row_id: StringName, col: StringName, new_value: float)
 signal cell_edited(row_id: StringName, col: StringName, old_value: Variant, new_value: Variant)
 
+enum SelectMode {
+	SELECT_NONE, ## Rows can't be selected. The active cell can still be moved.
+	SELECT_SINGLE, ## Only one row can be selected at a time.
+	SELECT_MULTI, ## Several rows can be selected, by holding [kbd]Shift[/kbd] or [kbd]Ctrl[/kbd].
+}
+
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 # Core logic of DataTable.
 const ColumnConfig := Namespace.ColumnConfig
@@ -135,6 +141,8 @@ static var _text_overrun_behavior := (
 ) as TextServer.OverrunBehavior
 
 @export var default_minimum_column_width: float = 50.0
+## Whether the user can select no row, one row, or several.
+@export var select_mode: SelectMode = SelectMode.SELECT_MULTI
 
 # Show a red overlay on cells, with opacity based on their drawing performance impact.
 var _DEBUG_show_cell_draw_profiling: bool = false
@@ -170,10 +178,7 @@ var cell_margin: int:
 	get:
 		return _cell_margin
 
-# Public state: selection, focus and sort (row/column keys)
-var selected_rows: Array[StringName] = []
-var focused_row: StringName = &""
-var focused_col: StringName = &""
+# Public state: sort (column key)
 var sort_column: StringName = &""
 var sort_ascending: bool = true
 
@@ -181,7 +186,12 @@ var sort_ascending: bool = true
 var _rows: Dictionary[StringName, Dictionary] = { }
 var _base_order: Array[StringName] = [] # insertion order, source for filter
 var _order: Array[StringName] = [] # current visible filtered / sorted order
-var _anchor_row: StringName = &"" # shift-select range anchor
+
+# Active cell and selection. Shift extends the selection from the anchor row.
+var _active_row: StringName = &""
+var _active_column: StringName = &""
+var _selected_rows: Dictionary[StringName, bool] = { }
+var _anchor_row: StringName = &""
 
 # Column model.
 var _column_base_order: Array[ColumnConfig] = []
@@ -501,7 +511,7 @@ func set_column_frozen(identifier: StringName, frozen: bool) -> void:
 
 ## Replaces all rows. [param rows] maps each row ID ([StringName]) to a [Dictionary] of cell values
 ## by column ID ([StringName]). Sorting and filtering are applied to the new rows. The active cell,
-## the selection and the scroll position are kept as long as their rows still exist.
+## the selection and the scroll position are kept as long as their rows are still displayed.
 ## [br][br]
 ## [b]Note:[/b] The table works on a shallow copy of each row, so editing a cell doesn't change
 ## [param rows]. Use [signal cell_edited] to update your data. Values such as [Array],
@@ -515,18 +525,7 @@ func set_rows(rows: Dictionary) -> void:
 		_base_order.append(row)
 	_rebuild_filtered_order()
 	_sort_order()
-
-	var kept_rows: Array[StringName] = []
-	for row in selected_rows:
-		if _rows.has(row):
-			kept_rows.append(row)
-	selected_rows = kept_rows
-
-	if not _rows.has(focused_row):
-		focused_row = &""
-		focused_col = &""
-	if not _rows.has(_anchor_row):
-		_anchor_row = &""
+	_keep_displayed_selection()
 	if _edited_row != &"" and not _rows.has(_edited_row):
 		_finish_cell_editing(false)
 
@@ -576,10 +575,10 @@ func remove_row(row: StringName) -> void:
 	_rows.erase(row)
 	_base_order.erase(row)
 	_order.erase(row)
-	selected_rows.erase(row)
-	if focused_row == row:
-		focused_row = &""
-		focused_col = &""
+	_selected_rows.erase(row)
+	if _active_row == row:
+		_active_row = &""
+		_active_column = &""
 	if _anchor_row == row:
 		_anchor_row = &""
 	_update_content_size()
@@ -611,6 +610,7 @@ func get_rows() -> Array[StringName]:
 func update_displayed_rows() -> void:
 	_rebuild_filtered_order()
 	_sort_order()
+	_keep_displayed_selection()
 	_update_content_size()
 	queue_redraw()
 
@@ -645,38 +645,81 @@ func set_cell_value(row: StringName, column: StringName, value: Variant) -> void
 	queue_redraw()
 
 
-func set_selected_cell(row: StringName, col: StringName) -> void:
-	var idx := _order.find(row)
-	if row != &"" and idx >= 0 and col != &"" and get_column(col):
-		focused_row = row
-		focused_col = col
-		selected_rows.clear()
-		selected_rows.append(row)
-		_anchor_row = row
+## Moves the active cell, selects its row and scrolls to it. The active cell is the one that
+## receives keyboard input. If either ID is empty, clears the active cell and the selection.
+func set_active_cell(row: StringName, column: StringName) -> void:
+	if row != &"" and column != &"" and _order.has(row) and get_column(column):
+		_active_row = row
+		_active_column = column
+		_select_only(row)
 		_ensure_row_visible(row)
-		_ensure_col_visible(col)
-		queue_redraw()
+		_ensure_col_visible(column)
 	else:
-		focused_row = &""
-		focused_col = &""
-		selected_rows.clear()
-		_anchor_row = &""
-		queue_redraw()
-	cell_selected.emit(focused_row, focused_col)
+		_active_row = &""
+		_active_column = &""
+		_select_only(&"")
+	queue_redraw()
+	cell_selected.emit(_active_row, _active_column)
 
 
-func select_all_rows() -> void:
-	if _order.is_empty():
+## Returns the row ID of the active cell.
+func get_active_row() -> StringName:
+	return _active_row
+
+
+## Returns the column ID of the active cell.
+func get_active_column() -> StringName:
+	return _active_column
+
+
+## Selects the given rows only. [param rows] is an [Array] of row IDs ([StringName]). The active cell
+## doesn't move. Rows that aren't displayed are left out. With [constant SELECT_SINGLE], only the
+## first row is selected, and with [constant SELECT_NONE], none.
+func set_selected_rows(rows: Array) -> void:
+	_selected_rows.clear()
+	if select_mode != SelectMode.SELECT_NONE:
+		var displayed_rows := _get_displayed_row_set()
+		for row_id: Variant in rows:
+			var row := StringName(row_id)
+			if displayed_rows.has(row):
+				_selected_rows[row] = true
+				if select_mode == SelectMode.SELECT_SINGLE:
+					break
+	queue_redraw()
+
+
+## Returns the IDs of the selected rows, in display order.
+func get_selected_rows() -> Array[StringName]:
+	if _selected_rows.is_empty():
+		return []
+	return _order.filter(func(row: StringName) -> bool: return _selected_rows.has(row))
+
+
+## Returns [code]true[/code] if the row is selected.
+func is_row_selected(row: StringName) -> bool:
+	return _selected_rows.has(row)
+
+
+## Selects all displayed rows. Requires [constant SELECT_MULTI]. If there is no active cell, the
+## first cell of the first displayed row becomes active.
+func select_all() -> void:
+	if select_mode != SelectMode.SELECT_MULTI or _order.is_empty():
 		return
-	selected_rows = _order.duplicate()
-	if focused_row == &"":
-		focused_row = _order[0]
-		_anchor_row = _order[0]
-		focused_col = _columns[0].identifier if not _columns.is_empty() else &""
-	else:
-		_anchor_row = focused_row
-	_ensure_row_visible(focused_row)
-	_ensure_col_visible(focused_col)
+	for row in _order:
+		_selected_rows[row] = true
+	if _active_row == &"":
+		_active_row = _order[0]
+		_active_column = _columns[0].identifier if not _columns.is_empty() else &""
+	_anchor_row = _active_row
+	_ensure_row_visible(_active_row)
+	_ensure_col_visible(_active_column)
+	queue_redraw()
+
+
+## Deselects all rows. The active cell doesn't move.
+func deselect_all() -> void:
+	_selected_rows.clear()
+	queue_redraw()
 
 
 ## Returns the IDs of the rows left by the filter, in sorted order. This includes the rows that are
@@ -742,7 +785,7 @@ func _draw_row_background(row_idx: int, rect: Rect2) -> void:
 	var style := _row_alternate_style if row_idx % 2 == 1 else _row_style
 	if style:
 		draw_style_box(style, rect)
-	if selected_rows.has(_order[row_idx]):
+	if _selected_rows.has(_order[row_idx]):
 		var selected_style := _row_selected_focus_style if has_focus() else _row_selected_style
 		if selected_style:
 			draw_style_box(selected_style, rect.grow_side(SIDE_BOTTOM, -1.0))
@@ -1275,7 +1318,7 @@ func _draw_cells_column_range(
 	clip_left: float,
 	vis_w: float,
 ) -> void:
-	_is_drawn_row_selected = selected_rows.has(row)
+	_is_drawn_row_selected = _selected_rows.has(row)
 	var col_x := start_x
 	for col_idx in range(col_from, col_to):
 		var col := _columns[col_idx]
@@ -1289,7 +1332,7 @@ func _draw_cells_column_range(
 			if _DEBUG_show_cell_draw_profiling:
 				var ms: float = (profiling_end - profiling_start) / 1000.0
 				draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
-			if row == focused_row and col.identifier == focused_col:
+			if row == _active_row and col.identifier == _active_column:
 				var active_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
 				if active_style:
 					draw_style_box(active_style, cell_rect)
@@ -1346,14 +1389,7 @@ func _apply_filter(search_key: String) -> void:
 	_rebuild_filtered_order()
 	_scroll_container.scroll_vertical = 0
 
-	# Keep selection only for rows still visible after filter
-	var kept: Array[StringName] = []
-	for row in selected_rows:
-		if _order.has(row):
-			kept.append(row)
-	selected_rows = kept
-	if not _order.has(focused_row):
-		focused_row = &""
+	_keep_displayed_selection()
 
 	sort_column = &""
 
@@ -1683,31 +1719,23 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 
 	var clicked_row := _order[clicked_idx]
 	var clicked_col := _columns[clicked_col_idx].identifier
-	focused_row = clicked_row
-	focused_col = clicked_col
+	_active_row = clicked_row
+	_active_column = clicked_col
 
-	if event.is_shift_pressed() and _anchor_row != &"":
-		var anchor_idx := _order.find(_anchor_row)
-		selected_rows.clear()
-		for i in range(mini(anchor_idx, clicked_idx), maxi(anchor_idx, clicked_idx) + 1):
-			selected_rows.append(_order[i])
-	elif event.is_ctrl_pressed() or event.is_meta_pressed():
-		if selected_rows.has(clicked_row):
-			selected_rows.erase(clicked_row)
-		else:
-			selected_rows.append(clicked_row)
-		_anchor_row = clicked_row
+	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
+	if is_multi_select and event.is_shift_pressed() and _anchor_row != &"":
+		_select_range(_anchor_row, clicked_row)
+	elif is_multi_select and (event.is_ctrl_pressed() or event.is_meta_pressed()):
+		_toggle_row_selection(clicked_row)
 	else:
-		selected_rows.clear()
-		selected_rows.append(clicked_row)
-		_anchor_row = clicked_row
+		_select_only(clicked_row)
 
-	cell_selected.emit(focused_row, focused_col)
-	_ensure_row_visible(focused_row)
-	_ensure_col_visible(focused_col)
+	cell_selected.emit(_active_row, _active_column)
+	_ensure_row_visible(_active_row)
+	_ensure_col_visible(_active_column)
 
-	if selected_rows.size() > 1:
-		multiple_rows_selected.emit(selected_rows)
+	if _selected_rows.size() > 1:
+		multiple_rows_selected.emit(get_selected_rows())
 
 	queue_redraw()
 
@@ -1722,8 +1750,8 @@ func _handle_right_click(mouse_pos: Vector2) -> void:
 	var clicked_row := _order[clicked_idx] if clicked_idx >= 0 else &""
 	var clicked_col := _columns[clicked_col_idx].identifier if clicked_col_idx >= 0 else &""
 
-	if selected_rows.size() <= 1:
-		set_selected_cell(clicked_row, clicked_col)
+	if _selected_rows.size() <= 1:
+		set_active_cell(clicked_row, clicked_col)
 
 	cell_right_selected.emit(clicked_row, clicked_col, get_global_mouse_position())
 
@@ -1739,10 +1767,10 @@ func _handle_double_click(mouse_pos: Vector2) -> void:
 		if col_idx != -1:
 			var col := _columns[col_idx].identifier
 			if not (
-				selected_rows.size() == 1 and selected_rows[0] == row
-				and focused_row == row and focused_col == col
+				_selected_rows.size() == 1 and _selected_rows.has(row)
+				and _active_row == row and _active_column == col
 			):
-				set_selected_cell(row, col)
+				set_active_cell(row, col)
 			_start_cell_editing(row, col)
 
 
@@ -1784,40 +1812,39 @@ func _handle_header_double_click(mouse_pos: Vector2) -> void:
 
 
 func _handle_key_input(event: InputEventKey) -> void:
-	var is_any_cell_focused := focused_row != &"" and focused_col != &""
-	var focused_row_idx := _order.find(focused_row) if focused_row != &"" else -1
-	var focused_col_idx := _get_column_index(focused_col) if focused_col != &"" else -1
+	var is_any_cell_active := _active_row != &"" and _active_column != &""
+	var active_row_idx := _order.find(_active_row) if _active_row != &"" else -1
+	var active_column_idx := _get_column_index(_active_column) if _active_column != &"" else -1
 
 	# EDIT CELL
 	if event.is_action_pressed(&"ui_accept"):
-		if not is_any_cell_focused:
+		if not is_any_cell_active:
 			return
-		if not _dispatch_cell_input(event, focused_row, focused_col):
-			_start_cell_editing(focused_row, focused_col)
+		if not _dispatch_cell_input(event, _active_row, _active_column):
+			_start_cell_editing(_active_row, _active_column)
 
 	# SELECT ALL ROWS
 	elif event.is_action_pressed(&"ui_text_select_all"):
-		if _order.is_empty():
+		if _order.is_empty() or select_mode != SelectMode.SELECT_MULTI:
 			return
-		select_all_rows()
-		multiple_rows_selected.emit(selected_rows)
+		select_all()
+		multiple_rows_selected.emit(get_selected_rows())
 
 	# UNSELECT
 	elif event.is_action_pressed(&"ui_cancel"):
-		if selected_rows.is_empty() and focused_row == &"":
+		if _selected_rows.is_empty() and _active_row == &"":
 			return
-		set_selected_cell(&"", &"")
+		set_active_cell(&"", &"")
 
 	# SELECT FOCUSED CELL
 	elif event.is_action_pressed(&"ui_select"):
-		if not is_any_cell_focused:
+		if not is_any_cell_active or select_mode == SelectMode.SELECT_NONE:
 			return
-		if selected_rows.has(focused_row):
-			selected_rows.erase(focused_row)
+		if select_mode == SelectMode.SELECT_SINGLE and not _selected_rows.has(_active_row):
+			_select_only(_active_row)
 		else:
-			selected_rows.append(focused_row)
-		_anchor_row = focused_row
-		cell_selected.emit(focused_row, focused_col)
+			_toggle_row_selection(_active_row)
+		cell_selected.emit(_active_row, _active_column)
 
 	# NAVIGATE TO FIRST ROW
 	elif event.is_action_pressed(&"ui_home"):
@@ -1837,45 +1864,45 @@ func _handle_key_input(event: InputEventKey) -> void:
 
 	# NAVIGATE UP
 	elif event.is_action_pressed(&"ui_up", true):
-		if not is_any_cell_focused:
+		if not is_any_cell_active:
 			return
-		var new_row_idx := maxi(0, focused_row_idx - 1)
-		_navigate_to(new_row_idx, focused_col_idx, event)
+		var new_row_idx := maxi(0, active_row_idx - 1)
+		_navigate_to(new_row_idx, active_column_idx, event)
 
 	# NAVIGATE DOWN
 	elif event.is_action_pressed(&"ui_down", true):
-		if not is_any_cell_focused:
+		if not is_any_cell_active:
 			return
-		var new_row_idx := mini(_order.size() - 1, focused_row_idx + 1)
-		_navigate_to(new_row_idx, focused_col_idx, event)
+		var new_row_idx := mini(_order.size() - 1, active_row_idx + 1)
+		_navigate_to(new_row_idx, active_column_idx, event)
 
 	# NAVIGATE LEFT
 	elif event.is_action_pressed(&"ui_left", true):
-		if not is_any_cell_focused:
+		if not is_any_cell_active:
 			return
-		var new_col_idx := maxi(0, focused_col_idx - 1)
-		_navigate_to(focused_row_idx, new_col_idx, event)
+		var new_col_idx := maxi(0, active_column_idx - 1)
+		_navigate_to(active_row_idx, new_col_idx, event)
 
 	# NAVIGATE RIGHT
 	elif event.is_action_pressed(&"ui_right", true):
-		if not is_any_cell_focused:
+		if not is_any_cell_active:
 			return
-		var new_col_idx := mini(_columns.size() - 1, focused_col_idx + 1)
-		_navigate_to(focused_row_idx, new_col_idx, event)
+		var new_col_idx := mini(_columns.size() - 1, active_column_idx + 1)
+		_navigate_to(active_row_idx, new_col_idx, event)
 
 	# NAVIGATE 1 PAGE UP
 	elif event.is_action_pressed(&"ui_page_up", true):
-		if not is_any_cell_focused:
+		if not is_any_cell_active:
 			return
-		var new_row_idx := maxi(0, focused_row_idx - _get_page_row_count())
-		_navigate_to(new_row_idx, focused_col_idx, event)
+		var new_row_idx := maxi(0, active_row_idx - _get_page_row_count())
+		_navigate_to(new_row_idx, active_column_idx, event)
 
 	# NAVIGATE 1 PAGE DOWN
 	elif event.is_action_pressed(&"ui_page_down", true):
-		if not is_any_cell_focused:
+		if not is_any_cell_active:
 			return
-		var new_row_idx := mini(_order.size() - 1, focused_row_idx + _get_page_row_count())
-		_navigate_to(new_row_idx, focused_col_idx, event)
+		var new_row_idx := mini(_order.size() - 1, active_row_idx + _get_page_row_count())
+		_navigate_to(new_row_idx, active_column_idx, event)
 
 	else:
 		return
@@ -1891,44 +1918,79 @@ func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> v
 		if (new_col_idx >= 0 and new_col_idx < _columns.size())
 		else &""
 	)
-	var old_row := focused_row
-	var old_col := focused_col
+	var old_row := _active_row
+	var old_col := _active_column
 
-	focused_row = new_row
-	focused_col = new_col
+	_active_row = new_row
+	_active_column = new_col
 
-	if key_event.is_shift_pressed():
+	if key_event.is_shift_pressed() and select_mode == SelectMode.SELECT_MULTI:
 		if _anchor_row == &"":
 			_anchor_row = (
 				old_row
 				if old_row != &""
 				else (_order[0] if not _order.is_empty() else &"")
 			)
-		if focused_row != &"":
-			var anchor_idx := _order.find(_anchor_row)
-			var focus_idx := _order.find(focused_row)
-			selected_rows.clear()
-			for i in range(mini(anchor_idx, focus_idx), maxi(anchor_idx, focus_idx) + 1):
-				if i >= 0 and i < _order.size():
-					selected_rows.append(_order[i])
-			if selected_rows.size() > 1:
-				multiple_rows_selected.emit(selected_rows)
+		if _active_row != &"":
+			_select_range(_anchor_row, _active_row)
+			if _selected_rows.size() > 1:
+				multiple_rows_selected.emit(get_selected_rows())
 	elif key_event.is_command_or_control_pressed():
 		pass
 	else:
-		selected_rows.clear()
-		if focused_row != &"":
-			selected_rows.append(focused_row)
-			_anchor_row = focused_row
-		else:
-			_anchor_row = &""
+		_select_only(_active_row)
 
-	if focused_row != &"":
-		_ensure_row_visible(focused_row)
-		_ensure_col_visible(focused_col)
+	if _active_row != &"":
+		_ensure_row_visible(_active_row)
+		_ensure_col_visible(_active_column)
 
-	if old_row != focused_row or old_col != focused_col:
-		cell_selected.emit(focused_row, focused_col)
+	if old_row != _active_row or old_col != _active_column:
+		cell_selected.emit(_active_row, _active_column)
+
+
+## Selects [param row] only, if [member select_mode] allows it, and makes it the anchor.
+func _select_only(row: StringName) -> void:
+	_selected_rows.clear()
+	if row != &"" and select_mode != SelectMode.SELECT_NONE:
+		_selected_rows[row] = true
+	_anchor_row = row
+
+
+## Selects the displayed rows from [param from_row] to [param to_row] only.
+func _select_range(from_row: StringName, to_row: StringName) -> void:
+	var from_idx := _order.find(from_row)
+	var to_idx := _order.find(to_row)
+	_selected_rows.clear()
+	for i in range(maxi(mini(from_idx, to_idx), 0), maxi(from_idx, to_idx) + 1):
+		_selected_rows[_order[i]] = true
+
+
+func _toggle_row_selection(row: StringName) -> void:
+	if _selected_rows.has(row):
+		_selected_rows.erase(row)
+	else:
+		_selected_rows[row] = true
+	_anchor_row = row
+
+
+## Drops the active cell and the selected rows that aren't displayed anymore.
+func _keep_displayed_selection() -> void:
+	var displayed_rows := _get_displayed_row_set()
+	for row: StringName in _selected_rows.keys():
+		if not displayed_rows.has(row):
+			_selected_rows.erase(row)
+	if not displayed_rows.has(_active_row):
+		_active_row = &""
+		_active_column = &""
+	if not displayed_rows.has(_anchor_row):
+		_anchor_row = &""
+
+
+func _get_displayed_row_set() -> Dictionary[StringName, bool]:
+	var displayed_rows: Dictionary[StringName, bool] = { }
+	for row in _order:
+		displayed_rows[row] = true
+	return displayed_rows
 
 
 ## Lets the CellType at (row, col) claim an InputEvent (true) or pass it

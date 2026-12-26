@@ -255,35 +255,35 @@ func is_in_subresource_view() -> bool:
 func do_edit_menu_action(action_id: int) -> void:
 	if not current_registry:
 		return
-	var focused_row := data_table.focused_row
-	var focused_col := data_table.focused_col
+	var active_row := data_table.get_active_row()
+	var active_column := data_table.get_active_column()
 	match action_id:
 		EditMenuAction.DELETE_ENTRIES:
 			_ask_confirm_delete_entries()
 		EditMenuAction.COPY_STRING_ID:
 			DisplayServer.clipboard_set(
-				str(data_table.get_cell_value(focused_row, STRINGID_COLUMN))
+				str(data_table.get_cell_value(active_row, STRINGID_COLUMN))
 			)
 		EditMenuAction.COPY_UID:
-			DisplayServer.clipboard_set(current_registry.get_uid(focused_row))
+			DisplayServer.clipboard_set(current_registry.get_uid(active_row))
 		EditMenuAction.SHOW_IN_FILESYSTEM:
-			var uid := current_registry.get_uid(focused_row)
+			var uid := current_registry.get_uid(active_row)
 			var path := Compat.uid_to_path(uid)
 			EditorInterface.get_file_system_dock().navigate_to_path(path)
 		EditMenuAction.DUPLICATE_ENTRIES:
 			_duplicate_selected_entries()
 		EditMenuAction.SUBRESOURCES_TABLE:
-			_enter_subresource_view(focused_col)
+			_enter_subresource_view(active_column)
 		EditMenuAction.CUT_CELL_VALUE:
-			var value: Variant = data_table.get_cell_value(focused_row, focused_col)
+			var value: Variant = data_table.get_cell_value(active_row, active_column)
 			clipboard = value
-			_on_cell_edited(focused_row, focused_col, value, null)
+			_on_cell_edited(active_row, active_column, value, null)
 		EditMenuAction.COPY_CELL_VALUE:
-			var value: Variant = data_table.get_cell_value(focused_row, focused_col)
+			var value: Variant = data_table.get_cell_value(active_row, active_column)
 			clipboard = value
 		EditMenuAction.PASTE_TO_CELL:
-			var value: Variant = data_table.get_cell_value(focused_row, focused_col)
-			_on_cell_edited(focused_row, focused_col, value, clipboard)
+			var value: Variant = data_table.get_cell_value(active_row, active_column)
+			_on_cell_edited(active_row, active_column, value, clipboard)
 		EditMenuAction.SELECT_ALL:
 			_select_all()
 		EditMenuAction.INVERT_SELECTION:
@@ -348,8 +348,8 @@ func get_resource_row_data(
 
 
 func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
-	var row := data_table.focused_row
-	var col := data_table.focused_col
+	var row := data_table.get_active_row()
+	var col := data_table.get_active_column()
 	var has_selected_cell := row != &"" and col != &""
 	var has_selected_row := row != &""
 	var in_subresource := is_in_subresource_view()
@@ -397,14 +397,15 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	]:
 		edit_menu.set_item_disabled(edit_menu.get_item_index(select_action), false)
 
-	if data_table.selected_rows.size() > 1:
+	var selected_count := data_table.get_selected_rows().size()
+	if selected_count > 1:
 		edit_menu.set_item_text(
 			edit_menu.get_item_index(EditMenuAction.DELETE_ENTRIES),
-			tr("Delete Entries (%s)") % data_table.selected_rows.size(),
+			tr("Delete Entries (%s)") % selected_count,
 		)
 		edit_menu.set_item_text(
 			edit_menu.get_item_index(EditMenuAction.DUPLICATE_ENTRIES),
-			tr("Duplicate Entries (%s)") % data_table.selected_rows.size(),
+			tr("Duplicate Entries (%s)") % selected_count,
 		)
 	else:
 		edit_menu.set_item_text(
@@ -623,7 +624,7 @@ func _enter_subresource_view(property: StringName) -> void:
 
 
 func _show_current_level() -> void:
-	data_table.set_selected_cell(&"", &"")
+	data_table.set_active_cell(&"", &"")
 	if is_in_subresource_view():
 		current_cache_data.subresource_view = ViewState.new()
 		_show_view_state(current_cache_data.subresource_view)
@@ -1008,7 +1009,7 @@ func _apply_property_edit(
 
 
 func _ask_confirm_delete_entries() -> void:
-	var selected_count := data_table.selected_rows.size()
+	var selected_count := data_table.get_selected_rows().size()
 	if selected_count > 1:
 		delete_entries_confirmation_dialog.dialog_text = (
 			tr("Are you sure you want to delete the selected entries (%d)?") % selected_count
@@ -1088,20 +1089,20 @@ func _update_subresource_menu_item(menu: PopupMenu, col: StringName) -> void:
 
 
 func _delete_selected_entries() -> void:
-	for string_id: StringName in data_table.selected_rows:
+	for string_id: StringName in data_table.get_selected_rows():
 		var uid := current_registry.get_uid(string_id)
 		if RegistryIO.erase_entry(current_registry, uid) != OK:
 			YardLogger.error(
 				"Failed to remove %s from %s." % [uid, current_registry.resource_path.get_file()],
 			)
 
-	data_table.set_selected_cell(&"", &"")
+	data_table.set_active_cell(&"", &"")
 	update_view()
 	registry_changed.emit()
 
 
 func _duplicate_selected_entries() -> void:
-	for string_id: StringName in data_table.selected_rows:
+	for string_id: StringName in data_table.get_selected_rows():
 		var uid := current_registry.get_uid(string_id)
 		if RegistryIO.duplicate_entry(current_registry, uid) != OK:
 			YardLogger.error(
@@ -1112,23 +1113,19 @@ func _duplicate_selected_entries() -> void:
 
 
 func _select_all() -> void:
-	data_table.select_all_rows()
-	data_table.queue_redraw()
+	data_table.select_all()
 
 
 func _invert_selection() -> void:
-	var selection := data_table.selected_rows
 	var inverted: Array[StringName] = []
 	for row: StringName in data_table.get_displayed_rows():
-		if row not in selection:
+		if not data_table.is_row_selected(row):
 			inverted.append(row)
-	data_table.selected_rows = inverted
-	data_table.queue_redraw()
+	data_table.set_selected_rows(inverted)
 
 
 func _unselect() -> void:
-	data_table.selected_rows = []
-	data_table.queue_redraw()
+	data_table.deselect_all()
 
 
 func _on_drag_begin() -> void:
@@ -1281,7 +1278,7 @@ func _on_delete_entries_confirmation_dialog_confirmed() -> void:
 
 func _on_edit_context_menu_about_to_popup() -> void:
 	toggle_edit_menu_items(edit_context_menu)
-	_update_subresource_menu_item(edit_context_menu, data_table.focused_col)
+	_update_subresource_menu_item(edit_context_menu, data_table.get_active_column())
 
 
 func _on_column_context_menu_about_to_popup() -> void:

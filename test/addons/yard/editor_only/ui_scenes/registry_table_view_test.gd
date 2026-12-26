@@ -114,7 +114,7 @@ func test_selecting_a_cell_inspects_its_entry(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	_view.data_table.set_selected_cell(&"sword", &"price")
+	_view.data_table.set_active_cell(&"sword", &"price")
 	# The view inspects at most once every 30 frames.
 	for _frame in 31:
 		await get_tree().process_frame
@@ -128,9 +128,9 @@ func test_inverting_the_selection_selects_the_other_rows(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	_view.data_table.set_selected_cell(&"sword", &"price")
+	_view.data_table.set_active_cell(&"sword", &"price")
 	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.INVERT_SELECTION)
-	assert_array(_view.data_table.selected_rows).is_equal([&"elixir", &"potion"])
+	assert_array(_view.data_table.get_selected_rows()).is_equal([&"elixir", &"potion"])
 
 
 @warning_ignore("unused_parameter")
@@ -139,6 +139,6 @@ func test_selecting_all_rows_then_none(
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
 	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.SELECT_ALL)
-	assert_array(_view.data_table.selected_rows).is_equal([&"elixir", &"potion", &"sword"])
+	assert_array(_view.data_table.get_selected_rows()).is_equal([&"elixir", &"potion", &"sword"])
 	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.UNSELECT)
-	assert_array(_view.data_table.selected_rows).is_empty()
+	assert_array(_view.data_table.get_selected_rows()).is_empty()
