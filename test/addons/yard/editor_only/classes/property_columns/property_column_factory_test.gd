@@ -16,9 +16,9 @@ const MultilineColumn := Namespace.MultilineColumn
 const NumberColumn := Namespace.NumberColumn
 const VectorColumn := Namespace.VectorColumn
 const MathColumn := Namespace.MathColumn
-const BooleanCellType := Namespace.BooleanCellType
+const BooleanColumn := Namespace.BooleanColumn
 const RangeColumn := Namespace.RangeColumn
-const ColorCellType := Namespace.ColorCellType
+const ColorColumn := Namespace.ColorColumn
 const ResourceCellType := Namespace.ResourceCellType
 const PathCellType := Namespace.PathCellType
 const EnumCellType := Namespace.EnumCellType
@@ -78,8 +78,8 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 	var expected_cell_types: Array[Array] = [
 		[_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10"), RangeColumn],
 		[_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,1"), RangeColumn],
-		[_column(TYPE_BOOL), BooleanCellType],
-		[_column(TYPE_COLOR), ColorCellType],
+		[_column(TYPE_BOOL), BooleanColumn],
+		[_column(TYPE_COLOR), ColorColumn],
 		[_column(TYPE_OBJECT, PROPERTY_HINT_RESOURCE_TYPE, "Texture2D"), ResourceCellType],
 		[_column(TYPE_STRING, PROPERTY_HINT_FILE, "*.png"), PathCellType],
 		[_column(TYPE_STRING, PROPERTY_HINT_DIR), PathCellType],
