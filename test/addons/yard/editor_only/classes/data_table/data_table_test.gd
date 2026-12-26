@@ -412,7 +412,7 @@ func _record_state_signals(events: Array[Array]) -> void:
 
 
 func _get_cell_center(row: StringName, column: StringName) -> Vector2:
-	return _table._get_cell_rect(row, column).get_center()
+	return _table.get_cell_rect(row, column).get_center()
 
 
 ## Presses then releases a mouse button over the table.
@@ -423,3 +423,82 @@ func _click(at_position: Vector2, button_index := MOUSE_BUTTON_LEFT) -> void:
 		event.button_index = button_index
 		event.pressed = is_pressed
 		_table._gui_input(event)
+
+
+func test_scroll_vertical_set_before_the_layout_is_applied_with_it() -> void:
+	var table: DataTable = auto_free(DataTable.new())
+	table.scroll_vertical = 2.5
+	assert_float(table.scroll_vertical).is_equal(2.5)
+	add_child(table)
+	table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	table.size = Vector2(400.0, 200.0)
+	var columns: Array[ColumnConfig] = [ColumnConfig.new(&"name", "Name", TYPE_STRING)]
+	table.set_columns(columns)
+	table.set_rows(_get_numbered_rows(50))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_float(table.scroll_vertical).is_equal(2.5)
+	assert_float(table.get_v_scroll_bar().value).is_equal(2.5 * table._row_height)
+
+
+func test_ensure_cell_visible_scrolls_to_the_cell() -> void:
+	_table.set_rows(_get_numbered_rows(50))
+	await get_tree().process_frame
+	assert_that(_table.get_cell_rect(&"row_40", &"name")).is_equal(Rect2())
+	_table.ensure_cell_visible(&"row_40", &"name")
+	assert_float(_table.scroll_vertical).is_greater(0.0)
+	var rect := _table.get_cell_rect(&"row_40", &"name")
+	assert_bool(rect.has_area()).is_true()
+	assert_float(rect.end.y).is_less_equal(_table.size.y)
+	assert_str(_table.get_row_at_position(rect.get_center())).is_equal("row_40")
+
+
+func test_positions_and_rects_of_cells_and_headers() -> void:
+	var cell := _table.get_cell_rect(&"sword", &"price")
+	var header := _table.get_header_rect(&"price")
+	assert_float(cell.position.x).is_equal(header.position.x)
+	assert_float(cell.size.x).is_equal(header.size.x)
+	assert_float(header.position.y).is_equal(0.0)
+	assert_float(cell.position.y).is_equal(header.end.y + cell.size.y)
+	assert_str(_table.get_column_at_position(header.get_center())).is_equal("price")
+	assert_str(_table.get_column_at_position(cell.get_center())).is_equal("price")
+	assert_str(_table.get_row_at_position(cell.get_center())).is_equal("sword")
+	assert_str(_table.get_row_at_position(header.get_center())).is_empty()
+	assert_str(_table.get_row_at_position(Vector2(-1.0, cell.get_center().y))).is_empty()
+	assert_that(_table.get_cell_rect(&"shield", &"price")).is_equal(Rect2())
+
+
+func test_hidden_headers_leave_their_space_to_the_rows() -> void:
+	_table.header_visible = false
+	assert_that(_table.get_header_rect(&"price")).is_equal(Rect2())
+	assert_float(_table.get_cell_rect(&"potion", &"price").position.y).is_equal(0.0)
+
+
+func test_fitting_the_content_sets_the_minimum_size() -> void:
+	assert_that(_table.get_combined_minimum_size()).is_equal(Vector2.ZERO)
+	_table.scroll_fit_content_height = true
+	_table.scroll_fit_content_width = true
+	var width := 0.0
+	for column in _table.get_all_columns():
+		width += column.current_width
+	assert_that(_table.get_combined_minimum_size()).is_equal(
+		Vector2(width, _table._header_height + 3 * _table._row_height),
+	)
+
+
+func test_columns_can_be_resized_unless_disabled() -> void:
+	var header := _table.get_header_rect(&"name")
+	var motion := InputEventMouseMotion.new()
+	motion.position = Vector2(header.end.x, header.get_center().y)
+	_table._gui_input(motion)
+	assert_int(_table.mouse_default_cursor_shape).is_equal(Control.CURSOR_HSIZE)
+	_table.column_resizing_enabled = false
+	_table._gui_input(motion)
+	assert_int(_table.mouse_default_cursor_shape).is_equal(Control.CURSOR_ARROW)
+
+
+func _get_numbered_rows(count: int) -> Dictionary:
+	var rows := { }
+	for i in count:
+		rows[StringName("row_%d" % i)] = { &"name": "Row %d" % i }
+	return rows

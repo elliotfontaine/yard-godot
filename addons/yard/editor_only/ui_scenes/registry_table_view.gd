@@ -636,8 +636,8 @@ func _show_current_level() -> void:
 
 func _show_view_state(state: ViewState) -> void:
 	_set_table_navigation(state)
-	await get_tree().process_frame
-	data_table.set_scroll(state.scroll_row, state.scroll_horizontal)
+	data_table.scroll_vertical = state.scroll_row
+	data_table.scroll_horizontal = state.scroll_horizontal
 
 
 func _set_table_navigation(state: ViewState) -> void:
@@ -653,8 +653,8 @@ func _capture_view_state() -> ViewState:
 	state.filter_text = data_table.get_filter_text()
 	state.sort_column = data_table.sort_column
 	state.sort_ascending = data_table.sort_ascending
-	state.scroll_row = data_table.get_scroll_row()
-	state.scroll_horizontal = data_table.get_scroll_horizontal()
+	state.scroll_row = data_table.scroll_vertical
+	state.scroll_horizontal = data_table.scroll_horizontal
 	return state
 
 
