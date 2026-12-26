@@ -38,6 +38,7 @@ const EditorThemeUtils := Namespace.EditorThemeUtils
 const DataTable := Namespace.DataTable
 const DataTableColumn := Namespace.DataTableColumn
 const PropertyColumn := Namespace.PropertyColumn
+const PropertyColumnFactory := Namespace.PropertyColumnFactory
 const YardLogger := Namespace.YardLogger
 const YardSettings := Namespace.YardSettings
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
@@ -522,24 +523,21 @@ func _build_columns(
 	var columns: Array[DataTableColumn] = []
 
 	if not is_column_disabled(STRINGID_COLUMN):
-		var string_id_column: PropertyColumn = PropertyColumn.new(
-			STRINGID_COLUMN,
-			"String ID",
-			TYPE_STRING,
+		var string_id_column := PropertyColumnFactory.create_column(
+			{ &"name": STRINGID_COLUMN, &"type": TYPE_STRING },
 		)
+		string_id_column.title = "String ID"
 		string_id_column.custom_font_color = get_theme_color(&"accent_color", &"Editor")
 		string_id_column.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		string_id_column.frozen = is_column_frozen(STRINGID_COLUMN)
 		columns.append(string_id_column)
 
 	if include_uid and not is_column_disabled(UID_COLUMN):
-		var uid_column: PropertyColumn = PropertyColumn.new(
-			UID_COLUMN,
-			"UID",
-			TYPE_STRING,
+		var uid_column := PropertyColumnFactory.create_column(
+			{ &"name": UID_COLUMN, &"type": TYPE_STRING, &"hint": PROPERTY_HINT_FILE },
 		)
+		uid_column.title = "UID"
 		uid_column.custom_font_color = get_theme_color(&"disabled_font_color", &"Editor")
-		uid_column.property_hint = PROPERTY_HINT_FILE
 		uid_column.frozen = is_column_frozen(UID_COLUMN)
 		columns.append(uid_column)
 
@@ -548,22 +546,8 @@ func _build_columns(
 		if not _can_display_property(prop) or is_column_disabled(prop_name):
 			continue
 
-		var prop_header := prop_name.capitalize()
-		var prop_type: Variant.Type = prop[&"type"]
-		var hint: PropertyHint = prop[&"hint"]
-		var hint_string: String = prop[&"hint_string"]
-		var class_string: String = prop[&"class_name"]
-		var column := PropertyColumn.new(prop_name, prop_header, prop_type)
+		var column := PropertyColumnFactory.create_column(prop)
 		column.frozen = is_column_frozen(column.id)
-		column.read_only = prop[&"usage"] & PROPERTY_USAGE_READ_ONLY != 0
-
-		if hint:
-			column.property_hint = hint
-		if hint_string:
-			column.hint_string = hint_string
-		if class_string:
-			column.class_string = class_string
-
 		columns.append(column)
 
 	return columns

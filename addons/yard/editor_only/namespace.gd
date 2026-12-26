@@ -64,6 +64,9 @@ const DataTableColumn := preload(
 const PropertyColumn := preload(
 	"res://addons/yard/editor_only/classes/property_columns/property_column.gd"
 )
+const PropertyColumnFactory := preload(
+	"res://addons/yard/editor_only/classes/property_columns/property_column_factory.gd"
+)
 const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
 const TextCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_type.gd"

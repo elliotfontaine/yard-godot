@@ -8,8 +8,8 @@ extends RefCounted
 ##
 ## Every method is static and no subclass is ever instantiated. They're
 ## referenced as plain GDScript scripts and called directly on the script reference.
-## PropertyColumn.get_cell_type() / get_editor_cell_type() resolve which script
-## applies to a given column; DataTable never names a concrete subclass.
+## PropertyColumnFactory picks which script applies to a given column (see
+## PropertyColumn.cell_type); DataTable never names a concrete subclass.
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const Compat := Namespace.Compat
