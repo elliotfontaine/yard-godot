@@ -140,6 +140,10 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 		)
 
 
+func _update_cache() -> void:
+	_cache.clear()
+
+
 ## Generic memoization for CellType scripts to cache their own derived data
 ## (parsed hint strings, etc.) without the column having to know what it means.
 func get_cached(key: StringName, compute: Callable) -> Variant:

@@ -39,6 +39,9 @@ extends Resource
 ##         commit_edit(new_value)
 ##     return true
 ## [/codeblock]
+## [b]Note:[/b] A column can only be in one [DataTable] at a time: adding it to a second table fails
+## with an error. To reuse a column, add a copy made with [method Resource.duplicate].
+## [br][br]
 ## [b]Note:[/b] Scripts extending this class need the [annotation @GDScript.@tool] annotation for
 ## their cells to be drawn in the editor.
 
@@ -47,10 +50,12 @@ const DataTable := Namespace.DataTable
 
 ## Unique ID of the column in its table, and key of its values in the rows.
 @export var id: StringName = &""
-## Text of the header.
+## Text of the header. If empty, uses [member id], capitalized.
 @export var title: String = ""
 ## Horizontal alignment of the text in the cells.
 @export var alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT
+## If [code]false[/code], the column is hidden.
+@export var visible: bool = true
 ## If [code]true[/code], the column is displayed before the others and doesn't scroll horizontally.
 @export var frozen: bool = false
 ## If [code]true[/code], the user can't edit the cells, and [method draw_text] uses
@@ -58,16 +63,15 @@ const DataTable := Namespace.DataTable
 @export var read_only: bool = false
 
 @export_group("Size")
-## Width of the column, in pixels, never less than [member min_width]. Updated when the user resizes
+## Width of the column, in pixels. If [code]0[/code], fits the header. Updated when the user resizes
 ## the column.
-@export var width: float = 0.0:
-	set(value):
-		width = maxf(value, min_width)
+@export var width: float = 0.0
 ## Minimum width of the column, in pixels.
-@export var min_width: float = 50.0:
-	set(value):
-		min_width = value
-		width = width
+@export var min_width: float = 50.0
+## If [code]true[/code], the column grows to fill the space left in the table.
+@export var expand: bool = false
+## Share of the space left that the column takes, relative to the other expanded columns.
+@export var expand_ratio: float = 1.0
 
 var _table_id := 0
 
@@ -190,6 +194,11 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 		popup.position = Vector2i(bottom_left)
 		popup.popup()
 
+
+## Virtual method which can be overridden to update any local caches. See [method update_cache].
+func _update_cache() -> void:
+	pass
+
 #endregion
 
 
@@ -282,3 +291,16 @@ func draw_icon(
 ## Returns the associated [DataTable] node, or [code]null[/code] if there is none.
 func get_table() -> DataTable:
 	return instance_from_id(_table_id) as DataTable
+
+
+## Updates the caches of the column, then redraws its cells. Override [method _update_cache] for a
+## callback.
+## [br][br]
+## [b]Note:[/b] This is called automatically when the column is added to a table, when it emits
+## [signal Resource.changed], when all rows are replaced, and when the theme or the language
+## changes.
+func update_cache() -> void:
+	_update_cache()
+	var table := get_table()
+	if table:
+		table.queue_redraw()

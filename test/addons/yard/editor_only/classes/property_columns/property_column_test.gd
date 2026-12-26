@@ -52,16 +52,6 @@ func test_numeric_columns_are_right_aligned() -> void:
 	assert_int(centered.alignment).is_equal(HORIZONTAL_ALIGNMENT_CENTER)
 
 
-func test_width_never_goes_below_the_minimum() -> void:
-	var column := _column(TYPE_STRING)
-	column.min_width = 80.0
-	column.width = 10.0
-	assert_float(column.width).is_equal(80.0)
-	column.width = 150.0
-	column.min_width = 200.0
-	assert_float(column.width).is_equal(200.0)
-
-
 func test_get_cached_computes_once() -> void:
 	var column := _column(TYPE_STRING)
 	var calls: Array[int] = [0]

@@ -27,6 +27,15 @@ class LengthColumn extends DataTableColumn:
 		return "%s: %s" % [row, value]
 
 
+## Counts the updates of its cache.
+class CacheColumn extends DataTableColumn:
+	var cache_updates := 0
+
+
+	func _update_cache() -> void:
+		cache_updates += 1
+
+
 ## Edits its cells with a line edit. A press on a cell starts a drag, which previews the horizontal
 ## position of the mouse and commits it on release. Key presses commit "key". Records its inputs.
 class EditedColumn extends DataTableColumn:
@@ -73,7 +82,7 @@ func before_test() -> void:
 		DataTableColumn.new(&"price", "Price"),
 		DataTableColumn.new(&"color", "Color"),
 	]
-	_table.set_columns(columns)
+	_table.columns = columns
 	_table.set_rows(
 		{
 			&"potion": { &"name": "Potion", &"price": 10, &"color": Color.RED },
@@ -120,7 +129,7 @@ func test_clear_rows_keeps_the_columns() -> void:
 	_table.clear_rows()
 	assert_array(_table.get_rows()).is_empty()
 	assert_array(_table.get_displayed_rows()).is_empty()
-	assert_int(_table.get_all_columns().size()).is_equal(3)
+	assert_int(_table.columns.size()).is_equal(3)
 
 
 func test_get_row_returns_a_copy() -> void:
@@ -163,6 +172,101 @@ func test_sorting_by_an_unknown_column_keeps_the_order() -> void:
 	assert_str(_table.sort_column).is_equal("weight")
 
 
+func test_add_and_remove_columns() -> void:
+	_table.set_cell_value(&"sword", &"weight", 3.5)
+	var weight := DataTableColumn.new(&"weight", "Weight")
+	_table.add_column(weight, 1)
+	assert_array(_table.get_displayed_columns()).is_equal([&"name", &"weight", &"price", &"color"])
+	assert_object(weight.get_table()).is_same(_table)
+	_table.remove_column(&"weight")
+	assert_array(_table.get_displayed_columns()).is_equal([&"name", &"price", &"color"])
+	assert_object(weight.get_table()).is_null()
+	assert_object(_table.get_column(&"weight")).is_null()
+	assert_that(_table.get_cell_value(&"sword", &"weight")).is_equal(3.5)
+	_table.columns.clear()
+	assert_int(_table.columns.size()).is_equal(3)
+
+
+func test_a_column_or_a_column_id_is_only_added_once() -> void:
+	assert_error(func() -> void: _table.add_column(DataTableColumn.new(&"name"))) \
+			.is_push_error('A column with the ID "name" is already in the table.')
+	var other_table: DataTable = auto_free(DataTable.new())
+	var columns: Array[DataTableColumn] = [_table.get_column(&"price")]
+	assert_error(func() -> void: other_table.columns = columns) \
+			.is_push_error('The column "price" is already in another table.')
+	assert_array(other_table.columns).is_empty()
+	assert_int(_table.columns.size()).is_equal(3)
+
+
+func test_hidden_columns_and_frozen_columns() -> void:
+	var price := _table.get_column(&"price")
+	_table.set_active_cell(&"sword", &"price")
+	price.visible = false
+	price.emit_changed()
+	assert_array(_table.get_displayed_columns()).is_equal([&"name", &"color"])
+	assert_object(_table.get_column(&"price")).is_same(price)
+	assert_float(_table.get_column_width(&"price")).is_equal(0.0)
+	assert_str(_table.get_active_column()).is_empty()
+
+	var color := _table.get_column(&"color")
+	color.frozen = true
+	color.emit_changed()
+	assert_array(_table.get_displayed_columns()).is_equal([&"color", &"name"])
+	assert_object(_table.columns[2]).is_same(color)
+
+
+func test_column_widths_fit_the_title_unless_set() -> void:
+	var column := _table.get_column(&"name")
+	column.min_width = 0.0
+	column.emit_changed()
+	var title_width := _table.get_column_width(&"name")
+	assert_float(title_width).is_greater(0.0)
+	column.title = ""
+	column.emit_changed()
+	assert_float(_table.get_column_width(&"name")).is_equal(title_width)
+	column.width = 120.0
+	column.emit_changed()
+	assert_float(_table.get_column_width(&"name")).is_equal(120.0)
+	column.min_width = 150.0
+	column.emit_changed()
+	assert_float(_table.get_column_width(&"name")).is_equal(150.0)
+
+	var motion := InputEventMouseMotion.new()
+	motion.position = _table.get_header_rect(&"name").get_center()
+	_table._gui_input(motion)
+	assert_str(_table.tooltip_text).is_equal("Name")
+
+
+func test_expanded_columns_share_the_space_left() -> void:
+	for column in _table.columns:
+		column.width = 100.0
+		column.expand = column.id != &"name"
+		column.expand_ratio = 3.0 if column.id == &"color" else 1.0
+		column.emit_changed()
+	assert_float(_table.get_column_width(&"name")).is_equal(100.0)
+	assert_float(_table.get_column_width(&"price")).is_equal(225.0)
+	assert_float(_table.get_column_width(&"color")).is_equal(475.0)
+	_table.size.x = 1000.0
+	assert_float(_table.get_column_width(&"price")).is_equal(275.0)
+	assert_float(_table.get_column_width(&"color")).is_equal(625.0)
+	_table.scroll_fit_content_width = true
+	assert_float(_table.get_combined_minimum_size().x).is_equal(300.0)
+
+
+func test_columns_update_their_cache_when_needed() -> void:
+	var column := CacheColumn.new(&"weight")
+	_table.add_column(column)
+	assert_int(column.cache_updates).is_equal(1)
+	column.emit_changed()
+	_table.set_rows({ })
+	_table.notification(Control.NOTIFICATION_THEME_CHANGED)
+	_table.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	assert_int(column.cache_updates).is_equal(5)
+	_table.remove_column(&"weight")
+	column.emit_changed()
+	assert_int(column.cache_updates).is_equal(5)
+
+
 func test_columns_show_their_values_as_read_only_text_by_default() -> void:
 	var column := _table.get_column(&"price")
 	assert_bool(column.resource_local_to_scene).is_true()
@@ -178,7 +282,7 @@ func test_columns_show_their_values_as_read_only_text_by_default() -> void:
 
 func test_columns_give_the_keys_that_sort_and_filter_their_cells() -> void:
 	var columns: Array[DataTableColumn] = [LengthColumn.new(&"name", "Name")]
-	_table.set_columns(columns)
+	_table.columns = columns
 	_table.sort_column = &"name"
 	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion", &"elixir"])
 	_table.filter_column = &"name"
@@ -188,7 +292,7 @@ func test_columns_give_the_keys_that_sort_and_filter_their_cells() -> void:
 
 func test_columns_give_the_tooltips_of_their_cells() -> void:
 	var columns: Array[DataTableColumn] = [LengthColumn.new(&"name", "Name")]
-	_table.set_columns(columns)
+	_table.columns = columns
 	var motion := InputEventMouseMotion.new()
 	motion.position = _get_cell_center(&"sword", &"name")
 	_table._gui_input(motion)
@@ -224,9 +328,15 @@ func test_filter_on_a_removed_column_is_cleared() -> void:
 	_table.filter_text = "3"
 	assert_array(_table.get_displayed_rows()).is_equal([&"sword"])
 	var columns: Array[DataTableColumn] = [DataTableColumn.new(&"name", "Name")]
-	_table.set_columns(columns)
+	_table.columns = columns
 	assert_str(_table.filter_column).is_empty()
 	assert_str(_table.filter_text).is_empty()
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
+
+	_table.filter_column = &"name"
+	_table.filter_text = "o"
+	_table.remove_column(&"name")
+	assert_str(_table.filter_column).is_empty()
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
 
 
@@ -593,6 +703,12 @@ func test_removing_the_edited_row_or_column_cancels_the_edit() -> void:
 	_set_edited_column()
 	assert_bool(_table.is_editing()).is_false()
 
+	column = _table.get_column(&"name")
+	_table.edit_cell(&"potion", &"name")
+	column.visible = false
+	column.emit_changed()
+	assert_bool(_table.is_editing()).is_false()
+
 
 func test_a_press_the_column_handles_captures_the_mouse_until_released() -> void:
 	var column := _set_edited_column()
@@ -673,7 +789,7 @@ func test_double_clicking_a_cell_opens_its_editor() -> void:
 func _set_edited_column() -> EditedColumn:
 	var column := EditedColumn.new(&"name", "Name")
 	var columns: Array[DataTableColumn] = [column]
-	_table.set_columns(columns)
+	_table.columns = columns
 	return column
 
 
@@ -715,7 +831,7 @@ func test_scroll_vertical_set_before_the_layout_is_applied_with_it() -> void:
 	table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	table.size = Vector2(400.0, 200.0)
 	var columns: Array[DataTableColumn] = [DataTableColumn.new(&"name", "Name")]
-	table.set_columns(columns)
+	table.columns = columns
 	table.set_rows(_get_numbered_rows(50))
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -761,8 +877,8 @@ func test_fitting_the_content_sets_the_minimum_size() -> void:
 	_table.scroll_fit_content_height = true
 	_table.scroll_fit_content_width = true
 	var width := 0.0
-	for column in _table.get_all_columns():
-		width += column.width
+	for column in _table.columns:
+		width += _table.get_column_width(column.id)
 	assert_that(_table.get_combined_minimum_size()).is_equal(
 		Vector2(width, _table._header_height + 3 * _table._row_height),
 	)

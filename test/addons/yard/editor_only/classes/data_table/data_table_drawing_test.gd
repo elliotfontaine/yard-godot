@@ -24,9 +24,9 @@ func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
 	_column = CallingColumn.new(&"drawing", "Drawing")
-	var columns: Array[DataTableColumn] = [_column]
-	_table.set_columns(columns)
 	_column.width = CELL_WIDTH
+	var columns: Array[DataTableColumn] = [_column]
+	_table.columns = columns
 
 
 ## Draws the only cell of the table with [param draw], which takes the column and the rect of the
@@ -136,7 +136,7 @@ func test_columns_know_their_table() -> void:
 	assert_object(_column.get_table()).is_same(_table)
 	assert_object(DataTableColumn.new(&"other", "Other").get_table()).is_null()
 	var no_columns: Array[DataTableColumn] = []
-	_table.set_columns(no_columns)
+	_table.columns = no_columns
 	assert_object(_column.get_table()).is_null()
 
 
