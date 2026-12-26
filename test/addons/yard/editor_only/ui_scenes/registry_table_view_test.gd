@@ -10,18 +10,31 @@ extends GdUnitTestSuite
 const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const RegistryTableView := Namespace.RegistryTableView
+const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
 
 const REQUIRES_EDITOR := "Requires the editor: run test/tools/run_tests_in_editor.gd"
 
 var _view: RegistryTableView
+var _shop: Registry
 
 
 func before_test() -> void:
 	if not Engine.is_editor_hint():
 		return
+	_shop = load(Fixtures.SHOP_REGISTRY_PATH)
+	# The view restores the sort and filter that the editor cache saved for the registry.
+	RegistryCacheData.erase(_shop)
 	_view = auto_free(Namespace.REGISTRY_TABLE_VIEW_SCENE.instantiate())
 	add_child(_view)
-	_view.current_registry = load(Fixtures.SHOP_REGISTRY_PATH)
+	_view.current_registry = _shop
+
+
+func after_test() -> void:
+	if not Engine.is_editor_hint():
+		return
+	# Leaving the registry saves its view state.
+	_view.current_registry = null
+	RegistryCacheData.erase(_shop)
 
 
 @warning_ignore("unused_parameter")
@@ -29,10 +42,8 @@ func test_shows_one_row_per_entry(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	# The order comes from the view state cached by previous sessions, so it isn't checked.
-	assert_array(_view.data_table.get_displayed_rows()).contains_exactly_in_any_order(
-		[&"potion", &"sword", &"elixir"],
-	)
+	# Sorted by string ID, the default view state.
+	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
 	assert_that(_view.data_table.get_cell_value(&"sword", RegistryTableView.UID_COLUMN)).is_equal(
 		Fixtures.SWORD_UID,
 	)
@@ -63,3 +74,71 @@ func test_clearing_the_registry_empties_the_table(
 	_view.current_registry = null
 	assert_array(_view.data_table.get_displayed_rows()).is_empty()
 	assert_array(_view.data_table.get_all_columns()).is_empty()
+
+
+@warning_ignore("unused_parameter")
+func test_editing_a_cell_sets_the_property_and_can_be_undone(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var sword: Resource = load(Fixtures.SWORD_UID)
+	# What the table emits once the user has edited the cell.
+	_view.data_table.cell_edited.emit(&"sword", &"price", 30, 45)
+	assert_int(sword.get(&"price")).is_equal(45)
+	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(45)
+
+	var undo_redo := EditorInterface.get_editor_undo_redo()
+	undo_redo.get_history_undo_redo(undo_redo.get_object_history_id(sword)).undo()
+	assert_int(sword.get(&"price")).is_equal(30)
+	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(30)
+
+
+@warning_ignore("unused_parameter")
+func test_reopening_a_registry_restores_its_sort_and_filter(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_filter(&"kind", "consumable")
+	_view.data_table.ordering_data(&"price", false)
+	_view.update_view()
+	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion"])
+
+	_view.current_registry = null
+	_view.current_registry = _shop
+	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion"])
+	assert_str(_view.data_table.get_filter_text()).is_equal("consumable")
+
+
+@warning_ignore("unused_parameter")
+func test_selecting_a_cell_inspects_its_entry(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_selected_cell(&"sword", &"price")
+	# The view inspects at most once every 30 frames.
+	for _frame in 31:
+		await get_tree().process_frame
+	assert_object(EditorInterface.get_inspector().get_edited_object()).is_same(
+		load(Fixtures.SWORD_UID),
+	)
+
+
+@warning_ignore("unused_parameter")
+func test_inverting_the_selection_selects_the_other_rows(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_selected_cell(&"sword", &"price")
+	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.INVERT_SELECTION)
+	assert_array(_view.data_table.selected_rows).is_equal([&"elixir", &"potion"])
+
+
+@warning_ignore("unused_parameter")
+func test_selecting_all_rows_then_none(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.SELECT_ALL)
+	assert_array(_view.data_table.selected_rows).is_equal([&"elixir", &"potion", &"sword"])
+	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.UNSELECT)
+	assert_array(_view.data_table.selected_rows).is_empty()
