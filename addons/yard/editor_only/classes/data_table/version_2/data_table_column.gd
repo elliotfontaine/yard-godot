@@ -129,14 +129,15 @@ func _is_cell_editable(row: StringName) -> bool:
 
 
 ## Virtual method which can be overridden to handle input on an editable cell: left mouse button
-## presses, mouse events while the cell captures the mouse, and keys while the cell is active.
-## Return [code]true[/code] to prevent the table from handling the event too. The position of mouse
-## events and [param rect] are local to the table.
+## presses, mouse events while the cell captures the mouse, and key presses while the cell is
+## active. Return [code]true[/code] to prevent the table from handling the event too. The position
+## of mouse events and [param rect] are local to the table. [param value] can be a preview of the
+## current edit, as in [method _draw_cell].
 ## [br][br]
-## Before passing a press, the table makes the cell active and selects its row if it isn't already.
-## If the method returns [code]true[/code], the other selected rows stay selected. If it returns
-## [code]false[/code], the press is a normal click, which selects only this row. Presses with
-## [kbd]Shift[/kbd], [kbd]Ctrl[/kbd] or [kbd]Meta[/kbd] and double-clicks are not passed.
+## Before passing a press, the table makes the cell active, and selects only its row unless the row
+## is already selected. If the method returns [code]true[/code], the selection stays as it is. If it
+## returns [code]false[/code], the press is a normal click, which selects only this row. Presses
+## with [kbd]Shift[/kbd], [kbd]Ctrl[/kbd] or [kbd]Meta[/kbd] and double-clicks are not passed.
 ## [br][br]
 ## Returning [code]true[/code] for a press also starts an edit: the cell receives all mouse events
 ## until the button is released, even from outside of [param rect]. Call [method preview_edit] and
