@@ -11,7 +11,7 @@ static func draw_cell(
 	canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	draw_text_or_placeholder(canvas, rect, str(value) if value != null else "", column)
 
@@ -21,7 +21,7 @@ static func draw_text_or_placeholder(
 	canvas: CanvasItem,
 	rect: Rect2,
 	text: String,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var color := resolve_text_color(column)
 	var placeholder := get_placeholder(column)
@@ -39,7 +39,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var editor := LineEdit.new()
@@ -48,7 +48,7 @@ static func create_editor(
 	editor.size = rect.size
 	editor.text = str(value) if value != null else ""
 	editor.placeholder_text = get_placeholder(column)
-	editor.alignment = column.h_alignment
+	editor.alignment = column.alignment
 	editor.text_submitted.connect(
 		func(_text: String) -> void:
 			on_finished.call(true),
@@ -67,14 +67,14 @@ static func create_editor(
 	return editor
 
 
-static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, _column: PropertyColumn) -> Variant:
 	var line_edit: LineEdit = editor
 	return line_edit.text
 
 
 ## The text @export_placeholder gives an empty field. The inspector only shows it for a String
 ## or a StringName.
-static func get_placeholder(column: ColumnConfig) -> String:
+static func get_placeholder(column: PropertyColumn) -> String:
 	if (
 		column.property_hint == PROPERTY_HINT_PLACEHOLDER_TEXT
 		and column.type in [TYPE_STRING, TYPE_STRING_NAME]

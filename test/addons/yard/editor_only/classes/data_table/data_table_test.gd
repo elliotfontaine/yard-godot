@@ -8,13 +8,13 @@ extends GdUnitTestSuite
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const DataTable := Namespace.DataTable
-const ColumnConfig := Namespace.ColumnConfig
+const DataTableColumn := Namespace.DataTableColumn
 
 var _table: DataTable
 
 
 ## Sorts its cells by the length of their text, and filters them on their text reversed.
-class LengthColumn extends ColumnConfig:
+class LengthColumn extends DataTableColumn:
 	func _get_sort_key(value: Variant) -> Variant:
 		return str(value).length()
 
@@ -29,7 +29,7 @@ class LengthColumn extends ColumnConfig:
 
 ## Edits its cells with a line edit. A press on a cell starts a drag, which previews the horizontal
 ## position of the mouse and commits it on release. Key presses commit "key". Records its inputs.
-class EditedColumn extends ColumnConfig:
+class EditedColumn extends DataTableColumn:
 	var editor: LineEdit
 	var inputs: Array[Array] = []
 	var locked_row: StringName = &""
@@ -62,22 +62,16 @@ class EditedColumn extends ColumnConfig:
 		return editor
 
 
-	func _open_editor(node: Node, rect: Rect2) -> void:
-		var control: Control = node
-		control.position = rect.position
-		control.size = rect.size
-
-
 func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
 	# Its _ready() anchors it to the full rect of its parent, which isn't a control here.
 	_table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_table.size = Vector2(800.0, 400.0)
-	var columns: Array[ColumnConfig] = [
-		ColumnConfig.new(&"name", "Name", TYPE_STRING),
-		ColumnConfig.new(&"price", "Price", TYPE_INT),
-		ColumnConfig.new(&"color", "Color", TYPE_COLOR),
+	var columns: Array[DataTableColumn] = [
+		DataTableColumn.new(&"name", "Name"),
+		DataTableColumn.new(&"price", "Price"),
+		DataTableColumn.new(&"color", "Color"),
 	]
 	_table.set_columns(columns)
 	_table.set_rows(
@@ -163,19 +157,27 @@ func test_sorting_by_a_text_column() -> void:
 	assert_array(_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
 
 
-func test_sorting_by_a_color_column_sorts_by_hue() -> void:
-	_table.sort_column = &"color"
-	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"elixir", &"sword"])
-
-
 func test_sorting_by_an_unknown_column_keeps_the_order() -> void:
 	_table.sort_column = &"weight"
 	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
 	assert_str(_table.sort_column).is_equal("weight")
 
 
+func test_columns_show_their_values_as_read_only_text_by_default() -> void:
+	var column := _table.get_column(&"price")
+	assert_bool(column.resource_local_to_scene).is_true()
+	assert_str(column._get_text(null)).is_empty()
+	assert_str(column._get_text(Vector2i(1, 2))).is_equal("(1, 2)")
+	assert_that(column._get_sort_key(10)).is_equal(10)
+	assert_that(column._get_sort_key(Vector2i(1, 2))).is_equal("(1, 2)")
+	assert_str(column._get_filter_text(1.5)).is_equal("1.5")
+	assert_str(column._get_tooltip(&"potion", 10)).is_equal("10")
+	assert_bool(column.is_cell_editable(&"potion")).is_true()
+	assert_bool(_table.edit_cell(&"potion", &"price")).is_false()
+
+
 func test_columns_give_the_keys_that_sort_and_filter_their_cells() -> void:
-	var columns: Array[ColumnConfig] = [LengthColumn.new(&"name", "Name", TYPE_STRING)]
+	var columns: Array[DataTableColumn] = [LengthColumn.new(&"name", "Name")]
 	_table.set_columns(columns)
 	_table.sort_column = &"name"
 	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion", &"elixir"])
@@ -185,7 +187,7 @@ func test_columns_give_the_keys_that_sort_and_filter_their_cells() -> void:
 
 
 func test_columns_give_the_tooltips_of_their_cells() -> void:
-	var columns: Array[ColumnConfig] = [LengthColumn.new(&"name", "Name", TYPE_STRING)]
+	var columns: Array[DataTableColumn] = [LengthColumn.new(&"name", "Name")]
 	_table.set_columns(columns)
 	var motion := InputEventMouseMotion.new()
 	motion.position = _get_cell_center(&"sword", &"name")
@@ -221,7 +223,7 @@ func test_filter_on_a_removed_column_is_cleared() -> void:
 	_table.filter_column = &"price"
 	_table.filter_text = "3"
 	assert_array(_table.get_displayed_rows()).is_equal([&"sword"])
-	var columns: Array[ColumnConfig] = [ColumnConfig.new(&"name", "Name", TYPE_STRING)]
+	var columns: Array[DataTableColumn] = [DataTableColumn.new(&"name", "Name")]
 	_table.set_columns(columns)
 	assert_str(_table.filter_column).is_empty()
 	assert_str(_table.filter_text).is_empty()
@@ -669,8 +671,8 @@ func test_double_clicking_a_cell_opens_its_editor() -> void:
 
 ## Replaces the name column with an [EditedColumn], and returns it.
 func _set_edited_column() -> EditedColumn:
-	var column := EditedColumn.new(&"name", "Name", TYPE_STRING)
-	var columns: Array[ColumnConfig] = [column]
+	var column := EditedColumn.new(&"name", "Name")
+	var columns: Array[DataTableColumn] = [column]
 	_table.set_columns(columns)
 	return column
 
@@ -712,7 +714,7 @@ func test_scroll_vertical_set_before_the_layout_is_applied_with_it() -> void:
 	add_child(table)
 	table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	table.size = Vector2(400.0, 200.0)
-	var columns: Array[ColumnConfig] = [ColumnConfig.new(&"name", "Name", TYPE_STRING)]
+	var columns: Array[DataTableColumn] = [DataTableColumn.new(&"name", "Name")]
 	table.set_columns(columns)
 	table.set_rows(_get_numbered_rows(50))
 	await get_tree().process_frame
@@ -760,7 +762,7 @@ func test_fitting_the_content_sets_the_minimum_size() -> void:
 	_table.scroll_fit_content_width = true
 	var width := 0.0
 	for column in _table.get_all_columns():
-		width += column.current_width
+		width += column.width
 	assert_that(_table.get_combined_minimum_size()).is_equal(
 		Vector2(width, _table._header_height + 3 * _table._row_height),
 	)

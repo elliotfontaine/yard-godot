@@ -11,7 +11,7 @@ const INVALID_UID := "uid://<invalid>"
 const PROPERTY_HINT_FILE_PATH := 44 # This global scope const doesn't exist in Godot 4.4
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return (
 		column.type == TYPE_STRING
 		and column.property_hint in [PROPERTY_HINT_FILE, PROPERTY_HINT_FILE_PATH, PROPERTY_HINT_DIR]
@@ -22,7 +22,7 @@ static func draw_cell(
 	_canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var table := column.get_table()
 	var text := str(value) if value != null else ""
@@ -50,7 +50,7 @@ static func create_editor(
 	owner: Control,
 	_rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var editor := EditorFileDialog.new()
@@ -81,7 +81,7 @@ static func create_editor(
 	return editor
 
 
-static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, column: PropertyColumn) -> Variant:
 	var raw: String = (editor as EditorFileDialog).current_path
 	if column.property_hint == PROPERTY_HINT_FILE:
 		return Compat.path_to_uid(raw)
@@ -91,7 +91,7 @@ static func read_editor_value(editor: Node, column: ColumnConfig) -> Variant:
 ## The dialog filters of a file column, as in Godot's inspector: "*.png,*.webp" from
 ## `@export_file("*.png", "*.webp")` gives ["*.png", "*.webp"]. A filter may name its files
 ## after a semicolon, as in "*.png ; PNG Images".
-static func get_file_filters(column: ColumnConfig) -> PackedStringArray:
+static func get_file_filters(column: PropertyColumn) -> PackedStringArray:
 	var filters := PackedStringArray()
 	for filter: String in column.hint_string.split(","):
 		filter = filter.strip_edges()

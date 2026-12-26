@@ -9,7 +9,7 @@ extends GdUnitTestSuite
 
 const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const ColumnConfig := Namespace.ColumnConfig
+const PropertyColumn := Namespace.PropertyColumn
 const CellType := Namespace.CellType
 const TextCellType := Namespace.TextCellType
 const StringCellType := Namespace.StringCellType
@@ -39,8 +39,8 @@ func _column(
 	type: Variant.Type,
 	hint: PropertyHint = PROPERTY_HINT_NONE,
 	hint_string: String = "",
-) -> ColumnConfig:
-	var column := ColumnConfig.new(&"column", "Column", type)
+) -> PropertyColumn:
+	var column := PropertyColumn.new(&"column", "Column", type)
 	column.property_hint = hint
 	column.hint_string = hint_string
 	return column
@@ -49,7 +49,7 @@ func _column(
 ## Opens a color editor whose `on_finished` calls are appended to [param saves].
 func _color_editor(
 	value: Color,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	saves: Array[bool],
 ) -> ColorCellType.EditedColor:
 	var parent: Control = auto_free(Control.new())
@@ -72,7 +72,7 @@ func _pick_color(editor: ColorCellType.EditedColor, color: Color) -> void:
 
 
 ## Opens the editor of a vector-like cell, which saves nothing.
-func _vector_editor(value: Variant, column: ColumnConfig) -> HBoxContainer:
+func _vector_editor(value: Variant, column: PropertyColumn) -> HBoxContainer:
 	var parent: Control = auto_free(Control.new())
 	add_child(parent)
 	return VectorCellType.create_editor(

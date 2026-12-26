@@ -44,7 +44,7 @@ const LAST_COMPONENT_SUFFIX_TYPES: Array[Variant.Type] = [
 ]
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type in MATRIX_TYPES
 
 
@@ -52,7 +52,7 @@ static func draw_cell(
 	canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var components := get_components(value, column)
 	var labels := get_labels(column)
@@ -83,7 +83,7 @@ static func draw_cell(
 
 
 ## One line per component, as Godot prints it: the cell can't always show all the numbers.
-static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
+static func get_tooltip(value: Variant, column: PropertyColumn) -> String:
 	var labels := get_labels(column)
 	var lines := PackedStringArray()
 	var components := get_components(value, column)
@@ -92,18 +92,18 @@ static func get_tooltip(value: Variant, column: ColumnConfig) -> String:
 	return "\n".join(lines)
 
 
-static func get_sort_key(value: Variant, column: ColumnConfig) -> Variant:
+static func get_sort_key(value: Variant, column: PropertyColumn) -> Variant:
 	return get_components(value, column)
 
 
 ## The labels of the column's components, as the inspector shows them.
-static func get_labels(column: ColumnConfig) -> Array:
+static func get_labels(column: PropertyColumn) -> Array:
 	return COMPONENT_AXES[column.type].keys()
 
 
 ## The value's components, in the inspector's order: numbers, or column vectors for a matrix.
 ## Empty when the value isn't of the column's type, as when it's null.
-static func get_components(value: Variant, column: ColumnConfig) -> Array:
+static func get_components(value: Variant, column: PropertyColumn) -> Array:
 	if typeof(value) != column.type:
 		return []
 	match column.type:
@@ -137,7 +137,7 @@ static func get_components(value: Variant, column: ColumnConfig) -> Array:
 
 ## A component as its cell shows it: a number with as many decimals as the step has, or the
 ## numbers of a matrix's column vector.
-static func format_component(component: Variant, column: ColumnConfig) -> String:
+static func format_component(component: Variant, column: PropertyColumn) -> String:
 	var component_type := typeof(component) as Variant.Type
 	if component_type in [TYPE_INT, TYPE_FLOAT]:
 		return format_number(component, column)
@@ -148,14 +148,14 @@ static func format_component(component: Variant, column: ColumnConfig) -> String
 
 
 ## The suffix after a component: the hint's, which some types only show after their last one.
-static func get_component_suffix(column: ColumnConfig, index: int) -> String:
+static func get_component_suffix(column: PropertyColumn, index: int) -> String:
 	if column.type in LAST_COMPONENT_SUFFIX_TYPES and index < get_labels(column).size() - 1:
 		return ""
 	return get_suffix(column)
 
 
 ## The inspector draws a component's label in its axis color, at half opacity.
-static func _get_label_color(canvas: CanvasItem, column: ColumnConfig, index: int) -> Color:
+static func _get_label_color(canvas: CanvasItem, column: PropertyColumn, index: int) -> Color:
 	var axis: String = COMPONENT_AXES[column.type].values()[index]
 	var axis_color: Color = canvas.get_theme_color(StringName("property_color_" + axis), &"Editor")
 	return axis_color * Color(1, 1, 1, 0.5)

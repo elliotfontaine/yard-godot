@@ -8,7 +8,7 @@ extends GdUnitTestSuite
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const DataTable := Namespace.DataTable
-const ColumnConfig := Namespace.ColumnConfig
+const DataTableColumn := Namespace.DataTableColumn
 
 const CELL_WIDTH := 200.0
 const TEXT := "abc"
@@ -17,17 +17,16 @@ const CENTER := HORIZONTAL_ALIGNMENT_CENTER
 const RIGHT := HORIZONTAL_ALIGNMENT_RIGHT
 
 var _table: DataTable
-var _column: ColumnConfig
+var _column: DataTableColumn
 
 
 func before_test() -> void:
 	_table = auto_free(DataTable.new())
 	add_child(_table)
-	_column = ColumnConfig.new(&"drawing", "Drawing", TYPE_CALLABLE)
-	_column.get_cached(&"cell_type", func() -> GDScript: return CallingCellType)
-	var columns: Array[ColumnConfig] = [_column]
+	_column = CallingColumn.new(&"drawing", "Drawing")
+	var columns: Array[DataTableColumn] = [_column]
 	_table.set_columns(columns)
-	_column.current_width = CELL_WIDTH
+	_column.width = CELL_WIDTH
 
 
 ## Draws the only cell of the table with [param draw], which takes the column and the rect of the
@@ -46,7 +45,7 @@ func _get_text_width(text: String) -> float:
 func test_text_keeps_the_margin_at_the_edges_of_the_cell() -> void:
 	var drawn := { }
 	await _draw_cell(
-		func(column: ColumnConfig, rect: Rect2) -> void:
+		func(column: DataTableColumn, rect: Rect2) -> void:
 			drawn.cell = rect
 			drawn.left = column.draw_text(rect, TEXT, Color.TRANSPARENT, null, LEFT)
 			drawn.right = column.draw_text(rect, TEXT, Color.TRANSPARENT, null, RIGHT)
@@ -65,7 +64,7 @@ func test_text_keeps_the_margin_at_the_edges_of_the_cell() -> void:
 func test_text_has_no_margin_away_from_the_edges_of_the_cell() -> void:
 	var drawn := { }
 	await _draw_cell(
-		func(column: ColumnConfig, rect: Rect2) -> void:
+		func(column: DataTableColumn, rect: Rect2) -> void:
 			drawn.cell = rect
 			drawn.inside = column.draw_text(
 				rect.grow_individual(-20.0, 0.0, -20.0, 0.0),
@@ -86,7 +85,7 @@ func test_text_has_no_margin_away_from_the_edges_of_the_cell() -> void:
 func test_text_that_does_not_fit_is_trimmed() -> void:
 	var drawn := { }
 	await _draw_cell(
-		func(column: ColumnConfig, rect: Rect2) -> void:
+		func(column: DataTableColumn, rect: Rect2) -> void:
 			drawn.cell = rect
 			drawn.long = column.draw_text(
 				rect,
@@ -107,7 +106,7 @@ func test_icon_is_scaled_to_fit_within_the_margins() -> void:
 	var texture := ImageTexture.create_from_image(Image.create(16, 8, false, Image.FORMAT_RGBA8))
 	var drawn := { }
 	await _draw_cell(
-		func(column: ColumnConfig, rect: Rect2) -> void:
+		func(column: DataTableColumn, rect: Rect2) -> void:
 			drawn.cell = rect
 			drawn.center = column.draw_icon(rect, texture)
 			drawn.left = column.draw_icon(rect, texture, LEFT)
@@ -135,18 +134,13 @@ func test_icon_is_scaled_to_fit_within_the_margins() -> void:
 
 func test_columns_know_their_table() -> void:
 	assert_object(_column.get_table()).is_same(_table)
-	assert_object(ColumnConfig.new(&"other", "Other", TYPE_STRING).get_table()).is_null()
-	var no_columns: Array[ColumnConfig] = []
+	assert_object(DataTableColumn.new(&"other", "Other").get_table()).is_null()
+	var no_columns: Array[DataTableColumn] = []
 	_table.set_columns(no_columns)
 	assert_object(_column.get_table()).is_null()
 
 
 ## Draws a cell by calling its value with the column and the rect of the cell.
-class CallingCellType extends "res://addons/yard/editor_only/classes/data_table/cell_type.gd":
-	static func draw_cell(
-		_canvas: CanvasItem,
-		rect: Rect2,
-		value: Variant,
-		column: ColumnConfig,
-	) -> void:
-		(value as Callable).call(column, rect)
+class CallingColumn extends DataTableColumn:
+	func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+		(value as Callable).call(self, rect)

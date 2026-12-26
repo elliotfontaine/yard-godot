@@ -106,7 +106,7 @@ enum SelectMode {
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 # Core logic of DataTable.
-const ColumnConfig := Namespace.ColumnConfig
+const DataTableColumn := Namespace.DataTableColumn
 # YARD-specific. Remove these to use DataTable standalone.
 const ClassUtils := Namespace.ClassUtils
 const AnyIcon := Namespace.AnyIcon
@@ -297,8 +297,8 @@ var _is_selection_changed := false
 var _is_order_changed := false
 
 # Column model.
-var _column_base_order: Array[ColumnConfig] = []
-var _columns: Array[ColumnConfig] = []
+var _column_base_order: Array[DataTableColumn] = []
+var _columns: Array[DataTableColumn] = []
 var _column_index_by_id: Dictionary[StringName, int] = { } # Position cache into _columns.
 var _frozen_column_count := 0
 
@@ -353,7 +353,7 @@ var _tooltip_col: StringName = &""
 
 # Rendering: the cell being drawn, and the canvas items that draw the icons with a filter of their
 # own, by filter and by area (frozen or not).
-var _drawn_column: ColumnConfig
+var _drawn_column: DataTableColumn
 var _drawn_row: StringName = &""
 var _drawn_cell_rect := Rect2()
 var _is_drawn_row_selected := false
@@ -577,7 +577,7 @@ func _draw() -> void:
 
 #region PUBLIC METHODS
 
-func set_columns(columns: Array[ColumnConfig]) -> void:
+func set_columns(columns: Array[DataTableColumn]) -> void:
 	var edited_column := get_column(_edited_column)
 	for column in _column_base_order:
 		column._table_id = 0
@@ -593,13 +593,13 @@ func set_columns(columns: Array[ColumnConfig]) -> void:
 	queue_redraw()
 
 
-func get_column(col: StringName) -> ColumnConfig:
+func get_column(col: StringName) -> DataTableColumn:
 	var idx: int = _column_index_by_id.get(col, -1)
 	return _columns[idx] if idx >= 0 else null
 
 
 ## Returns all columns, in display order.
-func get_all_columns() -> Array[ColumnConfig]:
+func get_all_columns() -> Array[DataTableColumn]:
 	return _columns.duplicate()
 
 
@@ -826,7 +826,7 @@ func select_all() -> void:
 	_replace_selection(_get_displayed_row_set())
 	if _active_row == &"":
 		_active_row = _order[0]
-		_active_column = _columns[0].identifier if not _columns.is_empty() else &""
+		_active_column = _columns[0].id if not _columns.is_empty() else &""
 	_anchor_row = _active_row
 	_ensure_row_visible(_active_row)
 	_ensure_col_visible(_active_column)
@@ -861,7 +861,7 @@ func get_column_at_position(at_position: Vector2) -> StringName:
 	if not Rect2(Vector2.ZERO, size).has_point(at_position):
 		return &""
 	var col_idx := _get_col_at_x(at_position.x)
-	return _columns[col_idx].identifier if col_idx >= 0 else &""
+	return _columns[col_idx].id if col_idx >= 0 else &""
 
 
 ## Returns the [Rect2] of a cell in local coordinates, or an empty one if it is out of view.
@@ -874,7 +874,7 @@ func get_cell_rect(row: StringName, column: StringName) -> Rect2:
 	if row_y + _row_height <= _header_height or row_y >= size.y:
 		return Rect2()
 	var cell_x := _get_col_x_pos(col_idx)
-	var width := _columns[col_idx].current_width
+	var width := _columns[col_idx].width
 	if cell_x + width <= _get_scrolled_columns_left(col_idx) or cell_x >= _get_visible_width():
 		return Rect2()
 	return Rect2(cell_x, row_y, width, _row_height)
@@ -886,7 +886,7 @@ func get_header_rect(column: StringName) -> Rect2:
 	if col_idx < 0 or not header_visible:
 		return Rect2()
 	var header_x := _get_col_x_pos(col_idx)
-	var width := _columns[col_idx].current_width
+	var width := _columns[col_idx].width
 	if header_x + width <= _get_scrolled_columns_left(col_idx) or header_x >= _get_visible_width():
 		return Rect2()
 	return Rect2(header_x, 0.0, width, _header_height)
@@ -1097,26 +1097,26 @@ func _setup_components() -> void:
 
 func _reset_column_widths() -> void:
 	for column in _columns:
-		column.minimum_width = default_minimum_column_width
+		column.min_width = default_minimum_column_width
 		var header_size := _header_font.get_string_size(
-			column.header,
+			column.title,
 			HORIZONTAL_ALIGNMENT_LEFT,
 			-1,
 			_header_font_size,
 		) + Vector2(_header_font_size * 2, 0)
-		column.current_width = header_size.x
+		column.width = header_size.x
 
 
 func _rebuild_display_columns() -> void:
-	var frozen_cols: Array[ColumnConfig] = []
-	var scrollable_cols: Array[ColumnConfig] = []
+	var frozen_cols: Array[DataTableColumn] = []
+	var scrollable_cols: Array[DataTableColumn] = []
 	for col in _column_base_order:
 		(frozen_cols if col.frozen else scrollable_cols).append(col)
 	_columns = frozen_cols + scrollable_cols
 	_frozen_column_count = frozen_cols.size()
 	_column_index_by_id.clear()
 	for i in _columns.size():
-		_column_index_by_id[_columns[i].identifier] = i
+		_column_index_by_id[_columns[i].id] = i
 
 
 func _update_content_size() -> void:
@@ -1138,7 +1138,7 @@ func _update_content_size() -> void:
 
 	var scrollable_width := 0.0
 	for col_idx in range(_frozen_column_count, _columns.size()):
-		scrollable_width += _columns[col_idx].current_width
+		scrollable_width += _columns[col_idx].width
 	_scroll_content.custom_minimum_size = Vector2(scrollable_width, _order.size() * _row_height)
 
 
@@ -1146,7 +1146,7 @@ func _get_minimum_size() -> Vector2:
 	var minimum_size := Vector2.ZERO
 	if scroll_fit_content_width:
 		for column in _columns:
-			minimum_size.x += column.current_width
+			minimum_size.x += column.width
 	if scroll_fit_content_height:
 		minimum_size.y = _header_height + _order.size() * _row_height
 	return minimum_size
@@ -1253,12 +1253,12 @@ func _end_edit() -> void:
 	queue_redraw()
 
 
-func _is_edited_column(column: ColumnConfig) -> bool:
+func _is_edited_column(column: DataTableColumn) -> bool:
 	return _edited_column != &"" and get_column(_edited_column) == column
 
 
-## Shows a value in the cell being edited. See ColumnConfig.preview_edit().
-func _preview_edit(column: ColumnConfig, value: Variant) -> void:
+## Shows a value in the cell being edited. See DataTableColumn.preview_edit().
+func _preview_edit(column: DataTableColumn, value: Variant) -> void:
 	if not _is_edited_column(column):
 		return
 	_edit_preview = value
@@ -1266,8 +1266,8 @@ func _preview_edit(column: ColumnConfig, value: Variant) -> void:
 	queue_redraw()
 
 
-## Saves a value in the cell being edited and ends the edit. See ColumnConfig.commit_edit().
-func _commit_edit(column: ColumnConfig, value: Variant) -> void:
+## Saves a value in the cell being edited and ends the edit. See DataTableColumn.commit_edit().
+func _commit_edit(column: DataTableColumn, value: Variant) -> void:
 	if not _is_edited_column(column):
 		return
 	var row := _edited_row
@@ -1280,8 +1280,8 @@ func _commit_edit(column: ColumnConfig, value: Variant) -> void:
 	cell_edited.emit(row, col, old_value, value)
 
 
-## Ends the edit of the column, if any. See ColumnConfig.cancel_edit().
-func _cancel_edit(column: ColumnConfig) -> void:
+## Ends the edit of the column, if any. See DataTableColumn.cancel_edit().
+func _cancel_edit(column: DataTableColumn) -> void:
 	if _is_edited_column(column):
 		_end_edit()
 
@@ -1331,9 +1331,9 @@ func _dispatch_cell_draw(cell_rect: Rect2, row: StringName, col: StringName) -> 
 	_drawn_column = null
 
 
-## Draws a line of text in the cell being drawn. See ColumnConfig.draw_text().
+## Draws a line of text in the cell being drawn. See DataTableColumn.draw_text().
 func _draw_cell_text(
-	column: ColumnConfig,
+	column: DataTableColumn,
 	rect: Rect2,
 	text: String,
 	color: Color,
@@ -1361,7 +1361,7 @@ func _draw_cell_text(
 		else:
 			color = _font_color
 	var alignment := (
-		column.h_alignment if text_alignment == -1 else text_alignment as HorizontalAlignment
+		column.alignment if text_alignment == -1 else text_alignment as HorizontalAlignment
 	)
 	line.add_string(text, text_font, _font_size)
 	line.width = area.size.x
@@ -1380,9 +1380,9 @@ func _draw_cell_text(
 	return Rect2(x, top_y, width, line.get_size().y)
 
 
-## Draws an icon in the cell being drawn. See ColumnConfig.draw_icon().
+## Draws an icon in the cell being drawn. See DataTableColumn.draw_icon().
 func _draw_cell_icon(
-	column: ColumnConfig,
+	column: DataTableColumn,
 	rect: Rect2,
 	texture: Texture2D,
 	icon_alignment: HorizontalAlignment,
@@ -1462,26 +1462,26 @@ static func _get_text_baseline_y(
 
 func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 	var column := _columns[col_idx]
-	var is_sorted := column.identifier == sort_column
-	var is_hovered := column.identifier == _hovered_header_col
+	var is_sorted := column.id == sort_column
+	var is_hovered := column.id == _hovered_header_col
 	if is_hovered and _header_hover_style:
-		draw_style_box(_header_hover_style, Rect2(cell_x, 0, column.current_width, _header_height))
+		draw_style_box(_header_hover_style, Rect2(cell_x, 0, column.width, _header_height))
 	if _grid_color.a > 0.0:
 		draw_line(Vector2(cell_x, 0), Vector2(cell_x, _header_height), _grid_color)
 		draw_line(
 			Vector2(cell_x, _header_height),
-			Vector2(minf(cell_x + column.current_width, vis_w), _header_height),
+			Vector2(minf(cell_x + column.width, vis_w), _header_height),
 			_grid_color,
 		)
 
-	var header_text := column.header
+	var header_text := column.title
 	var text_color := _font_readonly_color if column.read_only else _header_font_color
-	if column.identifier == filter_column and not filter_text.is_empty():
+	if column.id == filter_column and not filter_text.is_empty():
 		text_color = _header_font_filtered_color
 		header_text += " (" + str(_order.size()) + ")"
 
 	var show_sort_icon := _sort_icon != null and (is_sorted or (is_hovered and sorting_enabled))
-	var text_width: float = column.current_width - _cell_margin
+	var text_width: float = column.width - _cell_margin
 	var sort_icon_rect := Rect2()
 	if show_sort_icon:
 		sort_icon_rect = _get_sort_icon_rect(cell_x, column)
@@ -1510,7 +1510,7 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 		draw_texture_rect(_sort_icon, sort_icon_rect, false, icon_modulate)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 
-	var divider_x := cell_x + column.current_width
+	var divider_x := cell_x + column.width
 	if col_idx < _columns.size() - 1 and divider_x < vis_w and _grid_color.a > 0.0:
 		draw_line(
 			Vector2(divider_x, 0),
@@ -1530,9 +1530,9 @@ func _draw_header_column_range(
 	var hx := start_x
 	for col_idx in range(col_from, col_to):
 		var col := _columns[col_idx]
-		if hx + col.current_width > clip_left and hx < vis_w:
+		if hx + col.width > clip_left and hx < vis_w:
 			_draw_header_cell(col_idx, hx, vis_w)
-		hx += col.current_width
+		hx += col.width
 
 
 func _draw_cells_column_range(
@@ -1548,21 +1548,21 @@ func _draw_cells_column_range(
 	var col_x := start_x
 	for col_idx in range(col_from, col_to):
 		var col := _columns[col_idx]
-		if col_x + col.current_width > clip_left and col_x < vis_w:
-			var cell_rect := Rect2(col_x, row_y, col.current_width, _row_height)
+		if col_x + col.width > clip_left and col_x < vis_w:
+			var cell_rect := Rect2(col_x, row_y, col.width, _row_height)
 			if _grid_color.a > 0.0:
 				draw_line(Vector2(col_x, row_y), Vector2(col_x, row_y + _row_height), _grid_color)
 			var profiling_start := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
-			_dispatch_cell_draw(cell_rect, row, col.identifier)
+			_dispatch_cell_draw(cell_rect, row, col.id)
 			var profiling_end := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
 			if _DEBUG_show_cell_draw_profiling:
 				var ms: float = (profiling_end - profiling_start) / 1000.0
 				draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
-			if row == _active_row and col.identifier == _active_column:
+			if row == _active_row and col.id == _active_column:
 				var active_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
 				if active_style:
 					draw_style_box(active_style, cell_rect)
-		col_x += col.current_width
+		col_x += col.width
 	if col_to == _columns.size() and col_x <= vis_w and col_x > clip_left and _grid_color.a > 0.0:
 		draw_line(Vector2(col_x, row_y), Vector2(col_x, row_y + _row_height), _grid_color)
 
@@ -1589,7 +1589,7 @@ func _start_filtering(col: StringName) -> void:
 
 	var col_idx := _get_column_index(col)
 	var col_x := _get_col_x_pos(col_idx)
-	var header_rect := Rect2(col_x, 0, get_column(col).current_width, _header_height)
+	var header_rect := Rect2(col_x, 0, get_column(col).width, _header_height)
 	_filter_edited_column = col
 	_filter_line_edit.position = header_rect.position + Vector2(1, 1)
 	_filter_line_edit.size = header_rect.size - Vector2(2, 2)
@@ -1662,8 +1662,8 @@ func _get_row_comparator() -> Callable:
 		return Callable()
 	var ascending := sort_ascending
 	return func(a: StringName, b: StringName) -> bool:
-		var a_value: Variant = _rows[a].get(column.identifier)
-		var b_value: Variant = _rows[b].get(column.identifier)
+		var a_value: Variant = _rows[a].get(column.id)
+		var b_value: Variant = _rows[b].get(column.id)
 		var a_key: Variant = column._get_sort_key(a_value) if a_value != null else null
 		var b_key: Variant = column._get_sort_key(b_value) if b_value != null else null
 		if a_key == null and b_key == null:
@@ -1697,14 +1697,14 @@ func _get_col_at_x(x: float) -> int:
 
 	if x < frozen_w:
 		for col_idx in _frozen_column_count:
-			if x < col_x + _columns[col_idx].current_width:
+			if x < col_x + _columns[col_idx].width:
 				return col_idx
-			col_x += _columns[col_idx].current_width
+			col_x += _columns[col_idx].width
 		return -1
 
 	col_x = frozen_w - _scroll_container.scroll_horizontal
 	for col_idx in range(_frozen_column_count, _columns.size()):
-		var col_end := col_x + _columns[col_idx].current_width
+		var col_end := col_x + _columns[col_idx].width
 		if x >= maxf(col_x, frozen_w) and x < col_end:
 			return col_idx
 		col_x = col_end
@@ -1721,7 +1721,7 @@ func _get_row_at_y(y: float) -> int:
 func _get_frozen_width() -> float:
 	var w := 0.0
 	for i in mini(_frozen_column_count, _columns.size()):
-		w += _columns[i].current_width
+		w += _columns[i].width
 	return w
 
 
@@ -1729,20 +1729,20 @@ func _get_col_x_pos(col_idx: int) -> float:
 	if col_idx < _frozen_column_count:
 		var x := 0.0
 		for i in col_idx:
-			x += _columns[i].current_width
+			x += _columns[i].width
 		return x
 	else:
 		var x := _get_frozen_width() - _scroll_container.scroll_horizontal
 		for i in range(_frozen_column_count, col_idx):
-			x += _columns[i].current_width
+			x += _columns[i].width
 		return x
 
 
-func _get_sort_icon_rect(cell_x: float, column: ColumnConfig) -> Rect2:
+func _get_sort_icon_rect(cell_x: float, column: DataTableColumn) -> Rect2:
 	var icon_size := _sort_icon.get_size()
 	return Rect2(
 		Vector2(
-			cell_x + column.current_width - icon_size.x - _cell_margin,
+			cell_x + column.width - icon_size.x - _cell_margin,
 			(_header_height - icon_size.y) / 2.0,
 		),
 		icon_size,
@@ -1766,7 +1766,7 @@ func _check_mouse_over_divider(mouse_pos: Vector2) -> void:
 
 	if column_resizing_enabled and mouse_pos.y < _header_height:
 		for col_idx in _columns.size():
-			var divider_x := _get_col_x_pos(col_idx) + _columns[col_idx].current_width
+			var divider_x := _get_col_x_pos(col_idx) + _columns[col_idx].width
 			if col_idx >= _frozen_column_count and divider_x <= _get_frozen_width():
 				continue
 			var divider_rect := Rect2(
@@ -1796,9 +1796,9 @@ func _update_tooltip(mouse_pos: Vector2) -> void:
 			self.tooltip_text = new_tooltip
 		return
 
-	var col := _columns[col_idx].identifier
+	var col := _columns[col_idx].id
 	if mouse_pos.y < _header_height:
-		new_tooltip = get_column(col).header
+		new_tooltip = get_column(col).title
 		new_row = &"<header>"
 		new_col = col
 	else:
@@ -1835,14 +1835,14 @@ func _ensure_col_visible(col: StringName) -> void:
 
 	var col_scroll_pos := 0.0
 	for i in range(_frozen_column_count, col_idx):
-		col_scroll_pos += _columns[i].current_width
-	var col_scroll_end := col_scroll_pos + _columns[col_idx].current_width
+		col_scroll_pos += _columns[i].width
+	var col_scroll_end := col_scroll_pos + _columns[col_idx].width
 	var viewport_width := _scroll_container.get_h_scroll_bar().page
 
 	if col_scroll_pos < _scroll_container.scroll_horizontal:
 		_scroll_container.scroll_horizontal = floori(col_scroll_pos)
 	elif col_scroll_end > _scroll_container.scroll_horizontal + viewport_width:
-		if _columns[col_idx].current_width <= viewport_width:
+		if _columns[col_idx].width <= viewport_width:
 			_scroll_container.scroll_horizontal = ceili(col_scroll_end - viewport_width)
 		else:
 			_scroll_container.scroll_horizontal = floori(col_scroll_pos)
@@ -1857,9 +1857,9 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 		var delta_x: float = m_pos.x - _resizing_start_pos
 		var new_width: float = max(
 			_resizing_start_width + delta_x,
-			get_column(_resizing_column).minimum_width,
+			get_column(_resizing_column).min_width,
 		)
-		get_column(_resizing_column).current_width = new_width
+		get_column(_resizing_column).width = new_width
 		_update_content_size()
 		column_resized.emit(_resizing_column, new_width)
 		queue_redraw()
@@ -1867,7 +1867,7 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 		_check_mouse_over_divider(m_pos)
 		if _mouse_over_divider == -1:
 			var col_idx := _get_col_at_x(m_pos.x) if m_pos.y < _header_height else -1
-			var hovered_col: StringName = _columns[col_idx].identifier if col_idx != -1 else &""
+			var hovered_col: StringName = _columns[col_idx].id if col_idx != -1 else &""
 			_hovered_header_col = hovered_col
 			_is_sort_icon_hovered = _get_sort_icon_col_at(m_pos) != -1
 		else:
@@ -1919,9 +1919,9 @@ func _handle_left_press(event: InputEventMouseButton) -> void:
 		_handle_cell_click(m_pos, event)
 
 	if _mouse_over_divider >= 0:
-		_resizing_column = _columns[_mouse_over_divider].identifier
+		_resizing_column = _columns[_mouse_over_divider].id
 		_resizing_start_pos = int(m_pos.x)
-		_resizing_start_width = int(get_column(_resizing_column).current_width)
+		_resizing_start_width = int(get_column(_resizing_column).width)
 
 
 func _handle_left_release() -> void:
@@ -1941,7 +1941,7 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 		return
 
 	var clicked_row := _order[clicked_idx]
-	var clicked_col := _columns[clicked_col_idx].identifier
+	var clicked_col := _columns[clicked_col_idx].id
 	_active_row = clicked_row
 	_active_column = clicked_col
 	_ensure_row_visible(clicked_row)
@@ -1974,7 +1974,7 @@ func _handle_other_press(mouse_pos: Vector2, button_index: MouseButton) -> void:
 			_emit_empty_click(mouse_pos, button_index)
 			return
 		_end_edit()
-		header_clicked.emit(_columns[col_idx].identifier, mouse_pos, button_index)
+		header_clicked.emit(_columns[col_idx].id, mouse_pos, button_index)
 		return
 
 	var clicked_idx := _get_row_at_y(mouse_pos.y)
@@ -1984,7 +1984,7 @@ func _handle_other_press(mouse_pos: Vector2, button_index: MouseButton) -> void:
 		return
 
 	var clicked_row := _order[clicked_idx]
-	var clicked_col := _columns[clicked_col_idx].identifier
+	var clicked_col := _columns[clicked_col_idx].id
 	if button_index == MOUSE_BUTTON_RIGHT:
 		_active_row = clicked_row
 		_active_column = clicked_col
@@ -2009,7 +2009,7 @@ func _handle_double_click(mouse_pos: Vector2) -> void:
 		var row := _order[row_idx]
 		var col_idx := _get_col_at_x(mouse_pos.x)
 		if col_idx != -1:
-			var col := _columns[col_idx].identifier
+			var col := _columns[col_idx].id
 			if not (
 				_selected_rows.size() == 1 and _selected_rows.has(row)
 				and _active_row == row and _active_column == col
@@ -2025,9 +2025,9 @@ func _handle_header_click(mouse_pos: Vector2) -> bool:
 		var col_x := _get_col_x_pos(col_idx)
 		if (
 			mouse_pos.x >= col_x + _divider_width / 2.0
-			and mouse_pos.x < col_x + _columns[col_idx].current_width - _divider_width / 2.0
+			and mouse_pos.x < col_x + _columns[col_idx].width - _divider_width / 2.0
 		):
-			var col := _columns[col_idx].identifier
+			var col := _columns[col_idx].id
 			_end_edit()
 			if _get_sort_icon_col_at(mouse_pos) == col_idx:
 				var ascending := not sort_ascending if sort_column == col else true
@@ -2047,7 +2047,7 @@ func _handle_header_double_click(mouse_pos: Vector2) -> void:
 	_end_edit()
 	var col_idx := _get_col_at_x(mouse_pos.x)
 	if col_idx != -1:
-		var col := _columns[col_idx].identifier
+		var col := _columns[col_idx].id
 		_ensure_col_visible(col)
 		_start_filtering(col)
 
@@ -2157,7 +2157,7 @@ func _handle_key_input(event: InputEventKey) -> void:
 func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> void:
 	var new_row := _order[new_idx] if new_idx >= 0 and new_idx < _order.size() else &""
 	var new_col := (
-		_columns[new_col_idx].identifier
+		_columns[new_col_idx].id
 		if (new_col_idx >= 0 and new_col_idx < _columns.size())
 		else &""
 	)

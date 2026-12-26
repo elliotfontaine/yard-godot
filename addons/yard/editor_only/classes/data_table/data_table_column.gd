@@ -2,119 +2,124 @@
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
 # SPDX-License-Identifier: MIT
-extends RefCounted
-## Column schema for DataTable, plus per-column dispatch to the CellType script
-## responsible for it (see get_cell_type() below). This class only stores raw
-## fields plus a generic cache that CellType scripts use to memoize their own
-## derived data (range config, enum maps, etc.).
+
+@tool
+extends Resource
+## Base class for the columns of a [DataTable]. Draws, edits, sorts and filters their cells.
+##
+## Used as is, a column displays its values as read-only text. To support another type of cell,
+## extend this class and override its virtual methods, which start with a single underscore. The
+## associated [DataTable] calls them on an as-needed basis.
+## [br][br]
+## There is one instance per column, so member variables can hold its settings, its caches and the
+## state of the current edit. This column draws a gauge that can be dragged:
+## [codeblock]
+## class_name GaugeColumn
+## extends DataTableColumn
+##
+## @export var max_value: float = 100.0
+## @export var fill_color: Color = Color.SEA_GREEN
+##
+##
+## func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+##     var ratio := clampf(value / max_value, 0.0, 1.0)
+##     canvas.draw_rect(Rect2(rect.position, rect.size * Vector2(ratio, 1.0)), fill_color)
+##     draw_text(rect, _get_text(value))
+##
+##
+## func _cell_input(event: InputEvent, rect: Rect2, _row: StringName, _value: Variant) -> bool:
+##     var mouse_event := event as InputEventMouse
+##     if not mouse_event:
+##         return false
+##     var ratio := (mouse_event.position.x - rect.position.x) / rect.size.x
+##     var new_value := clampf(ratio, 0.0, 1.0) * max_value
+##     if mouse_event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+##         preview_edit(new_value)
+##     else:
+##         commit_edit(new_value)
+##     return true
+## [/codeblock]
+## [b]Note:[/b] Scripts extending this class need the [annotation @GDScript.@tool] annotation for
+## their cells to be drawn in the editor.
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const DataTable := Namespace.DataTable
-const CellType := Namespace.CellType
-const StringCellType := Namespace.StringCellType
-const StringNameCellType := Namespace.StringNameCellType
-const MultilineCellType := Namespace.MultilineCellType
-const NumberCellType := Namespace.NumberCellType
-const VectorCellType := Namespace.VectorCellType
-const MathCellType := Namespace.MathCellType
-const BooleanCellType := Namespace.BooleanCellType
-const RangeCellType := Namespace.RangeCellType
-const ColorCellType := Namespace.ColorCellType
-const ResourceCellType := Namespace.ResourceCellType
-const PathCellType := Namespace.PathCellType
-const EnumCellType := Namespace.EnumCellType
-const InputNameCellType := Namespace.InputNameCellType
-const BitFlagsCellType := Namespace.BitFlagsCellType
-const RegistryEntryCellType := Namespace.RegistryEntryCellType
-const CollectionCellType := Namespace.CollectionCellType
 
-const CELL_TYPES_PRIORITY_LIST: Array[GDScript] = [
-	RangeCellType,
-	BooleanCellType,
-	ColorCellType,
-	ResourceCellType,
-	PathCellType,
-	RegistryEntryCellType,
-	EnumCellType,
-	InputNameCellType,
-	BitFlagsCellType,
-	CollectionCellType,
-	MultilineCellType,
-	StringNameCellType,
-	StringCellType,
-	NumberCellType,
-	VectorCellType,
-	MathCellType,
-]
+## Unique ID of the column in its table, and key of its values in the rows.
+@export var id: StringName = &""
+## Text of the header.
+@export var title: String = ""
+## Horizontal alignment of the text in the cells.
+@export var alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT
+## If [code]true[/code], the column is displayed before the others and doesn't scroll horizontally.
+@export var frozen: bool = false
+## If [code]true[/code], the user can't edit the cells, and [method draw_text] uses
+## [member DataTable.font_readonly_color]. See also [method _is_cell_editable].
+@export var read_only: bool = false
 
-var identifier: StringName
-var header: String
-var type: Variant.Type
-var property_hint: PropertyHint
-var hint_string: String
-var class_string: String
-var h_alignment: HorizontalAlignment
-var custom_font_color: Color
-var custom_font: Font
-var minimum_width: float:
+@export_group("Size")
+## Width of the column, in pixels, never less than [member min_width]. Updated when the user resizes
+## the column.
+@export var width: float = 0.0:
 	set(value):
-		minimum_width = value
-		current_width = current_width
-var current_width: float:
+		width = maxf(value, min_width)
+## Minimum width of the column, in pixels.
+@export var min_width: float = 50.0:
 	set(value):
-		current_width = max(value, minimum_width)
-var frozen: bool = false
-var read_only: bool = false
+		min_width = value
+		width = width
 
-var _cache: Dictionary = { }
 var _table_id := 0
-var _input_state: Dictionary = { } # Kept for the cell type between the events of an input.
 
 
-func _init(
-	p_identifier: StringName,
-	p_header: String,
-	p_type: Variant.Type,
-	p_alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT,
-) -> void:
-	identifier = p_identifier
-	header = p_header
-	type = p_type
-	h_alignment = p_alignment
-	if p_type in [TYPE_INT, TYPE_FLOAT]:
-		h_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+## Creates a column with the given ID and title. The column is local to the scene (see
+## [member Resource.resource_local_to_scene]), so each instance of a scene gets its own columns.
+func _init(p_id: StringName = &"", p_title: String = "") -> void:
+	id = p_id
+	title = p_title
+	resource_local_to_scene = true
 
 
 #region Virtual methods
 
 ## Virtual method which can be overridden to draw a cell, with the drawing methods of
 ## [param canvas], [method draw_text] and [method draw_icon]. [param rect] is in the coordinates of
-## [param canvas]. The background, the grid and the selection are drawn by the table.
+## [param canvas]. The background, the grid and the selection are drawn by the table. By default,
+## draws the text returned by [method _get_text].
 ## [br][br]
 ## [b]Note:[/b] Use [param value] rather than [method DataTable.get_cell_value], as it can be a
 ## preview of the current edit. For the fonts and colors of the table, see [method get_table].
-func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
-	get_cell_type().draw_cell(canvas, rect, value, self)
+func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
+	draw_text(rect, _get_text(value))
+
+
+## Virtual method which can be overridden to return the text that represents [param value]. It is
+## what the default implementations draw, sort, filter and show as a tooltip. By default, returns
+## [param value] converted to a [String], or an empty one if it is [code]null[/code].
+func _get_text(value: Variant) -> String:
+	return "" if value == null else str(value)
 
 
 ## Virtual method which can be overridden to return the key that sorts [param value]. Must return a
 ## number, a [String], or an [Array] of them, compared element by element. Not called for
-## [code]null[/code], which comes first in ascending order.
+## [code]null[/code], which comes first in ascending order. By default, returns numbers unchanged,
+## and the text of [method _get_text] for other types.
 func _get_sort_key(value: Variant) -> Variant:
-	return get_cell_type().get_sort_key(value, self)
+	if value is int or value is float:
+		return value
+	return _get_text(value)
 
 
 ## Virtual method which can be overridden to return the text searched by
-## [member DataTable.filter_text].
+## [member DataTable.filter_text]. By default, returns the text of [method _get_text].
 func _get_filter_text(value: Variant) -> String:
-	return str(get_cell_type().get_filter_key(value, self))
+	return _get_text(value)
 
 
 ## Virtual method which can be overridden to return the tooltip of a cell. If empty, no tooltip is
-## shown.
+## shown. By default, returns the text of [method _get_text].
 func _get_tooltip(_row: StringName, value: Variant) -> String:
-	var cell_type := get_cell_type()
-	return "" if cell_type.suppresses_tooltip() else cell_type.get_tooltip(value, self)
+	return _get_text(value)
 
 
 ## Virtual method which can be overridden to prevent some cells from being edited. Their text is
@@ -140,69 +145,50 @@ func _is_cell_editable(_row: StringName) -> bool:
 ## [method commit_edit] to change the value. If the edit is still going on after the release, the
 ## table cancels it. A press that ends the edit right away with [method commit_edit], like a click
 ## on a check box, captures nothing.
-func _cell_input(event: InputEvent, rect: Rect2, _row: StringName, value: Variant) -> bool:
-	var mouse_button := event as InputEventMouseButton
-	if mouse_button and mouse_button.pressed and mouse_button.button_index == MOUSE_BUTTON_LEFT:
-		_input_state = { }
-	var result: Dictionary = get_cell_type().handle_input(event, rect, value, self, _input_state)
-	if result.is_empty():
-		return false
-	_input_state = result.get(&"state", _input_state)
-	if result.get(&"commit", false):
-		commit_edit(result.get(&"value", value))
-	elif result.has(&"value"):
-		preview_edit(result[&"value"])
-	return true
+func _cell_input(_event: InputEvent, _rect: Rect2, _row: StringName, _value: Variant) -> bool:
+	return false
 
 
 ## Virtual method which can be overridden to return the node that edits a cell, such as a
 ## [LineEdit] or a [PopupMenu]. The table adds it as a child, then removes it and frees it when the
-## edit ends. If [code]null[/code], cells have no editor.
+## edit ends. If [code]null[/code], cells have no editor, which is the default.
 ## [br][br]
-## Connect the signals of the node to [method commit_edit] and [method cancel_edit].
+## Connect the signals of the node to [method commit_edit] and [method cancel_edit]:
+## [codeblock]
+## func _create_editor(_row: StringName, value: Variant) -> Node:
+##     var line_edit := LineEdit.new()
+##     line_edit.text = _get_text(value)
+##     line_edit.text_submitted.connect(commit_edit)
+##     line_edit.focus_exited.connect(cancel_edit)
+##     return line_edit
+## [/codeblock]
+## [b]Note:[/b] If the value is picked outside of the table, such as in a file dialog, return an
+## empty [Node]. The edit lasts until one of these methods is called.
 ## [br][br]
 ## [b]Note:[/b] [method commit_edit] and [method cancel_edit] end the current edit of the column,
 ## whichever it is. A callback that can run after its edit has ended, such as the timeout of a
 ## [Timer] or the confirmation of a dialog, must first check that its editor is still in use, with
 ## [code]is_instance_valid(editor) and editor.is_inside_tree()[/code].
-func _create_editor(_row: StringName, value: Variant) -> Node:
-	if not get_editor_cell_type().has_editor():
-		return null
-	# The editor of the cell type places itself in the table: this control only holds it.
-	var holder := Control.new()
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.set_meta(&"value", value)
-	return holder
+func _create_editor(_row: StringName, _value: Variant) -> Node:
+	return null
 
 
 ## Virtual method which can be overridden to place and focus [param editor], once it is in the tree.
-## [param rect] is the cell, in the local coordinates of the table.
+## [param rect] is the cell, in the local coordinates of the table. By default, a [Control] covers
+## the cell and grabs focus, and a [Popup] opens below the cell.
 func _open_editor(editor: Node, rect: Rect2) -> void:
-	var cell_type := get_editor_cell_type()
-	var holder: Control = editor
-	var on_finished := func(save_changes: bool) -> void:
-		if not is_instance_valid(holder) or not holder.is_inside_tree():
-			return
-		if save_changes:
-			var new_value: Variant = cell_type.read_editor_value(holder.get_meta(&"cell_editor"), self)
-			commit_edit(type_convert(new_value, type))
-		else:
-			cancel_edit()
-	var cell_editor: Node = cell_type.create_editor(
-		holder,
-		rect,
-		holder.get_meta(&"value"),
-		self,
-		on_finished,
-	)
-	holder.set_meta(&"cell_editor", cell_editor)
-	var preview_signal: Signal = cell_type.get_preview_signal(cell_editor)
-	if not preview_signal.is_null():
-		preview_signal.connect(
-			func(value: Variant) -> void:
-				if is_instance_valid(holder) and holder.is_inside_tree():
-					preview_edit(value)
-		)
+	var control := editor as Control
+	if control:
+		control.position = rect.position
+		control.size = rect.size
+		control.grab_focus()
+		return
+	var popup := editor as Popup
+	var table := get_table()
+	if popup and table:
+		var bottom_left := table.get_screen_transform() * Vector2(rect.position.x, rect.end.y)
+		popup.position = Vector2i(bottom_left)
+		popup.popup()
 
 #endregion
 
@@ -258,7 +244,7 @@ func is_cell_editable(row: StringName) -> bool:
 ## [method _is_cell_editable] returns [code]false[/code], [member DataTable.font_selected_color] if
 ## the row is selected, or else [member DataTable.font_color]. If [param font] is
 ## [code]null[/code], uses [member DataTable.font]. If [param text_alignment] is [code]-1[/code],
-## uses the [member h_alignment] of the column. Otherwise, it is a [enum HorizontalAlignment]
+## uses the [member alignment] of the column. Otherwise, it is a [enum HorizontalAlignment]
 ## constant.
 func draw_text(
 	rect: Rect2,
@@ -296,37 +282,3 @@ func draw_icon(
 ## Returns the associated [DataTable] node, or [code]null[/code] if there is none.
 func get_table() -> DataTable:
 	return instance_from_id(_table_id) as DataTable
-
-
-## Generic memoization for CellType scripts to cache their own derived data
-## (parsed hint strings, etc.) without ColumnConfig having to know what it means.
-func get_cached(key: StringName, compute: Callable) -> Variant:
-	if not _cache.has(key):
-		_cache[key] = compute.call()
-	return _cache[key]
-
-
-## Returns the CellType script that draws/sorts/handles input for this column.
-## First match wins; the order below is the dispatch priority.
-func get_cell_type() -> GDScript:
-	return get_cached(&"cell_type", _resolve_cell_type) as GDScript
-
-
-## Like get_cell_type(), but falls back to the generic text editor (Number/
-## String) for columns whose own CellType has no editor of its own (e.g. Range).
-func get_editor_cell_type() -> GDScript:
-	var handler := get_cell_type()
-	if handler.has_editor():
-		return handler
-	if NumberCellType.matches(self):
-		return NumberCellType
-	if StringCellType.matches(self):
-		return StringCellType
-	return handler
-
-
-func _resolve_cell_type() -> GDScript:
-	for cell_type: GDScript in CELL_TYPES_PRIORITY_LIST:
-		if cell_type.matches(self):
-			return cell_type
-	return CellType

@@ -36,6 +36,8 @@ const ClassUtils := Namespace.ClassUtils
 const ShortcutUtils := Namespace.ShortcutUtils
 const EditorThemeUtils := Namespace.EditorThemeUtils
 const DataTable := Namespace.DataTable
+const DataTableColumn := Namespace.DataTableColumn
+const PropertyColumn := Namespace.PropertyColumn
 const YardLogger := Namespace.YardLogger
 const YardSettings := Namespace.YardSettings
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
@@ -516,22 +518,22 @@ func _compute_columns_info(resources: Array[Resource]) -> Array[Dictionary]:
 func _build_columns(
 	columns_info: Array[Dictionary],
 	include_uid: bool,
-) -> Array[DataTable.ColumnConfig]:
-	var columns: Array[DataTable.ColumnConfig] = []
+) -> Array[DataTableColumn]:
+	var columns: Array[DataTableColumn] = []
 
 	if not is_column_disabled(STRINGID_COLUMN):
-		var string_id_column: DataTable.ColumnConfig = DataTable.ColumnConfig.new(
+		var string_id_column: PropertyColumn = PropertyColumn.new(
 			STRINGID_COLUMN,
 			"String ID",
 			TYPE_STRING,
 		)
 		string_id_column.custom_font_color = get_theme_color(&"accent_color", &"Editor")
-		string_id_column.h_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		string_id_column.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		string_id_column.frozen = is_column_frozen(STRINGID_COLUMN)
 		columns.append(string_id_column)
 
 	if include_uid and not is_column_disabled(UID_COLUMN):
-		var uid_column: DataTable.ColumnConfig = DataTable.ColumnConfig.new(
+		var uid_column: PropertyColumn = PropertyColumn.new(
 			UID_COLUMN,
 			"UID",
 			TYPE_STRING,
@@ -551,8 +553,8 @@ func _build_columns(
 		var hint: PropertyHint = prop[&"hint"]
 		var hint_string: String = prop[&"hint_string"]
 		var class_string: String = prop[&"class_name"]
-		var column := DataTable.ColumnConfig.new(prop_name, prop_header, prop_type)
-		column.frozen = is_column_frozen(column.identifier)
+		var column := PropertyColumn.new(prop_name, prop_header, prop_type)
+		column.frozen = is_column_frozen(column.id)
 		column.read_only = prop[&"usage"] & PROPERTY_USAGE_READ_ONLY != 0
 
 		if hint:
@@ -741,16 +743,16 @@ func _update_root_view() -> void:
 
 	data_table.set_columns(_build_columns(_root_properties_column_info, true))
 
-	for column: DataTable.ColumnConfig in data_table.get_all_columns():
-		match column.identifier:
+	for column: DataTableColumn in data_table.get_all_columns():
+		match column.id:
 			UID_COLUMN:
-				column.current_width = current_cache_data.uid_column_width
+				column.width = current_cache_data.uid_column_width
 			STRINGID_COLUMN:
-				column.current_width = current_cache_data.string_id_column_width
+				column.width = current_cache_data.string_id_column_width
 			_:
-				var width_key := _cache_key(column.identifier)
+				var width_key := _cache_key(column.id)
 				if current_cache_data.property_columns_widths.has(width_key):
-					column.current_width = current_cache_data.property_columns_widths[width_key]
+					column.width = current_cache_data.property_columns_widths[width_key]
 
 	# Keeps the active cell and the selection of the rows that still exist, and sorts the rows.
 	data_table.set_rows(rows)
@@ -787,13 +789,13 @@ func _update_subresource_view() -> void:
 
 	data_table.set_columns(_build_columns(frame.columns_info, false))
 
-	for column: DataTable.ColumnConfig in data_table.get_all_columns():
-		if column.identifier == STRINGID_COLUMN:
-			column.current_width = current_cache_data.string_id_column_width
+	for column: DataTableColumn in data_table.get_all_columns():
+		if column.id == STRINGID_COLUMN:
+			column.width = current_cache_data.string_id_column_width
 		else:
-			var width_key := _cache_key(column.identifier)
+			var width_key := _cache_key(column.id)
 			if current_cache_data.property_columns_widths.has(width_key):
-				column.current_width = current_cache_data.property_columns_widths[width_key]
+				column.width = current_cache_data.property_columns_widths[width_key]
 
 	data_table.set_rows(rows)
 
@@ -864,7 +866,7 @@ func _resolve_subresource_leaves() -> Dictionary[StringName, Dictionary]:
 
 ## True if this column's property is a Resource, or an Array[Resource]-like typed array,
 ## and so can be expanded into a subresource table.
-static func _column_holds_subresources(column: DataTable.ColumnConfig) -> bool:
+static func _column_holds_subresources(column: PropertyColumn) -> bool:
 	if column.type == TYPE_OBJECT and column.property_hint == PROPERTY_HINT_RESOURCE_TYPE:
 		return not column.hint_string.is_empty()
 	if column.type == TYPE_ARRAY and column.property_hint == PROPERTY_HINT_TYPE_STRING:
@@ -1190,7 +1192,7 @@ func _on_cell_activated(row_id: StringName, col: StringName) -> void:
 	if not column or not data_table.has_cell(row_id, col):
 		return
 	if column.read_only:
-		YardLogger.warn("%s is read-only." % column.identifier)
+		YardLogger.warn("%s is read-only." % column.id)
 	elif not column.get_editor_cell_type().has_editor():
 		YardLogger.warn("There is no editor for this type of cell.")
 

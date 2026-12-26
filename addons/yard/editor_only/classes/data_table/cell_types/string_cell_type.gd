@@ -7,5 +7,5 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_t
 ## this class only adds classification.
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_STRING

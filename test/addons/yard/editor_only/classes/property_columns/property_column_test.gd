@@ -6,7 +6,7 @@
 extends GdUnitTestSuite
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const ColumnConfig := Namespace.ColumnConfig
+const PropertyColumn := Namespace.PropertyColumn
 const CellType := Namespace.CellType
 const StringCellType := Namespace.StringCellType
 const StringNameCellType := Namespace.StringNameCellType
@@ -37,29 +37,29 @@ func _column(
 	type: Variant.Type,
 	hint: PropertyHint = PROPERTY_HINT_NONE,
 	hint_string: String = "",
-) -> ColumnConfig:
-	var column := ColumnConfig.new(&"column", "Column", type)
+) -> PropertyColumn:
+	var column := PropertyColumn.new(&"column", "Column", type)
 	column.property_hint = hint
 	column.hint_string = hint_string
 	return column
 
 
 func test_numeric_columns_are_right_aligned() -> void:
-	assert_int(_column(TYPE_INT).h_alignment).is_equal(HORIZONTAL_ALIGNMENT_RIGHT)
-	assert_int(_column(TYPE_FLOAT).h_alignment).is_equal(HORIZONTAL_ALIGNMENT_RIGHT)
-	assert_int(_column(TYPE_STRING).h_alignment).is_equal(HORIZONTAL_ALIGNMENT_LEFT)
-	var centered := ColumnConfig.new(&"name", "Name", TYPE_STRING, HORIZONTAL_ALIGNMENT_CENTER)
-	assert_int(centered.h_alignment).is_equal(HORIZONTAL_ALIGNMENT_CENTER)
+	assert_int(_column(TYPE_INT).alignment).is_equal(HORIZONTAL_ALIGNMENT_RIGHT)
+	assert_int(_column(TYPE_FLOAT).alignment).is_equal(HORIZONTAL_ALIGNMENT_RIGHT)
+	assert_int(_column(TYPE_STRING).alignment).is_equal(HORIZONTAL_ALIGNMENT_LEFT)
+	var centered := PropertyColumn.new(&"name", "Name", TYPE_STRING, HORIZONTAL_ALIGNMENT_CENTER)
+	assert_int(centered.alignment).is_equal(HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func test_width_never_goes_below_the_minimum() -> void:
 	var column := _column(TYPE_STRING)
-	column.minimum_width = 80.0
-	column.current_width = 10.0
-	assert_float(column.current_width).is_equal(80.0)
-	column.current_width = 150.0
-	column.minimum_width = 200.0
-	assert_float(column.current_width).is_equal(200.0)
+	column.min_width = 80.0
+	column.width = 10.0
+	assert_float(column.width).is_equal(80.0)
+	column.width = 150.0
+	column.min_width = 200.0
+	assert_float(column.width).is_equal(200.0)
 
 
 func test_get_cached_computes_once() -> void:
@@ -115,7 +115,7 @@ func test_get_cell_type_picks_the_most_specific_type() -> void:
 		[_column(TYPE_OBJECT), CellType],
 	]
 	for expected: Array in expected_cell_types:
-		var column: ColumnConfig = expected[0]
+		var column: PropertyColumn = expected[0]
 		assert_object(column.get_cell_type()) \
 				.append_failure_message("type %s, hint %d"
 		% [type_string(column.type), column.property_hint]) \

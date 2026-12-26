@@ -18,7 +18,7 @@ static func has_editor() -> bool:
 	return true
 
 
-static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, _column: PropertyColumn) -> Variant:
 	return editor.get_meta(VALUE_META, null)
 
 
@@ -31,7 +31,7 @@ static func popup_single_choice(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 	choices: Dictionary,
 	allow_custom := false,
@@ -131,7 +131,7 @@ static func _type_custom_value(
 	popup_menu: PopupMenu,
 	rect: Rect2,
 	text: String,
-	column: ColumnConfig,
+	column: PropertyColumn,
 	on_finished: Callable,
 ) -> void:
 	editor.set_meta(VALUE_META, text)

@@ -22,9 +22,9 @@ const INTEGER_TYPES: Array[Variant.Type] = [
 
 ## Draws a number followed by its suffix, dimmed as in the inspector. When both don't fit, the
 ## number is drawn alone, cut short like any text. The arguments after [param suffix] are those of
-## ColumnConfig.draw_text().
+## DataTableColumn.draw_text().
 static func draw_number_with_suffix(
-	column: ColumnConfig,
+	column: PropertyColumn,
 	rect: Rect2,
 	number_text: String,
 	suffix: String,
@@ -49,7 +49,7 @@ static func draw_number_with_suffix(
 		return
 
 	var suffix_color := _get_suffix_color(color if color.a > 0.0 else table.font_color)
-	var alignment := column.h_alignment as int if text_alignment == -1 else text_alignment
+	var alignment := column.alignment as int if text_alignment == -1 else text_alignment
 	if alignment == HORIZONTAL_ALIGNMENT_RIGHT:
 		var suffix_x := column \
 				.draw_text(rect, suffix_text, suffix_color, font, alignment) \
@@ -68,7 +68,7 @@ static func draw_number_with_suffix(
 
 ## The range the inspector gives a numeric column: the range hint's bounds and flags,
 ## and its step, else the editor's default float step (1 for integers).
-static func get_range_config(column: ColumnConfig) -> Dictionary:
+static func get_range_config(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(
 		&"range_config",
 		func() -> Dictionary:
@@ -95,24 +95,24 @@ static func get_range_config(column: ColumnConfig) -> Dictionary:
 ## The suffix the inspector shows after a number or vector component, read from the hint
 ## string whatever the hint, as the inspector does. "suffix:°C" gives " °C", the last one
 ## winning. Without it, "degrees" and "radians_as_degrees" give "°".
-static func get_suffix(column: ColumnConfig) -> String:
+static func get_suffix(column: PropertyColumn) -> String:
 	return _get_number_display(column).suffix
 
 
 ## Whether the inspector shows this column's radians in degrees: a float with the
 ## "radians_as_degrees" option ("radians" before Godot 4.2). Its range and step are in degrees.
 ## Other types only get the "°" suffix.
-static func shows_radians_as_degrees(column: ColumnConfig) -> bool:
+static func shows_radians_as_degrees(column: PropertyColumn) -> bool:
 	return column.type == TYPE_FLOAT and _get_number_display(column).radians_as_degrees
 
 
 ## A stored number as the inspector shows it: in degrees for radians shown as degrees.
-static func to_displayed_number(value: float, column: ColumnConfig) -> float:
+static func to_displayed_number(value: float, column: PropertyColumn) -> float:
 	return rad_to_deg(value) if shows_radians_as_degrees(column) else value
 
 
 ## A number shown by the inspector as it gets stored: in radians for radians shown as degrees.
-static func from_displayed_number(value: float, column: ColumnConfig) -> float:
+static func from_displayed_number(value: float, column: PropertyColumn) -> float:
 	return deg_to_rad(value) if shows_radians_as_degrees(column) else value
 
 
@@ -120,7 +120,7 @@ static func from_displayed_number(value: float, column: ColumnConfig) -> float:
 ## minimum, and kept within the range unless the hint has "or_greater" or "or_less".
 ## Components of vectors and other math types can go past the range: the inspector only takes
 ## its step.
-static func snap_number(value: float, column: ColumnConfig) -> float:
+static func snap_number(value: float, column: PropertyColumn) -> float:
 	var range_config := get_range_config(column)
 	if column.property_hint != PROPERTY_HINT_RANGE:
 		return snappedf(value, range_config.step)
@@ -135,11 +135,11 @@ static func snap_number(value: float, column: ColumnConfig) -> float:
 
 
 ## The stored value with as many decimals as the step has, which hides float noise.
-static func format_number(value: float, column: ColumnConfig) -> String:
+static func format_number(value: float, column: PropertyColumn) -> String:
 	return String.num(value, step_decimals(get_range_config(column).step))
 
 
-static func _get_number_display(column: ColumnConfig) -> Dictionary:
+static func _get_number_display(column: PropertyColumn) -> Dictionary:
 	return column.get_cached(
 		&"number_display",
 		func() -> Dictionary:

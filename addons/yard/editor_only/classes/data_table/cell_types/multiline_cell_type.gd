@@ -9,7 +9,7 @@ static func has_editor() -> bool:
 	return true
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_STRING and column.property_hint == PROPERTY_HINT_MULTILINE_TEXT
 
 
@@ -17,7 +17,7 @@ static func create_editor(
 	owner: Control,
 	rect: Rect2,
 	value: Variant,
-	_column: ColumnConfig,
+	_column: PropertyColumn,
 	on_finished: Callable,
 ) -> Node:
 	var editor := TextEdit.new()
@@ -37,7 +37,7 @@ static func create_editor(
 	return editor
 
 
-static func read_editor_value(editor: Node, _column: ColumnConfig) -> Variant:
+static func read_editor_value(editor: Node, _column: PropertyColumn) -> Variant:
 	var text_edit: TextEdit = editor
 	return text_edit.text
 

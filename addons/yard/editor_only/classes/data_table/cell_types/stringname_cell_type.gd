@@ -9,7 +9,7 @@ extends "res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_t
 const AMPERSAND_CHAR := "&"
 
 
-static func matches(column: ColumnConfig) -> bool:
+static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_STRING_NAME
 
 
@@ -17,7 +17,7 @@ static func draw_cell(
 	canvas: CanvasItem,
 	rect: Rect2,
 	value: Variant,
-	column: ColumnConfig,
+	column: PropertyColumn,
 ) -> void:
 	var ampersand_color: Color = canvas.get_theme_color(&"readonly_color", &"EditorProperty")
 	var ampersand_rect := column.draw_text(
