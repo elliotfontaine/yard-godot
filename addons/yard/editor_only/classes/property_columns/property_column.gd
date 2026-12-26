@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 @tool
-extends "res://addons/yard/editor_only/classes/data_table/data_table_column.gd"
+extends "res://addons/yard/editor_only/lib/data_table/data_table_column.gd"
 ## A column of the registry table, which shows a property of the entries. Its subclasses draw,
 ## edit, sort and filter the cells of each kind of property, and PropertyColumnFactory picks one
 ## for a property. By itself, it shows the value as text, which can't be edited.

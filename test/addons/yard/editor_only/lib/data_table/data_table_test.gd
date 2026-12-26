@@ -6,9 +6,10 @@
 extends GdUnitTestSuite
 ## Data, sorting, filtering and selection of the generic spreadsheet. Rendering is left out.
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const DataTable := Namespace.DataTable
-const DataTableColumn := Namespace.DataTableColumn
+const DataTable := preload("res://addons/yard/editor_only/lib/data_table/data_table.gd")
+const DataTableColumn := preload(
+	"res://addons/yard/editor_only/lib/data_table/data_table_column.gd"
+)
 
 var _table: DataTable
 

@@ -6,10 +6,13 @@
 extends GdUnitTestSuite
 ## The shipped text column: its text, its placeholder and its LineEdit.
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const DataTable := Namespace.DataTable
-const DataTableColumn := Namespace.DataTableColumn
-const DataTableTextColumn := Namespace.DataTableTextColumn
+const DataTable := preload("res://addons/yard/editor_only/lib/data_table/data_table.gd")
+const DataTableColumn := preload(
+	"res://addons/yard/editor_only/lib/data_table/data_table_column.gd"
+)
+const DataTableTextColumn := preload(
+	"res://addons/yard/editor_only/lib/data_table/data_table_text_column.gd"
+)
 
 var _table: DataTable
 var _column: RecordedTextColumn
