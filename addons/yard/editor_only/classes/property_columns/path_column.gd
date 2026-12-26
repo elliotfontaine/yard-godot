@@ -62,11 +62,8 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 		dialog.current_path = current_path
 
 	var on_path_selected := func(path: String) -> void:
-		if not _is_editor_in_use(dialog):
-			return
-		if property_hint == PROPERTY_HINT_DIR:
-			dialog.current_path = path.path_join("")
-		commit_edit(read_dialog_path(dialog))
+		if _is_editor_in_use(dialog):
+			commit_edit(get_cell_path(path))
 	dialog.dir_selected.connect(on_path_selected)
 	dialog.file_selected.connect(on_path_selected)
 	dialog.canceled.connect(
@@ -82,12 +79,15 @@ func _open_editor(editor: Node, _rect: Rect2) -> void:
 	(editor as EditorFileDialog).popup_centered_ratio(0.55)
 
 
-## The path picked in [param dialog]: the UID of a file column, else the path.
-func read_dialog_path(dialog: EditorFileDialog) -> String:
-	var raw := dialog.current_path
-	if property_hint == PROPERTY_HINT_FILE:
-		return Compat.path_to_uid(raw)
-	return raw
+## What a cell saves for a [param path] picked in the dialog: its UID in a file column, and the
+## path with a trailing slash in a directory column.
+func get_cell_path(path: String) -> String:
+	match property_hint:
+		PROPERTY_HINT_FILE:
+			return Compat.path_to_uid(path)
+		PROPERTY_HINT_DIR:
+			return path.path_join("")
+	return path
 
 
 ## The dialog filters of a file column, as in Godot's inspector: "*.png,*.webp" from
