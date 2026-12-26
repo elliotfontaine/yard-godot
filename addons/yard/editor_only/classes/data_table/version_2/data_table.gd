@@ -124,6 +124,9 @@ enum SelectMode {
 ## [br][br]
 ## [b]Note:[/b] Modifying the returned array in place has no effect on the table. Assign a new
 ## array, or use [method add_column] and [method remove_column].
+## [br][br]
+## [b]Note:[/b] A column can only be in one table at a time. Columns that are in another table are
+## left out, with an error.
 @export var columns: Array[DataTableColumn] = []
 ## If [code]false[/code], no cell can be edited by the user. Unlike
 ## [member DataTableColumn.read_only], it doesn't change the color of the text.
@@ -199,7 +202,8 @@ var cell_margin: int:
 #region Columns
 
 ## Inserts [param column] at [param index] in [member columns]. If [param index] is negative, adds
-## it at the end. Fails if a column with the same [member DataTableColumn.id] exists.
+## it at the end. Fails if a column with the same [member DataTableColumn.id] exists, or if
+## [param column] is in another table.
 func add_column(column: DataTableColumn, index: int = -1) -> void:
 	pass
 

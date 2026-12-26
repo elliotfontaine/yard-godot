@@ -38,6 +38,12 @@ leaves it out of Asset Library downloads.
   rewrite adds nothing for them.
 - **`RegistryTableView`** stays YARD's adapter between registries and the table.
 - **Names**: `DataTableColumn` keeps its name for now.
+- **Columns** stay resources, so that they can be exported and saved in scenes. A column is local
+  to the scene, so each instance of a scene gets its own columns. A column can only be in one
+  table at a time: adding it to a second one is an error, rather than a silent copy. Godot 4.4
+  shares the columns of a scene instanced from code, as they are in an array, so its second
+  instance gets that error: duplicate the columns in code there. Setters that emit `changed`, so
+  that the table updates when a property of a column changes, are left for later.
 - **No `Tree`**: the table stays a custom `Control`. `CELL_MODE_CUSTOM` only covers drawing, and
   `Tree` has no column resizing, frozen columns, scroll setter or row multi-selection. It also
   costs about 17 KB per row of 8 columns, and its redraws grow with the number of rows.
