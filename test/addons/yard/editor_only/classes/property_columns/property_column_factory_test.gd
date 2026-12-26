@@ -14,8 +14,8 @@ const StringColumn := Namespace.StringColumn
 const StringNameColumn := Namespace.StringNameColumn
 const MultilineColumn := Namespace.MultilineColumn
 const NumberColumn := Namespace.NumberColumn
-const VectorCellType := Namespace.VectorCellType
-const MathCellType := Namespace.MathCellType
+const VectorColumn := Namespace.VectorColumn
+const MathColumn := Namespace.MathColumn
 const BooleanCellType := Namespace.BooleanCellType
 const RangeColumn := Namespace.RangeColumn
 const ColorCellType := Namespace.ColorCellType
@@ -102,17 +102,17 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 		[_column(TYPE_STRING), StringColumn],
 		[_column(TYPE_INT), NumberColumn],
 		[_column(TYPE_FLOAT), NumberColumn],
-		[_column(TYPE_VECTOR2), VectorCellType],
-		[_column(TYPE_VECTOR4I), VectorCellType],
-		[_column(TYPE_RECT2), VectorCellType],
-		[_column(TYPE_RECT2I), VectorCellType],
-		[_column(TYPE_QUATERNION), VectorCellType],
-		[_column(TYPE_PLANE), VectorCellType],
-		[_column(TYPE_AABB), VectorCellType],
-		[_column(TYPE_TRANSFORM2D), MathCellType],
-		[_column(TYPE_BASIS), MathCellType],
-		[_column(TYPE_TRANSFORM3D), MathCellType],
-		[_column(TYPE_PROJECTION), MathCellType],
+		[_column(TYPE_VECTOR2), VectorColumn],
+		[_column(TYPE_VECTOR4I), VectorColumn],
+		[_column(TYPE_RECT2), VectorColumn],
+		[_column(TYPE_RECT2I), VectorColumn],
+		[_column(TYPE_QUATERNION), VectorColumn],
+		[_column(TYPE_PLANE), VectorColumn],
+		[_column(TYPE_AABB), VectorColumn],
+		[_column(TYPE_TRANSFORM2D), MathColumn],
+		[_column(TYPE_BASIS), MathColumn],
+		[_column(TYPE_TRANSFORM3D), MathColumn],
+		[_column(TYPE_PROJECTION), MathColumn],
 		[_column(TYPE_OBJECT), CellType],
 	]
 	for expected: Array in expected_cell_types:

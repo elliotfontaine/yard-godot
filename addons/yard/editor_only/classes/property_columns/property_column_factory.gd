@@ -12,8 +12,8 @@ const StringColumn := Namespace.StringColumn
 const StringNameColumn := Namespace.StringNameColumn
 const MultilineColumn := Namespace.MultilineColumn
 const NumberColumn := Namespace.NumberColumn
-const VectorCellType := Namespace.VectorCellType
-const MathCellType := Namespace.MathCellType
+const VectorColumn := Namespace.VectorColumn
+const MathColumn := Namespace.MathColumn
 const BooleanCellType := Namespace.BooleanCellType
 const RangeColumn := Namespace.RangeColumn
 const ColorCellType := Namespace.ColorCellType
@@ -43,8 +43,8 @@ const PRIORITY_LIST: Array[GDScript] = [
 	StringNameColumn,
 	StringColumn,
 	NumberColumn,
-	VectorCellType,
-	MathCellType,
+	VectorColumn,
+	MathColumn,
 ]
 
 
