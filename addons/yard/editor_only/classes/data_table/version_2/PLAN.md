@@ -101,22 +101,22 @@ One commit per group, which also updates `RegistryTableView` and `data_table_tes
 
 Cell types are static scripts today, never instantiated. They become `DataTableColumn` subclasses.
 
-- [ ] The table calls the column instead of the cell type, and `ColumnConfig` forwards the calls to
+- [x] The table calls the column instead of the cell type, and `ColumnConfig` forwards the calls to
   its `CellType`.
-- [ ] The rest of the table API, which phase 2 left because it depends on the columns: `columns`,
+- [x] The rest of the table API, which phase 2 left because it depends on the columns: `columns`,
   `add_column()`, `remove_column()`, `get_displayed_columns()` and `get_column_width()`; and for
   editing, `edit_cell()`, `is_editing()`, `cancel_edit()` and `editable`.
-- [ ] Clip the drawing of each cell to the visible part of its column, as `_draw_cell()` promises
+- [x] Clip the drawing of each cell to the visible part of its column, as `_draw_cell()` promises
   (see the notes of phase 1 and 2).
-- [ ] `ColumnConfig` becomes `DataTableColumn`: a `Resource` with the properties and virtual
+- [x] `ColumnConfig` becomes `DataTableColumn`: a `Resource` with the properties and virtual
   methods of the API, the `commit_edit()` and `cancel_edit()` cycle, and `_cell_input()`. The
   fields specific to YARD (`type`, `property_hint`, `hint_string`, `class_string`) move to a YARD
   subclass, which still forwards to the static cell types.
-- [ ] Port the cell types one family per commit, with their tests: text; numbers; vectors and
+- [x] Port the cell types one family per commit, with their tests: text; numbers; vectors and
   matrices; booleans; colors; menus (enums, input actions, registry entries, bit flags);
   thumbnails (resources, paths), whose `EditorResourcePreview` code leaves the table; collections.
-- [ ] Write the two shipped columns, text and texture.
-- [ ] Delete `CellType` and the forwarding. `CELL_TYPES_PRIORITY_LIST` becomes a YARD factory that
+- [x] Write the two shipped columns, text and texture.
+- [x] Delete `CellType` and the forwarding. `CELL_TYPES_PRIORITY_LIST` becomes a YARD factory that
   picks a column for a property, tested by today's `column_config_test.gd`.
 
 ### Phase 4: extract (2 to 3 commits)
@@ -227,3 +227,38 @@ What a phase found that the next ones need.
   focus style draw over. YARD doesn't show the issue, as its `row` style is opaque.
 - The tests click by calling `_gui_input()` with mouse events, on a table given top-left anchors
   and a size of 800 × 400: its `_ready()` anchors it to the full rect of its parent.
+
+### Phase 3
+
+- The commits follow the plan, with the columns API after the editing cycle, and two fixes found
+  on the way. Each family of YARD's columns has its test file in `property_columns/`, whose tests
+  edit through a table.
+- `commit_edit()` emits `cell_edited` only if the value changed. A press that a column handles
+  keeps the selection if its row is selected, and selects only its row otherwise. Replacing or
+  removing the edited column, or removing the edited row, cancels the edit. The spec says so.
+- Until the setters of the column emit `changed` (suggestion 4, left for later), changing `frozen`
+  or `visible` of a column in a table needs `emit_changed()`.
+- The table frees an editor at the end of the frame, hidden meanwhile, which releases the focus.
+  It queues it in its own tree: the queue of a node out of the tree goes to the main `SceneTree`,
+  which doesn't run under the editor launcher of the tests, and editors leaked. It doesn't remove
+  it at once: `ColorPickerButton` uses its tree after emitting `popup_closed`, and Godot crashed.
+  A callback checks that its editor is still in use with `is_queued_for_deletion()`.
+- When the table leaves the tree during an edit, `remove_child()` is refused ("Parent node is
+  busy"): the table ends the edit, without saving, on the `tree_exiting` signal of the editor.
+- Each column draws on a `Node2D` of its own, clipped to the visible part of the column: a
+  `Control` resets the clipping of its canvas item at each draw, a `Node2D` doesn't. The icons drawn
+  with a filter go on child canvas items of the column. The frozen separator and the focus draw on
+  an overlay above the columns. Columns read the theme of the table, not that of the canvas.
+- `PropertyColumnFactory` replaces `CELL_TYPES_PRIORITY_LIST`, and the tests of
+  `column_config_test.gd` went to `property_column_test.gd` and `property_column_factory_test.gd`.
+  `ThumbnailColumn` keeps the thumbnails, so the table no longer uses `ClassUtils` or `AnyIcon`. For
+  phase 4, the table and the base column still preload YARD's `namespace.gd`, and the table takes
+  the `Search` icon of `EditorIcons`.
+- A subclass can't declare again a constant of its parent: `const PropertyColumn` is declared by
+  the first subclass of each family only.
+- Behavior changes seen in YARD: a number that doesn't parse cancels the edit, and dragging an
+  integer range saves an `int`; an empty color cell edits from black, and an empty bit flags cell
+  draws and edits. YARD's text editors still save on Escape, while the shipped text column cancels.
+- The shipped columns have no `class_name` until phase 4. Their tests subclass them to record what
+  they draw.
+- The leaks reported at exit are the same as before phase 1, in game and editor mode.
