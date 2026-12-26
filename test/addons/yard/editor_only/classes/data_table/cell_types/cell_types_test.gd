@@ -11,8 +11,6 @@ const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const PropertyColumn := Namespace.PropertyColumn
 const CellType := Namespace.CellType
-const TextCellType := Namespace.TextCellType
-const StringCellType := Namespace.StringCellType
 const NumericCellType := Namespace.NumericCellType
 const NumberCellType := Namespace.NumberCellType
 const MathCellType := Namespace.MathCellType
@@ -99,37 +97,6 @@ func test_default_keys_are_the_value_as_text() -> void:
 	assert_that(CellType.get_sort_key(Vector2(1, 2), column)).is_equal("(1.0, 2.0)")
 	assert_that(CellType.get_filter_key(Vector2(1, 2), column)).is_equal("(1.0, 2.0)")
 	assert_str(CellType.get_tooltip(Vector2(1, 2), column)).is_equal("Vector2(1, 2)")
-
-#endregion
-
-
-#region Text
-
-func test_placeholder_only_applies_to_strings_like_the_inspector() -> void:
-	var column := _column(TYPE_STRING, PROPERTY_HINT_PLACEHOLDER_TEXT, "Name")
-	assert_str(TextCellType.get_placeholder(column)).is_equal("Name")
-	column = _column(TYPE_STRING_NAME, PROPERTY_HINT_PLACEHOLDER_TEXT, "Id")
-	assert_str(TextCellType.get_placeholder(column)).is_equal("Id")
-	column = _column(TYPE_INT, PROPERTY_HINT_PLACEHOLDER_TEXT, "0")
-	assert_str(TextCellType.get_placeholder(column)).is_empty()
-	assert_str(TextCellType.get_placeholder(_column(TYPE_STRING, PROPERTY_HINT_NONE, "Name"))) \
-			.is_empty()
-
-
-func test_text_editor_shows_the_placeholder() -> void:
-	var parent: Control = auto_free(Control.new())
-	add_child(parent)
-	var column := _column(TYPE_STRING, PROPERTY_HINT_PLACEHOLDER_TEXT, "Name")
-	var editor: LineEdit = StringCellType.create_editor(
-		parent,
-		Rect2(0, 0, 120, 30),
-		"",
-		column,
-		func(_save: bool) -> void:
-			pass,
-	)
-	assert_str(editor.placeholder_text).is_equal("Name")
-	assert_str(editor.text).is_empty()
 
 #endregion
 

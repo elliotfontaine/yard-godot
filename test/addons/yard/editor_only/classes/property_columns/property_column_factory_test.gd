@@ -10,9 +10,9 @@ const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const PropertyColumn := Namespace.PropertyColumn
 const PropertyColumnFactory := Namespace.PropertyColumnFactory
 const CellType := Namespace.CellType
-const StringCellType := Namespace.StringCellType
-const StringNameCellType := Namespace.StringNameCellType
-const MultilineCellType := Namespace.MultilineCellType
+const StringColumn := Namespace.StringColumn
+const StringNameColumn := Namespace.StringNameColumn
+const MultilineColumn := Namespace.MultilineColumn
 const NumberCellType := Namespace.NumberCellType
 const VectorCellType := Namespace.VectorCellType
 const MathCellType := Namespace.MathCellType
@@ -45,6 +45,11 @@ func _column(
 	)
 
 
+## The class of the column, or the cell type it forwards to if it isn't ported yet.
+func _get_handler(column: PropertyColumn) -> GDScript:
+	return column.cell_type if column.get_script() == PropertyColumn else column.get_script()
+
+
 func test_create_column_copies_the_property() -> void:
 	var column := PropertyColumnFactory.create_column(
 		{
@@ -63,10 +68,10 @@ func test_create_column_copies_the_property() -> void:
 	assert_str(column.hint_string).is_equal("Texture2D")
 	assert_str(column.class_string).is_equal("Texture2D")
 	assert_bool(column.read_only).is_true()
-	assert_object(column.cell_type).is_same(ResourceCellType)
+	assert_object(_get_handler(column)).is_same(ResourceCellType)
 	var name_only := PropertyColumnFactory.create_column({ &"name": &"name" })
 	assert_bool(name_only.read_only).is_false()
-	assert_object(name_only.cell_type).is_same(CellType)
+	assert_object(_get_handler(name_only)).is_same(CellType)
 
 
 func test_create_column_picks_the_most_specific_cell_type() -> void:
@@ -92,9 +97,9 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 		[_column(TYPE_ARRAY), CollectionCellType],
 		[_column(TYPE_PACKED_STRING_ARRAY), CollectionCellType],
 		[_column(TYPE_DICTIONARY), CollectionCellType],
-		[_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), MultilineCellType],
-		[_column(TYPE_STRING_NAME), StringNameCellType],
-		[_column(TYPE_STRING), StringCellType],
+		[_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), MultilineColumn],
+		[_column(TYPE_STRING_NAME), StringNameColumn],
+		[_column(TYPE_STRING), StringColumn],
 		[_column(TYPE_INT), NumberCellType],
 		[_column(TYPE_FLOAT), NumberCellType],
 		[_column(TYPE_VECTOR2), VectorCellType],
@@ -112,7 +117,7 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 	]
 	for expected: Array in expected_cell_types:
 		var column: PropertyColumn = expected[0]
-		assert_object(column.cell_type) \
+		assert_object(_get_handler(column)) \
 				.append_failure_message("type %s, hint %d"
 		% [type_string(column.type), column.property_hint]) \
 				.is_same(expected[1])
@@ -120,9 +125,9 @@ func test_create_column_picks_the_most_specific_cell_type() -> void:
 
 func test_enum_suggestion_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, PROPERTY_HINT_ENUM_SUGGESTION, "1,2")
-	assert_object(column.cell_type).is_same(NumberCellType)
+	assert_object(_get_handler(column)).is_same(NumberCellType)
 
 
 func test_input_name_only_applies_to_strings() -> void:
 	var column := _column(TYPE_INT, INPUT_NAME_HINT)
-	assert_object(column.cell_type).is_same(NumberCellType)
+	assert_object(_get_handler(column)).is_same(NumberCellType)

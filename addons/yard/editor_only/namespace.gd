@@ -67,18 +67,24 @@ const PropertyColumn := preload(
 const PropertyColumnFactory := preload(
 	"res://addons/yard/editor_only/classes/property_columns/property_column_factory.gd"
 )
+const TextColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/text_column.gd"
+)
+const StringColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/string_column.gd"
+)
+const StringNameColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/string_name_column.gd"
+)
+const MultilineColumn := preload(
+	"res://addons/yard/editor_only/classes/property_columns/multiline_column.gd"
+)
 const CellType := preload("res://addons/yard/editor_only/classes/data_table/cell_type.gd")
 const TextCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/text_cell_type.gd"
 )
 const StringCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/string_cell_type.gd"
-)
-const StringNameCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/stringname_cell_type.gd"
-)
-const MultilineCellType := preload(
-	"res://addons/yard/editor_only/classes/data_table/cell_types/multiline_cell_type.gd"
 )
 const NumericCellType := preload(
 	"res://addons/yard/editor_only/classes/data_table/cell_types/numeric_cell_type.gd"

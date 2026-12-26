@@ -5,11 +5,12 @@
 
 @tool
 extends "res://addons/yard/editor_only/classes/data_table/data_table_column.gd"
-## A column of the registry table, which shows a property of the entries. Its [member cell_type]
-## draws, edits, sorts and filters its cells.
+## A column of the registry table, which shows a property of the entries. Its subclasses draw,
+## edit, sort and filter the cells of each kind of property, and PropertyColumnFactory picks one
+## for a property. Until they are all ported, the others forward to the [member cell_type] of the
+## column.
 
 const CellType := Namespace.CellType
-const StringCellType := Namespace.StringCellType
 const NumberCellType := Namespace.NumberCellType
 
 var type: Variant.Type
@@ -77,11 +78,18 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 	var holder := Control.new()
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.set_meta(&"value", value)
+	holder.set_meta(&"cell_type", get_editor_cell_type())
 	return holder
 
 
 func _open_editor(editor: Node, rect: Rect2) -> void:
-	var editor_cell_type := get_editor_cell_type()
+	if not editor.has_meta(&"cell_type"):
+		super(editor, rect)
+		var line_edit := editor as LineEdit
+		if line_edit:
+			line_edit.select_all()
+		return
+	var editor_cell_type: GDScript = editor.get_meta(&"cell_type")
 	var holder: Control = editor
 	var on_finished := func(save_changes: bool) -> void:
 		if not is_instance_valid(holder) or not holder.is_inside_tree():
@@ -112,21 +120,74 @@ func _update_cache() -> void:
 	_cache.clear()
 
 
-## Generic memoization for CellType scripts to cache their own derived data
-## (parsed hint strings, etc.) without the column having to know what it means.
+## Whether the cells open an editor of their own when activated, rather than only reacting to their
+## input.
+func has_editor() -> bool:
+	return get_editor_cell_type().has_editor()
+
+
+## Virtual method which can be overridden to return the value that [param text], typed in an
+## editor, stands for, or [code]null[/code] if it stands for none. By default, converts it to the
+## type of the column.
+func parse_editor_text(text: String) -> Variant:
+	return type_convert(text, type)
+
+
+## Generic memoization for the columns to cache their own derived data (parsed hint strings, etc.).
 func get_cached(key: StringName, compute: Callable) -> Variant:
 	if not _cache.has(key):
 		_cache[key] = compute.call()
 	return _cache[key]
 
 
-## Like [member cell_type], but falls back to the generic text editor (Number/
-## String) for columns whose own CellType has no editor of its own (e.g. Range).
+## The custom font of the column, else [param fallback_font]. Null means the font of the table.
+func resolve_font(fallback_font: Font = null) -> Font:
+	return custom_font if custom_font else fallback_font
+
+
+## The color of the text of a cell: the read-only color of the table if the column is read-only,
+## else [param override], else the custom color of the column. Transparent otherwise, for the color
+## that DataTableColumn.draw_text() picks.
+func resolve_text_color(override := Color.TRANSPARENT) -> Color:
+	if read_only:
+		return get_table().font_readonly_color
+	if override.a > 0.0:
+		return override
+	if custom_font_color:
+		return custom_font_color
+	return Color.TRANSPARENT
+
+
+## Like [member cell_type], but falls back to the number editor for columns whose own CellType has
+## no editor of its own (e.g. Range).
 func get_editor_cell_type() -> GDScript:
 	if cell_type.has_editor():
 		return cell_type
 	if NumberCellType.matches(self):
 		return NumberCellType
-	if StringCellType.matches(self):
-		return StringCellType
 	return cell_type
+
+
+## Returns a LineEdit that edits a cell as text, starting with [param text]. Submitting the text,
+## or leaving the field, commits what [method parse_editor_text] makes of it, or cancels the edit
+## if that is [code]null[/code].
+func _create_line_edit(text: String) -> LineEdit:
+	var line_edit := LineEdit.new()
+	line_edit.text = text
+	line_edit.alignment = alignment
+	line_edit.text_submitted.connect(_commit_editor_text.bind(line_edit).unbind(1))
+	line_edit.focus_exited.connect(_commit_editor_text.bind(line_edit))
+	line_edit.editing_toggled.connect(
+		func(toggled_on: bool) -> void:
+			if not toggled_on:
+				_commit_editor_text(line_edit)
+	)
+	return line_edit
+
+
+func _commit_editor_text(line_edit: LineEdit) -> void:
+	var value: Variant = parse_editor_text(line_edit.text)
+	if value == null:
+		cancel_edit()
+	else:
+		commit_edit(value)
