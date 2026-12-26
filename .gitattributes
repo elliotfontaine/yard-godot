@@ -10,6 +10,3 @@
 /**        export-ignore
 /addons    !export-ignore
 /addons/** !export-ignore
-
-# Specs of work in progress, deleted once the work is done.
-/addons/yard/editor_only/classes/data_table/version_2 export-ignore
