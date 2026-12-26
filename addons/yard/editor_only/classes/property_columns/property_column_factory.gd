@@ -25,9 +25,9 @@ const BitFlagsColumn := Namespace.BitFlagsColumn
 const RegistryEntryColumn := Namespace.RegistryEntryColumn
 const CollectionColumn := Namespace.CollectionColumn
 
-## The columns that can show a property, the most specific first. The first that matches the
-## property is picked. The cell types that aren't ported yet stand for a PropertyColumn that
-## forwards to them.
+## The columns that can show a property, the most specific first. The first whose static
+## [code]matches()[/code] accepts a PropertyColumn of the property is picked, else a PropertyColumn
+## shows the property as text.
 const PRIORITY_LIST: Array[GDScript] = [
 	RangeColumn,
 	BooleanColumn,
@@ -55,12 +55,8 @@ const PRIORITY_LIST: Array[GDScript] = [
 static func create_column(property: Dictionary) -> PropertyColumn:
 	var column := _new_column(PropertyColumn, property)
 	for column_script: GDScript in PRIORITY_LIST:
-		if not column_script.matches(column):
-			continue
-		if _is_column_script(column_script):
+		if column_script.matches(column):
 			return _new_column(column_script, property)
-		column.cell_type = column_script
-		return column
 	return column
 
 
@@ -74,11 +70,3 @@ static func _new_column(column_script: GDScript, property: Dictionary) -> Proper
 	column.class_string = property.get(&"class_name", "")
 	column.read_only = usage & PROPERTY_USAGE_READ_ONLY != 0
 	return column
-
-
-static func _is_column_script(column_script: Script) -> bool:
-	while column_script:
-		if column_script == PropertyColumn:
-			return true
-		column_script = column_script.get_base_script()
-	return false

@@ -28,6 +28,15 @@ func test_numeric_columns_are_right_aligned() -> void:
 	assert_int(centered.alignment).is_equal(HORIZONTAL_ALIGNMENT_CENTER)
 
 
+func test_by_itself_a_column_shows_the_value_as_text() -> void:
+	var column := PropertyColumn.new(&"column", "", TYPE_VECTOR2)
+	assert_that(column._get_sort_key(Vector2(1, 2))).is_equal("(1.0, 2.0)")
+	assert_str(column._get_filter_text(Vector2(1, 2))).is_equal("(1.0, 2.0)")
+	assert_str(column._get_tooltip(&"row", Vector2(1, 2))).is_equal("Vector2(1, 2)")
+	assert_bool(column.has_editor()).is_false()
+	assert_object(column._create_editor(&"row", Vector2(1, 2))).is_null()
+
+
 func test_get_cached_computes_once() -> void:
 	var column := _column(TYPE_STRING)
 	var calls: Array[int] = [0]
