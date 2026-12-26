@@ -147,7 +147,8 @@ enum SelectMode {
 @export var sort_column: StringName = &""
 ## If [code]true[/code], rows are sorted in ascending order.
 @export var sort_ascending: bool = true
-## ID of the column that [member filter_text] is searched in. If empty, all rows are displayed.
+## ID of the column that [member filter_text] is searched in. If empty, all rows are displayed. The
+## filter is cleared when its column is removed.
 @export var filter_column: StringName = &""
 ## Only the rows whose cell in [member filter_column] contains this text are displayed. The case is
 ## ignored.
