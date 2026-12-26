@@ -1246,10 +1246,11 @@ func _end_edit() -> void:
 	_is_edit_previewed = false
 	_scroll_container.mouse_filter = MOUSE_FILTER_PASS
 	if is_instance_valid(editor):
-		# Removing the editor can call back the column, which then finds no edit to end.
+		# Queued for deletion by the tree of the table, before it leaves it. Removing the editor can
+		# call back the column, which then finds no edit to end.
+		editor.queue_free()
 		if editor.get_parent() == self:
 			remove_child(editor)
-		editor.queue_free()
 	queue_redraw()
 
 
