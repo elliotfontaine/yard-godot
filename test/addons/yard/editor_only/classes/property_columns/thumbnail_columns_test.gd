@@ -113,10 +113,28 @@ func test_picking_a_file_commits_its_uid(
 	assert_int(dialog.file_mode).is_equal(EditorFileDialog.FILE_MODE_OPEN_FILE)
 	assert_array(dialog.filters).contains_exactly(["*.tres"])
 	var path := ResourceUID.get_id_path(ResourceUID.text_to_id(Fixtures.POTION_UID))
-	dialog.current_path = path
 	dialog.file_selected.emit(path)
 	assert_bool(_table.is_editing()).is_false()
 	assert_array(_edits).is_equal([["", String(Fixtures.POTION_UID)]])
+
+
+@warning_ignore("unused_parameter")
+func test_picking_a_directory_commits_its_path_with_a_trailing_slash(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var dialog: EditorFileDialog = _edit(_path_column(PROPERTY_HINT_DIR), "")
+	assert_int(dialog.file_mode).is_equal(EditorFileDialog.FILE_MODE_OPEN_DIR)
+	dialog.dir_selected.emit(Fixtures.ITEMS_DIR)
+	assert_array(_edits).is_equal([["", Fixtures.ITEMS_DIR + "/"]])
+
+
+func test_cell_paths_are_uids_for_files_only() -> void:
+	var potion_path := ResourceUID.get_id_path(ResourceUID.text_to_id(Fixtures.POTION_UID))
+	var file_column := _path_column(PROPERTY_HINT_FILE)
+	assert_str(file_column.get_cell_path(potion_path)).is_equal(Fixtures.POTION_UID)
+	var file_path_column := _path_column(PathColumn.PROPERTY_HINT_FILE_PATH as PropertyHint)
+	assert_str(file_path_column.get_cell_path(potion_path)).is_equal(potion_path)
 
 
 @warning_ignore("unused_parameter")
@@ -125,7 +143,6 @@ func test_closing_the_file_dialog_cancels_the_edit(
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
 	var dialog: EditorFileDialog = _edit(_path_column(PROPERTY_HINT_DIR), "")
-	assert_int(dialog.file_mode).is_equal(EditorFileDialog.FILE_MODE_OPEN_DIR)
 	dialog.canceled.emit()
 	assert_bool(_table.is_editing()).is_false()
 	assert_array(_edits).is_empty()
