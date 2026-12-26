@@ -33,10 +33,7 @@ func before_test() -> void:
 ## Draws the only cell of the table with [param draw], which takes the column and the rect of the
 ## cell. The table draws it again at each redraw.
 func _draw_cell(draw: Callable) -> void:
-	var row: Dictionary[StringName, Variant] = { &"drawing": draw }
-	var rows: Array[Dictionary] = [row]
-	var row_ids: Array[StringName] = [&"row"]
-	_table.set_data(rows, row_ids)
+	_table.set_rows({ &"row": { &"drawing": draw } })
 	_table.queue_redraw()
 	await get_tree().process_frame
 	await get_tree().process_frame
