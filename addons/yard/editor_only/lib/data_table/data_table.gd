@@ -910,7 +910,6 @@ func get_v_scroll_bar() -> VScrollBar:
 
 #region PRIVATE METHODS
 
-## Draws the separator after the frozen columns and the focus, over the cells.
 func _draw_overlay() -> void:
 	if _frozen_column_count > 0:
 		var frozen_width := _get_frozen_width()
@@ -924,7 +923,6 @@ func _draw_overlay() -> void:
 		_overlay.draw_style_box(_focus_style, Rect2(Vector2.ZERO, size))
 
 
-## Draws the grid lines at the edges of the columns, where their cells show, down to the last row.
 func _draw_column_lines() -> void:
 	var bottom := minf(_get_row_y(_order.size()), size.y)
 	if bottom <= _header_height:
@@ -1053,7 +1051,6 @@ func _get_style_item(item: StringName) -> StyleBox:
 	return get_theme_stylebox(tree_item, &"Tree") if tree_item else null
 
 
-## The theme override property of [param item], listed like those of native controls.
 func _get_theme_property(
 	kind: StringName,
 	item: StringName,
@@ -1133,8 +1130,6 @@ func _set_columns(new_columns: Array[DataTableColumn]) -> void:
 	_emit_state_signals()
 
 
-## Adds a column to the table, unless it is in another table or its ID is taken. Returns
-## [code]true[/code] if it was added.
 func _bind_column(column: DataTableColumn, index: int) -> bool:
 	if not column:
 		return false
@@ -1158,8 +1153,6 @@ func _unbind_column(column: DataTableColumn) -> void:
 	column.changed.disconnect(_on_column_changed)
 
 
-## Lays out the visible columns, frozen ones first. The active cell and the edit only stay in
-## displayed columns.
 func _update_columns() -> void:
 	var frozen_columns: Array[DataTableColumn] = []
 	var scrollable_columns: Array[DataTableColumn] = []
@@ -1180,7 +1173,6 @@ func _update_columns() -> void:
 	_update_column_widths()
 
 
-## Gives each displayed column a canvas to draw its cells on, and frees the canvases left over.
 func _update_cell_canvases() -> void:
 	while _cell_canvases.size() > _columns.size():
 		var col_idx := _cell_canvases.size() - 1
@@ -1202,8 +1194,6 @@ func _update_cell_canvases() -> void:
 		_cell_canvases.append(canvas)
 
 
-## Computes the widths at which the columns are displayed, and shares the space left between the
-## columns that expand.
 func _update_column_widths() -> void:
 	_column_widths.resize(_columns.size())
 	var total_width := 0.0
@@ -1224,8 +1214,6 @@ func _update_column_widths() -> void:
 	queue_redraw()
 
 
-## The width of a column before it expands: its own width, or the width of its title if it is
-## [code]0[/code], never less than its minimum width.
 func _get_base_width(column: DataTableColumn) -> float:
 	var width := column.width
 	if width <= 0.0:
@@ -1282,8 +1270,6 @@ func _get_minimum_size() -> Vector2:
 	return minimum_size
 
 
-## Scrolls to the requested position. Until the container is laid out, it may not scroll that far:
-## the scroll is then applied again once it is sorted.
 func _apply_scroll() -> void:
 	_is_scroll_pending = true
 	if not _scroll_container:
@@ -1299,8 +1285,6 @@ func _apply_scroll() -> void:
 	queue_redraw()
 
 
-## Where the cells of the column at [param col_idx] stop being visible on the left: after the frozen
-## columns, unless the column is frozen.
 func _get_scrolled_columns_left(col_idx: int) -> float:
 	return 0.0 if col_idx < _frozen_column_count else _get_frozen_width()
 
@@ -1310,7 +1294,7 @@ func _get_visible_width() -> float:
 	return size.x - (v_scroll_bar.size.x if v_scroll_bar.visible else 0.0)
 
 
-## Rows intersecting the body, as [first, end) indices into _order.
+# Rows intersecting the body, as [first, end) indices into _order.
 func _get_visible_row_range() -> Vector2i:
 	if _row_height <= 0:
 		return Vector2i.ZERO
@@ -1332,8 +1316,6 @@ func _get_page_row_count() -> int:
 	return maxi(1, floori((size.y - _header_height) / _row_height) if _row_height > 0 else 10)
 
 
-## Starts editing a cell with the editor of its column. Returns [code]false[/code] if the cell
-## can't be edited or the column has no editor.
 func _start_editing(row: StringName, col: StringName) -> bool:
 	var column := get_column(col)
 	if not column or not has_cell(row, col) or not _order.has(row):
@@ -1357,7 +1339,6 @@ func _start_editing(row: StringName, col: StringName) -> bool:
 	return true
 
 
-## Ends the current edit without saving it, and frees its editor.
 func _end_edit() -> void:
 	if _edited_row == &"":
 		return
@@ -1382,8 +1363,8 @@ func _end_edit() -> void:
 	queue_redraw()
 
 
-## The editor leaves the tree with the table, which can't remove it then: the edit ends, and the
-## editor is only freed.
+# The editor leaves the tree with the table, which can't remove it then: the edit ends, and the
+# editor is only freed.
 func _on_editor_tree_exiting(editor: Node) -> void:
 	if editor != _editor:
 		return
@@ -1396,7 +1377,7 @@ func _is_edited_column(column: DataTableColumn) -> bool:
 	return _edited_column != &"" and get_column(_edited_column) == column
 
 
-## Shows a value in the cell being edited. See DataTableColumn.preview_edit().
+# Called by DataTableColumn.preview_edit().
 func _preview_edit(column: DataTableColumn, value: Variant) -> void:
 	if not _is_edited_column(column):
 		return
@@ -1405,7 +1386,7 @@ func _preview_edit(column: DataTableColumn, value: Variant) -> void:
 	queue_redraw()
 
 
-## Saves a value in the cell being edited and ends the edit. See DataTableColumn.commit_edit().
+# Called by DataTableColumn.commit_edit().
 func _commit_edit(column: DataTableColumn, value: Variant) -> void:
 	if not _is_edited_column(column):
 		return
@@ -1419,15 +1400,14 @@ func _commit_edit(column: DataTableColumn, value: Variant) -> void:
 	cell_edited.emit(row, col, old_value, value)
 
 
-## Ends the edit of the column, if any. See DataTableColumn.cancel_edit().
+# Called by DataTableColumn.cancel_edit().
 func _cancel_edit(column: DataTableColumn) -> void:
 	if _is_edited_column(column):
 		_end_edit()
 
 
-## Passes an event to the column of a cell, and returns [code]true[/code] if the column handled it.
-## The cell counts as edited during the call, so that the column can preview and commit values. A
-## handled left press that doesn't end the edit captures the mouse until the button is released.
+# The cell counts as edited during the call, so that the column can preview and commit values. A
+# handled left press that doesn't end the edit captures the mouse until the button is released.
 func _send_cell_input(event: InputEvent, row: StringName, col: StringName) -> bool:
 	var column := get_column(col)
 	if not _is_capturing_mouse:
@@ -1454,8 +1434,6 @@ func _send_cell_input(event: InputEvent, row: StringName, col: StringName) -> bo
 	return is_handled
 
 
-## Draws the visible cells of the displayed column at [param col_idx] on its canvas, clipped to the
-## visible part of the column.
 func _draw_column_cells(col_idx: int) -> void:
 	for key: Vector2i in _icon_canvases:
 		if key.x == col_idx:
@@ -1509,8 +1487,6 @@ func _dispatch_cell_draw(
 	column._draw_cell(canvas, cell_rect, row, value)
 
 
-## The part of the column at [param col_idx] where its cells show: below the headers, out of the
-## frozen columns unless it is frozen, and left of the vertical scroll bar.
 func _get_visible_column_rect(col_idx: int) -> Rect2:
 	var column_x := _get_col_x_pos(col_idx)
 	var left := maxf(column_x, _get_scrolled_columns_left(col_idx))
@@ -1518,7 +1494,7 @@ func _get_visible_column_rect(col_idx: int) -> Rect2:
 	return Rect2(left, _header_height, maxf(0.0, right - left), maxf(0.0, size.y - _header_height))
 
 
-## Draws a line of text in the cell being drawn. See DataTableColumn.draw_text().
+# Called by DataTableColumn.draw_text().
 func _draw_cell_text(
 	column: DataTableColumn,
 	rect: Rect2,
@@ -1568,7 +1544,7 @@ func _draw_cell_text(
 	return Rect2(x, top_y, width, line.get_size().y)
 
 
-## Draws an icon in the cell being drawn. See DataTableColumn.draw_icon().
+# Called by DataTableColumn.draw_icon().
 func _draw_cell_icon(
 	column: DataTableColumn,
 	rect: Rect2,
@@ -1600,7 +1576,6 @@ func _draw_cell_icon(
 	return icon_rect
 
 
-## The part of [param rect] that is in the cell being drawn, out of the margins at its edges.
 func _get_cell_content_area(rect: Rect2) -> Rect2:
 	var content := _drawn_cell_rect.grow_individual(-_cell_margin, 0.0, -_cell_margin, 0.0)
 	if not rect.has_area() or not content.has_area():
@@ -1608,8 +1583,7 @@ func _get_cell_content_area(rect: Rect2) -> Rect2:
 	return rect.intersection(content)
 
 
-## The canvas item that draws the icons with [param filter] in the column being drawn. It is a
-## child of the canvas of the column, so that it is clipped with it. Created when first needed.
+# A child of the canvas of the column, so that it is clipped with it.
 func _get_icon_canvas(filter: CanvasItem.TextureFilter) -> RID:
 	var key := Vector2i(_drawn_column_idx, filter)
 	if not _icon_canvases.has(key):
@@ -1626,7 +1600,7 @@ func _get_icon_canvas(filter: CanvasItem.TextureFilter) -> RID:
 	return _icon_canvases[key]
 
 
-## The baseline that centers text vertically in a rect, the same whatever the text.
+# Measured on a reference text, so that all texts get the same baseline.
 static func _get_text_baseline_y(
 	text_font: Font,
 	text_font_size: int,
@@ -1743,7 +1717,6 @@ func _apply_filter(search_key: String) -> void:
 	_scroll_container.scroll_vertical = 0
 
 
-## Sets the sort and the filter, then sorts and filters the rows once.
 func _set_navigation(
 	new_sort_column: StringName,
 	new_sort_ascending: bool,
@@ -1764,7 +1737,6 @@ func _update_navigation() -> void:
 		update_displayed_rows()
 
 
-## Filters and sorts the rows again. An edit ends if its row moves.
 func _rebuild_order() -> void:
 	var order := _base_order.filter(_is_row_kept_by_filter)
 	var comparator := _get_row_comparator()
@@ -1787,8 +1759,6 @@ func _is_row_kept_by_filter(row: StringName) -> bool:
 	return filter_key.to_lower().contains(filter_text.to_lower())
 
 
-## Returns whether a row goes before another one in the current sort, or an invalid [Callable] if
-## the rows aren't sorted.
 func _get_row_comparator() -> Callable:
 	var column := get_column(sort_column)
 	if not column:
@@ -1817,7 +1787,6 @@ func _get_row_comparator() -> Callable:
 		return str(a_key) < str(b_key) if ascending else str(a_key) > str(b_key)
 
 
-## A typed copy of the cell values of a row. String keys become [StringName].
 static func _copy_cells(cells: Dictionary) -> Dictionary[StringName, Variant]:
 	var copy: Dictionary[StringName, Variant] = { }
 	copy.assign(cells)
@@ -1882,7 +1851,6 @@ func _get_sort_icon_rect(cell_x: float, width: float) -> Rect2:
 	)
 
 
-## Returns the index of the column whose sort icon is under mouse_pos, or -1.
 func _get_sort_icon_col_at(mouse_pos: Vector2) -> int:
 	if not sorting_enabled or not _sort_icon or mouse_pos.y >= _header_height:
 		return -1
@@ -2058,9 +2026,8 @@ func _handle_left_release() -> void:
 	_resizing_column = &""
 
 
-## Handles a left press on a cell. Without a selection modifier, the press goes to the column
-## first, once the cell is active and its row selected: if the column handles it, the other
-## selected rows stay selected.
+# Without a selection modifier, the press goes to the column first, once the cell is active and
+# its row selected: if the column handles it, the other selected rows stay selected.
 func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> void:
 	_end_edit()
 
@@ -2095,8 +2062,6 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 	cell_clicked.emit(clicked_row, clicked_col, mouse_pos, MOUSE_BUTTON_LEFT)
 
 
-## Handles a click with the right or middle button. A right click on a cell moves the active cell,
-## and selects its row unless it is already selected.
 func _handle_other_press(mouse_pos: Vector2, button_index: MouseButton) -> void:
 	if mouse_pos.y < _header_height:
 		var col_idx := _get_col_at_x(mouse_pos.x)
@@ -2149,7 +2114,7 @@ func _handle_double_click(mouse_pos: Vector2) -> void:
 				cell_activated.emit(row, col)
 
 
-## Handles a left click in the header row. Returns [code]false[/code] if it is on empty space.
+# Returns false if the click is on empty space.
 func _handle_header_click(mouse_pos: Vector2) -> bool:
 	for col_idx in _columns.size():
 		var col_x := _get_col_x_pos(col_idx)
@@ -2315,7 +2280,6 @@ func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> v
 		_ensure_col_visible(_active_column)
 
 
-## Selects [param row] only, if [member select_mode] allows it, and makes it the anchor.
 func _select_only(row: StringName) -> void:
 	var selection: Dictionary[StringName, bool] = { }
 	if row != &"" and select_mode != SelectMode.SELECT_NONE:
@@ -2324,7 +2288,6 @@ func _select_only(row: StringName) -> void:
 	_anchor_row = row
 
 
-## Selects the displayed rows from [param from_row] to [param to_row] only.
 func _select_range(from_row: StringName, to_row: StringName) -> void:
 	var from_idx := _order.find(from_row)
 	var to_idx := _order.find(to_row)
@@ -2343,7 +2306,6 @@ func _toggle_row_selection(row: StringName) -> void:
 	_anchor_row = row
 
 
-## Drops the active cell and the selected rows that aren't displayed anymore.
 func _keep_displayed_selection() -> void:
 	var displayed_rows := _get_displayed_row_set()
 	for row: StringName in _selected_rows.keys():
@@ -2370,8 +2332,6 @@ func _replace_selection(selection: Dictionary[StringName, bool]) -> void:
 	_is_selection_changed = true
 
 
-## Emits the signals of the changes to the displayed rows, the selection and the active cell since
-## the last call.
 func _emit_state_signals() -> void:
 	if _is_order_changed:
 		_is_order_changed = false
