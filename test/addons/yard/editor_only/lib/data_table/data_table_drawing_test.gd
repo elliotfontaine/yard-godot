@@ -43,7 +43,8 @@ func _draw_cell(draw: Callable) -> void:
 
 
 func _get_text_width(text: String) -> float:
-	return _table.font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _table.font_size).x
+	var font_size := _table.get_font_size()
+	return _table.get_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 
 
 func test_text_keeps_the_margin_at_the_edges_of_the_cell() -> void:
@@ -56,7 +57,7 @@ func test_text_keeps_the_margin_at_the_edges_of_the_cell() -> void:
 			drawn.center = column.draw_text(rect, TEXT, Color.TRANSPARENT, null, CENTER),
 	)
 	var cell: Rect2 = drawn.cell
-	var margin := _table.cell_margin
+	var margin := _table.get_cell_margin()
 	assert_int(margin).is_greater(0)
 	assert_float(drawn.left.position.x).is_equal_approx(cell.position.x + margin, 0.01)
 	assert_float(drawn.left.size.x).is_equal_approx(_get_text_width(TEXT), 0.01)
@@ -78,7 +79,7 @@ func test_text_has_no_margin_away_from_the_edges_of_the_cell() -> void:
 				LEFT,
 			)
 			drawn.in_margin = column.draw_text(
-				Rect2(rect.position, Vector2(_table.cell_margin, rect.size.y)),
+				Rect2(rect.position, Vector2(_table.get_cell_margin(), rect.size.y)),
 				TEXT,
 			),
 	)
@@ -101,8 +102,9 @@ func test_text_that_does_not_fit_is_trimmed() -> void:
 			drawn.empty = column.draw_text(rect, ""),
 	)
 	var cell: Rect2 = drawn.cell
-	assert_float(drawn.long.position.x).is_equal_approx(cell.position.x + _table.cell_margin, 0.01)
-	assert_float(drawn.long.size.x).is_less_equal(cell.size.x - _table.cell_margin * 2)
+	var margin := _table.get_cell_margin()
+	assert_float(drawn.long.position.x).is_equal_approx(cell.position.x + margin, 0.01)
+	assert_float(drawn.long.size.x).is_less_equal(cell.size.x - margin * 2)
 	assert_that(drawn.empty).is_equal(Rect2())
 
 
@@ -125,7 +127,7 @@ func test_icon_is_scaled_to_fit_within_the_margins() -> void:
 			drawn.none = column.draw_icon(rect, null),
 	)
 	var cell: Rect2 = drawn.cell
-	var margin := _table.cell_margin
+	var margin := _table.get_cell_margin()
 	var scale := minf((cell.size.x - margin * 2) / 16.0, cell.size.y / 8.0)
 	var expected := Rect2(Vector2.ZERO, Vector2(16, 8) * scale)
 	expected.position = cell.get_center() - expected.size / 2.0

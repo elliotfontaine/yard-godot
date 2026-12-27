@@ -30,7 +30,7 @@ func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varia
 	var arrow_rect := draw_text(rect, RIGHTWARDS_ARROW, arrow_color, font)
 	if not arrow_rect.has_area():
 		return
-	var gap := table.cell_margin
+	var gap := table.get_cell_margin()
 	draw_text(
 		rect.grow_side(SIDE_LEFT, rect.position.x - arrow_rect.end.x - gap),
 		text,

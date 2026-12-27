@@ -55,7 +55,7 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 	box.position = rect.position
 	box.size = rect.size
 	var labels := get_labels()
-	var margin := get_table().cell_margin
+	var margin := get_table().get_cell_margin()
 	for i: int in box.get_child_count():
 		var line_edit: LineEdit = box.get_child(i)
 		_add_label(line_edit, labels[i], _get_label_color(line_edit, i), margin)
