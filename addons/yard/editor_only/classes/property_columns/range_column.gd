@@ -22,8 +22,8 @@ static func matches(column: PropertyColumn) -> bool:
 
 func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
 	var table := get_table()
-	var font := table.font
-	var font_size := table.font_size
+	var font := table.get_font()
+	var font_size := table.get_font_size()
 	var cell_value := to_displayed_number(value)
 	var range_config := get_range_config()
 	var progress := inverse_lerp(range_config.min, range_config.max, cell_value)
@@ -34,7 +34,7 @@ func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varian
 		progress,
 	)
 	if read_only:
-		progress_color = table.font_readonly_color
+		progress_color = table.get_font_readonly_color()
 
 	var scale := EditorInterface.get_editor_scale()
 	var bar := rect.grow(-2.0 * scale)
@@ -65,7 +65,7 @@ func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varian
 		HORIZONTAL_ALIGNMENT_LEFT,
 		rect.size.x,
 		font_size,
-		resolve_text_color(table.font_color),
+		resolve_text_color(table.get_font_color()),
 	)
 	canvas.draw_rect(fill, progress_color)
 	if not covered_text.is_empty():

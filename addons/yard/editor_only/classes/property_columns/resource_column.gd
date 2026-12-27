@@ -21,7 +21,7 @@ func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varia
 		draw_text(
 			rect,
 			editor_tr("<empty>"),
-			table.font_readonly_color, # Gray, so an empty slot doesn't read like typed-in text.
+			table.get_font_readonly_color(), # Gray, so an empty slot doesn't read like typed-in text.
 			resolve_font(),
 		)
 		return

@@ -968,7 +968,7 @@ func test_the_sort_icon_sorts_unless_sorting_is_disabled() -> void:
 	var header := _table.get_header_rect(&"price")
 	var icon_size := _table._sort_icon.get_size()
 	var icon_center := Vector2(
-		header.end.x - _table.cell_margin - icon_size.x / 2.0,
+		header.end.x - _table.get_cell_margin() - icon_size.x / 2.0,
 		header.get_center().y,
 	)
 	_click(icon_center)

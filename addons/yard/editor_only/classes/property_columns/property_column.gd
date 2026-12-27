@@ -93,7 +93,7 @@ func resolve_font(fallback_font: Font = null) -> Font:
 ## that DataTableColumn.draw_text() picks.
 func resolve_text_color(override := Color.TRANSPARENT) -> Color:
 	if read_only:
-		return get_table().font_readonly_color
+		return get_table().get_font_readonly_color()
 	if override.a > 0.0:
 		return override
 	if custom_font_color:

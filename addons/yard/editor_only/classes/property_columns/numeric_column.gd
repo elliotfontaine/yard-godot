@@ -39,19 +39,19 @@ func draw_number_with_suffix(
 		draw_text(rect, number_text, color, font, text_alignment)
 		return
 	var table := get_table()
-	var measured_font := font if font else table.font
+	var measured_font := font if font else table.get_font()
 	var suffix_text := SUFFIX_SEPARATOR + suffix
 	var number_width := measured_font \
-			.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, table.font_size) \
+			.get_string_size(number_text, HORIZONTAL_ALIGNMENT_LEFT, -1, table.get_font_size()) \
 			.x
 	var suffix_width := measured_font \
-			.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, table.font_size) \
+			.get_string_size(suffix_text, HORIZONTAL_ALIGNMENT_LEFT, -1, table.get_font_size()) \
 			.x
-	if number_width + suffix_width > rect.size.x - table.cell_margin * 2:
+	if number_width + suffix_width > rect.size.x - table.get_cell_margin() * 2:
 		draw_text(rect, number_text, color, font, text_alignment)
 		return
 
-	var suffix_color := _get_suffix_color(color if color.a > 0.0 else table.font_color)
+	var suffix_color := _get_suffix_color(color if color.a > 0.0 else table.get_font_color())
 	var used_alignment := alignment as int if text_alignment == -1 else text_alignment
 	if used_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
 		var suffix_x := draw_text(rect, suffix_text, suffix_color, font, used_alignment) \

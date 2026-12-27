@@ -29,7 +29,8 @@ extends Control
 ## the [code]DataTable[/code] type of its [Theme], or else from the [Tree] item or the value in
 ## parentheses. So without overrides, the table follows the theme of the UI it is placed in.
 ## Overrides can be set in the inspector, under Theme Overrides, or with methods such as
-## [method Control.add_theme_color_override].
+## [method Control.add_theme_color_override]. Columns get the items they draw cells with from
+## methods such as [method get_font_color].
 ## [br][br]
 ## [b]Colors:[/b][br]
 ## - [code]font_color[/code] ([theme_item Tree.font_color]): text of the cells.[br]
@@ -272,37 +273,6 @@ static var _text_overrun_behavior := (
 
 # Show a red overlay on cells, with opacity based on their drawing performance impact.
 var _DEBUG_show_cell_draw_profiling: bool = false
-
-# Theme items resolved for the columns. See the class description.
-
-## Text [Color] of the cells. Read-only: to change it, override the [code]font_color[/code] theme
-## item.
-var font_color: Color:
-	get:
-		return _font_color
-## Text [Color] of the cells that can't be edited because of their column. Read-only: to change it,
-## override the [code]font_readonly_color[/code] theme item.
-var font_readonly_color: Color:
-	get:
-		return _font_readonly_color
-## Text [Color] of the selected rows. Read-only: to change it, override the
-## [code]font_selected_color[/code] theme item.
-var font_selected_color: Color:
-	get:
-		return _font_selected_color
-## [Font] of the cells. Read-only: to change it, override the [code]font[/code] theme item.
-var font: Font:
-	get:
-		return _font
-## Font size of the cells. Read-only: to change it, override the [code]font_size[/code] theme item.
-var font_size: int:
-	get:
-		return _font_size
-## Horizontal space between the edges of a cell and its content, in pixels. Read-only: to change
-## it, override the [code]cell_margin[/code] theme item.
-var cell_margin: int:
-	get:
-		return _cell_margin
 
 # Row model: key -> cells (the data), and the current display order
 var _rows: Dictionary[StringName, Dictionary] = { }
@@ -904,6 +874,39 @@ func get_h_scroll_bar() -> HScrollBar:
 ## you wish to hide it, use its [member CanvasItem.visible] property.
 func get_v_scroll_bar() -> VScrollBar:
 	return _scroll_container.get_v_scroll_bar()
+
+
+## Returns the [Font] of the cells, from the [code]font[/code] theme item.
+func get_font() -> Font:
+	return _font
+
+
+## Returns the font size of the cells, from the [code]font_size[/code] theme item.
+func get_font_size() -> int:
+	return _font_size
+
+
+## Returns the text [Color] of the cells, from the [code]font_color[/code] theme item.
+func get_font_color() -> Color:
+	return _font_color
+
+
+## Returns the text [Color] of the cells that can't be edited because of their column, from the
+## [code]font_readonly_color[/code] theme item.
+func get_font_readonly_color() -> Color:
+	return _font_readonly_color
+
+
+## Returns the text [Color] of the selected rows, from the [code]font_selected_color[/code] theme
+## item.
+func get_font_selected_color() -> Color:
+	return _font_selected_color
+
+
+## Returns the horizontal space between the edges of a cell and its content, in pixels, from the
+## [code]cell_margin[/code] theme item.
+func get_cell_margin() -> int:
+	return _cell_margin
 
 #endregion
 

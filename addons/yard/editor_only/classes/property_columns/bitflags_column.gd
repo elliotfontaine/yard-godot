@@ -31,7 +31,7 @@ static func matches(column: PropertyColumn) -> bool:
 
 func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
 	var font := resolve_font()
-	var gap := get_table().cell_margin * 2
+	var gap := get_table().get_cell_margin() * 2
 	var remaining_rect := rect
 	for key in get_selected_labels(value):
 		var key_rect := draw_text(

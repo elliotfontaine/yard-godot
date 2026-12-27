@@ -58,7 +58,7 @@ const DataTable := preload("./data_table.gd")
 ## If [code]true[/code], the column is displayed before the others and doesn't scroll horizontally.
 @export var frozen: bool = false
 ## If [code]true[/code], the user can't edit the cells, and [method draw_text] uses
-## [member DataTable.font_readonly_color]. See also [method _is_cell_editable].
+## [method DataTable.get_font_readonly_color]. See also [method _is_cell_editable].
 @export var read_only: bool = false
 
 @export_group("Size")
@@ -127,7 +127,7 @@ func _get_tooltip(_row: StringName, value: Variant) -> String:
 
 
 ## Virtual method which can be overridden to prevent some cells from being edited. Their text is
-## then drawn with [member DataTable.font_readonly_color] by [method draw_text]. Not called if
+## then drawn with [method DataTable.get_font_readonly_color] by [method draw_text]. Not called if
 ## [member read_only] is [code]true[/code]. By default, returns [code]true[/code].
 func _is_cell_editable(_row: StringName) -> bool:
 	return true
@@ -249,12 +249,12 @@ func is_cell_editable(row: StringName) -> bool:
 ## [method _draw_cell].
 ## [br][br]
 ## If [param color] is fully transparent, uses the first color that applies:
-## [member DataTable.font_readonly_color] if the column is [member read_only] or
-## [method _is_cell_editable] returns [code]false[/code], [member DataTable.font_selected_color] if
-## the row is selected, or else [member DataTable.font_color]. If [param font] is
-## [code]null[/code], uses [member DataTable.font]. If [param text_alignment] is [code]-1[/code],
-## uses the [member alignment] of the column. Otherwise, it is a [enum HorizontalAlignment]
-## constant.
+## [method DataTable.get_font_readonly_color] if the column is [member read_only] or
+## [method _is_cell_editable] returns [code]false[/code],
+## [method DataTable.get_font_selected_color] if the row is selected, or else
+## [method DataTable.get_font_color]. If [param font] is [code]null[/code], uses
+## [method DataTable.get_font]. If [param text_alignment] is [code]-1[/code], uses the
+## [member alignment] of the column. Otherwise, it is a [enum HorizontalAlignment] constant.
 func draw_text(
 	rect: Rect2,
 	text: String,

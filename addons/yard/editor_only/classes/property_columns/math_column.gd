@@ -55,7 +55,7 @@ func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varia
 	var labels := get_labels()
 	var font := resolve_font()
 	var table := get_table()
-	var margin := table.cell_margin
+	var margin := table.get_cell_margin()
 	for i: int in components.size():
 		var slot := _get_slot_rect(rect, i, components.size())
 		if i > 0:

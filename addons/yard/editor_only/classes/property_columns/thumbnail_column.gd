@@ -46,7 +46,7 @@ func draw_thumbnail_and_text(
 		)
 	var text_rect := inner_rect
 	if thumbnail_rect.has_area():
-		var text_x := thumbnail_rect.end.x + get_table().cell_margin
+		var text_x := thumbnail_rect.end.x + get_table().get_cell_margin()
 		text_rect = inner_rect.grow_side(SIDE_LEFT, inner_rect.position.x - text_x)
 	draw_text(text_rect, text, color, font)
 
