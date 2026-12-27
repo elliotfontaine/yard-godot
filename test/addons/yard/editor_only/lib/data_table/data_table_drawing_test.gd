@@ -186,6 +186,37 @@ func test_drawing_is_clipped_to_the_visible_part_of_the_column() -> void:
 	assert_bool(_table._get_visible_column_rect(1).has_area()).is_false()
 
 
+func test_mouse_motion_redraws_only_when_the_hover_of_the_header_changes() -> void:
+	var drawn := { "count": 0 }
+	await _draw_cell(
+		func(_drawn_column: DataTableColumn, _rect: Rect2) -> void:
+			drawn.count += 1,
+	)
+	var cell := _table.get_cell_rect(&"row", &"drawing")
+	var header := _table.get_header_rect(&"drawing")
+	var divider := Vector2(header.end.x, header.get_center().y)
+	# Each position, with the number of redraws it causes.
+	var motions := [
+		[cell.get_center(), 0],
+		[cell.get_center() + Vector2(10.0, 0.0), 0],
+		[header.get_center(), 1],
+		[header.get_center() + Vector2(10.0, 0.0), 0],
+		[divider, 1],
+		[divider + Vector2(-1.0, 0.0), 0],
+		[cell.get_center(), 1],
+	]
+	for motion: Array in motions:
+		var count_before: int = drawn.count
+		var event := InputEventMouseMotion.new()
+		event.position = motion[0]
+		_table._gui_input(event)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_int(drawn.count - count_before).override_failure_message(
+			"Redraws after a motion to %s" % motion[0],
+		).is_equal(motion[1])
+
+
 ## Draws a cell by calling its value with the column and the rect of the cell.
 class CallingColumn extends DataTableColumn:
 	var drawn_canvas: CanvasItem

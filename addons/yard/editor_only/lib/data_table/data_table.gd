@@ -311,14 +311,29 @@ var _is_scroll_pending := false
 var _resizing_column: StringName = &""
 var _resizing_start_pos := 0
 var _resizing_start_width := 0
-var _mouse_over_divider := -1
 var _divider_width := 5
 
 # Header sort rendering
 var _sort_icon: Texture2D
 var _filter_icon: Texture2D
-var _hovered_header_col: StringName = &""
-var _is_sort_icon_hovered := false
+
+# Hover state of the header. Only the header shows it, so the table is redrawn when it changes,
+# not at each mouse motion.
+var _mouse_over_divider := -1:
+	set(value):
+		if value != _mouse_over_divider:
+			_mouse_over_divider = value
+			queue_redraw()
+var _hovered_header_col: StringName = &"":
+	set(value):
+		if value != _hovered_header_col:
+			_hovered_header_col = value
+			queue_redraw()
+var _is_sort_icon_hovered := false:
+	set(value):
+		if value != _is_sort_icon_hovered:
+			_is_sort_icon_hovered = value
+			queue_redraw()
 
 # Column filter (double-click a header to search within that column). While several sort and
 # filter properties change at once, the rows are sorted and filtered once, at the end.
@@ -427,7 +442,6 @@ func _notification(what: int) -> void:
 		NOTIFICATION_MOUSE_EXIT:
 			_hovered_header_col = &""
 			_is_sort_icon_hovered = false
-			queue_redraw()
 
 
 func _get_property_list() -> Array[Dictionary]:
@@ -1864,10 +1878,9 @@ func _get_sort_icon_col_at(mouse_pos: Vector2) -> int:
 	return col_idx if icon_rect.has_point(mouse_pos) else -1
 
 
+# Assigned once, so that staying over a divider doesn't redraw the table.
 func _check_mouse_over_divider(mouse_pos: Vector2) -> void:
-	_mouse_over_divider = -1
-	mouse_default_cursor_shape = CURSOR_ARROW
-
+	var divider_idx := -1
 	if column_resizing_enabled and mouse_pos.y < _header_height:
 		for col_idx in _columns.size():
 			var divider_x := _get_col_x_pos(col_idx) + _column_widths[col_idx]
@@ -1880,11 +1893,10 @@ func _check_mouse_over_divider(mouse_pos: Vector2) -> void:
 				_header_height,
 			)
 			if divider_rect.has_point(mouse_pos):
-				_mouse_over_divider = col_idx
-				mouse_default_cursor_shape = CURSOR_HSIZE
+				divider_idx = col_idx
 				break
-
-	queue_redraw()
+	_mouse_over_divider = divider_idx
+	mouse_default_cursor_shape = CURSOR_HSIZE if divider_idx != -1 else CURSOR_ARROW
 
 
 func _update_tooltip(mouse_pos: Vector2) -> void:
@@ -1975,7 +1987,6 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 			_hovered_header_col = &""
 			_is_sort_icon_hovered = false
 		_update_tooltip(m_pos)
-		queue_redraw()
 
 
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
