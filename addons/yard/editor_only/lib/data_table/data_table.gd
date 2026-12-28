@@ -26,32 +26,25 @@ extends Control
 ## reference. An empty ID ([code]&""[/code]) means "none".
 ## [br][br]
 ## [b]Theme:[/b] Each theme item below is taken from the theme overrides of the table, or else from
-## the [code]DataTable[/code] type of its [Theme], or else from the [Tree] item or the value in
-## parentheses. So without overrides, the table follows the theme of the UI it is placed in.
+## the [code]DataTable[/code] type of its [Theme], or else from the default value in parentheses
+## (hardcoded or coming from [Tree]). So without overrides, the table follows the theme of the UI
+## it is placed in.
 ## Overrides can be set in the inspector, under Theme Overrides, or with methods such as
-## [method Control.add_theme_color_override]. Columns get the items they draw cells with from
+## [method Control.add_theme_color_override]. Columns can get the items they draw cells with from
 ## methods such as [method get_font_color].
 ## [br][br]
 ## [b]Colors:[/b][br]
 ## - [code]font_color[/code] ([theme_item Tree.font_color]): text of the cells.[br]
-## - [code]font_readonly_color[/code] ([theme_item Tree.font_disabled_color]): text of the cells
-## that can't be edited because of their column. See [method DataTableColumn.draw_text].[br]
-## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the selected
-## rows.[br]
-## - [code]header_font_color[/code] ([theme_item Tree.title_button_color]): text of the headers.
-## Headers of read-only columns use [code]font_readonly_color[/code].[br]
-## - [code]header_font_filtered_color[/code] ([code]Color(1, 0.85, 0.3)[/code]): text of the header
-## of [member filter_column], while a filter is active.[br]
-## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If
-## fully transparent, no line is drawn.
+## - [code]font_readonly_color[/code] ([theme_item Tree.font_disabled_color]): text of the cells that can't be edited because of their column. See [method DataTableColumn.draw_text].[br]
+## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the selected rows.[br]
+## - [code]header_font_color[/code] ([theme_item Tree.title_button_color]): text of the headers. Headers of read-only columns use [code]font_readonly_color[/code].[br]
+## - [code]header_font_filtered_color[/code] ([code]Color(1, 0.85, 0.3)[/code]): text of the header of [member filter_column], while a filter is active.[br]
+## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If fully transparent, no line is drawn.
 ## [br][br]
 ## [b]Constants:[/b][br]
-## - [code]row_height[/code] ([code]0[/code]): height of the rows, in pixels. If [code]0[/code],
-## twice [code]font_size[/code].[br]
-## - [code]header_height[/code] ([code]0[/code]): height of the headers, in pixels. If
-## [code]0[/code], twice [code]header_font_size[/code].[br]
-## - [code]cell_margin[/code] ([code]5[/code]): horizontal space between the edges of a cell and its
-## content, in pixels.
+## - [code]row_height[/code] ([code]0[/code]): height of the rows, in pixels. If [code]0[/code], twice [code]font_size[/code].[br]
+## - [code]header_height[/code] ([code]0[/code]): height of the headers, in pixels. If [code]0[/code], twice [code]header_font_size[/code].[br]
+## - [code]cell_margin[/code] ([code]5[/code]): horizontal space between the edges of a cell and its content, in pixels.
 ## [br][br]
 ## [b]Fonts:[/b][br]
 ## - [code]font[/code] ([theme_item Tree.font]): font of the cells.[br]
@@ -59,31 +52,23 @@ extends Control
 ## [br][br]
 ## [b]Font sizes:[/b][br]
 ## - [code]font_size[/code] ([theme_item Tree.font_size]): font size of the cells.[br]
-## - [code]header_font_size[/code] ([theme_item Tree.title_button_font_size]): font size of the
-## headers.
+## - [code]header_font_size[/code] ([theme_item Tree.title_button_font_size]): font size of the headers.
 ## [br][br]
 ## [b]Icons:[/b][br]
-## - [code]sort_arrow[/code] ([theme_item Tree.arrow]): sort button of the headers, pointing down.
-## Flipped vertically for the ascending order.[br]
+## - [code]sort_arrow[/code] ([theme_item Tree.arrow]): sort button of the headers, pointing down. Flipped vertically for the ascending order.[br]
 ## - [code]filter[/code] (none): drawn at the right of the field that edits the filter of a column.
 ## [br][br]
 ## [b]Styles:[/b][br]
 ## - [code]panel[/code] ([theme_item Tree.panel]): background of the table.[br]
-## - [code]focus[/code] ([theme_item Tree.focus]): drawn over the table when it has keyboard
-## focus.[br]
+## - [code]focus[/code] ([theme_item Tree.focus]): drawn over the table when it has keyboard focus.[br]
 ## - [code]header[/code] ([theme_item Tree.title_button_normal]): background of the headers.[br]
-## - [code]header_hover[/code] ([theme_item Tree.title_button_hover]): background of the hovered
-## header.[br]
+## - [code]header_hover[/code] ([theme_item Tree.title_button_hover]): background of the hovered header.[br]
 ## - [code]row[/code] (none): background of the rows.[br]
 ## - [code]row_alternate[/code] ([code]row[/code]): background of every other row.[br]
-## - [code]row_selected[/code] ([theme_item Tree.selected]): drawn over the background of the
-## selected rows, while the table doesn't have focus.[br]
-## - [code]row_selected_focus[/code] ([theme_item Tree.selected_focus]): drawn over the background
-## of the selected rows, while the table has focus.[br]
-## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn over the active cell, while the
-## table has focus.[br]
-## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn over the active
-## cell, while the table doesn't have focus.[br]
+## - [code]row_selected[/code] ([theme_item Tree.selected]): drawn over the background of the selected rows, while the table doesn't have focus.[br]
+## - [code]row_selected_focus[/code] ([theme_item Tree.selected_focus]): drawn over the background of the selected rows, while the table has focus.[br]
+## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn over the active cell, while the table has focus.[br]
+## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn over the active cell, while the table doesn't have focus.[br]
 ## - [code]missing_cell[/code] (none): background of the cells for which the row has no value.
 
 ## Emitted when the active cell changes. Both IDs are empty if there is no active cell anymore.
