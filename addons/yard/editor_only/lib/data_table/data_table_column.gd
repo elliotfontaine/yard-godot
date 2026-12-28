@@ -144,10 +144,12 @@ func _get_text(value: Variant) -> String:
 	return "" if value == null else str(value)
 
 
-## Virtual method which can be overridden to return the key that sorts [param value]. Must return a
-## number, a [String], or an [Array] of them, compared element by element. Not called for
-## [code]null[/code], which comes first in ascending order. By default, returns numbers unchanged,
-## and the text of [method _get_text] for other types.
+## Virtual method which can be overridden to return the key that sorts [param value]. Numbers are
+## compared by value, and come before text. Text is compared in natural order, ignoring case:
+## [code]"item 9"[/code] comes before [code]"Item 10"[/code]. An [Array] is compared element by
+## element, with the same rules, and comes after text. Other types are compared as text. Not called
+## for [code]null[/code], which comes first in ascending order. By default, returns numbers
+## unchanged, and the text of [method _get_text] for other types.
 func _get_sort_key(value: Variant) -> Variant:
 	if value is int or value is float:
 		return value

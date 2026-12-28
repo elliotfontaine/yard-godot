@@ -152,6 +152,13 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 }
 
 const _DRAWING_ERROR := "A column can only draw while the table draws its cells."
+const _SORT_KEY_RANKS: Dictionary[int, int] = {
+	TYPE_NIL: 0,
+	TYPE_INT: 1,
+	TYPE_FLOAT: 1,
+	TYPE_STRING: 2,
+	TYPE_ARRAY: 3,
+}
 
 # From Godot 4.6, trims the text even where no character fits. Godot 4.5 has it too, but adds an
 # ellipsis to every text.
@@ -194,7 +201,7 @@ static var _text_overrun_behavior := (
 		queue_redraw()
 ## If [code]true[/code], the user can filter rows by double-clicking a column header.
 @export var filtering_enabled: bool = true
-## ID of the column that sorts the rows. If empty, rows keep the order they were added in.
+## ID of the column that sorts the rows, with the keys of [method DataTableColumn._get_sort_key].
 @export var sort_column: StringName = &"":
 	set(value):
 		if value != sort_column:
@@ -1755,11 +1762,10 @@ func _update_displayed_rows() -> void:
 
 func _rebuild_order() -> void:
 	var rows: Array[StringName]
-	var comparator := _get_row_comparator()
-	if comparator.is_valid():
+	var column := get_column(sort_column)
+	if column:
 		if _is_sorted_order_outdated:
-			_sorted_order = _rows.keys()
-			_sorted_order.sort_custom(comparator)
+			_sorted_order = _get_sorted_rows(column)
 			_is_sorted_order_outdated = false
 		rows = _sorted_order
 	else:
@@ -1782,32 +1788,65 @@ func _is_row_kept_by_filter(row: StringName) -> bool:
 	return filter_key.to_lower().contains(filter_text.to_lower())
 
 
+func _get_sorted_rows(column: DataTableColumn) -> Array[StringName]:
+	var rows: Array[StringName] = _rows.keys()
+	var keys := rows.map(_get_row_sort_key.bind(column))
+	var indices: Array[int] = []
+	indices.assign(range(rows.size()))
+	var ascending := sort_ascending
+	indices.sort_custom(
+		func(a: int, b: int) -> bool:
+			var comparison := _compare_sort_keys(keys[a], keys[b])
+			if comparison == 0:
+				return a < b
+			return comparison < 0 if ascending else comparison > 0
+	)
+	var sorted_rows: Array[StringName] = []
+	sorted_rows.resize(rows.size())
+	for i in indices.size():
+		sorted_rows[i] = rows[indices[i]]
+	return sorted_rows
+
+
 func _get_row_comparator() -> Callable:
 	var column := get_column(sort_column)
 	if not column:
 		return Callable()
 	var ascending := sort_ascending
 	return func(a: StringName, b: StringName) -> bool:
-		var a_value: Variant = _rows[a].get(column.id)
-		var b_value: Variant = _rows[b].get(column.id)
-		var a_key: Variant = column._get_sort_key(a_value) if a_value != null else null
-		var b_key: Variant = column._get_sort_key(b_value) if b_value != null else null
-		if a_key == null and b_key == null:
-			return false
-		if a_key == null:
-			return ascending
-		if b_key == null:
-			return not ascending
-		if typeof(a_key) == TYPE_ARRAY and typeof(b_key) == TYPE_ARRAY:
-			var a_array: Array = a_key
-			var b_array: Array = b_key
+		var comparison := _compare_sort_keys(
+			_get_row_sort_key(a, column),
+			_get_row_sort_key(b, column),
+		)
+		return comparison < 0 if ascending else comparison > 0
+
+
+func _get_row_sort_key(row: StringName, column: DataTableColumn) -> Variant:
+	var value: Variant = _rows[row].get(column.id)
+	return column._get_sort_key(value) if value != null else null
+
+
+static func _compare_sort_keys(a: Variant, b: Variant) -> int:
+	if a is String and b is String:
+		return (a as String).naturalnocasecmp_to(b)
+	if (a is float or a is int) and (b is float or b is int):
+		return 0 if a == b else (-1 if a < b else 1)
+	var a_rank: int = _SORT_KEY_RANKS.get(typeof(a), 2)
+	var b_rank: int = _SORT_KEY_RANKS.get(typeof(b), 2)
+	if a_rank != b_rank:
+		return a_rank - b_rank
+	match a_rank:
+		2:
+			return str(a).naturalnocasecmp_to(str(b))
+		3:
+			var a_array: Array = a
+			var b_array: Array = b
 			for i in mini(a_array.size(), b_array.size()):
-				if a_array[i] != b_array[i]:
-					return a_array[i] < b_array[i] if ascending else a_array[i] > b_array[i]
-			return a_array.size() < b_array.size() if ascending else a_array.size() > b_array.size()
-		if typeof(a_key) in [TYPE_INT, TYPE_FLOAT] and typeof(b_key) in [TYPE_INT, TYPE_FLOAT]:
-			return a_key < b_key if ascending else a_key > b_key
-		return str(a_key) < str(b_key) if ascending else str(a_key) > str(b_key)
+				var comparison := _compare_sort_keys(a_array[i], b_array[i])
+				if comparison != 0:
+					return comparison
+			return a_array.size() - b_array.size()
+	return 0
 
 
 static func _copy_cells(cells: Dictionary) -> Dictionary[StringName, Variant]:

@@ -232,6 +232,67 @@ func test_sorting_by_an_unknown_column_keeps_the_order() -> void:
 	assert_str(_table.sort_column).is_equal("weight")
 
 
+func test_text_is_sorted_in_natural_order_ignoring_case() -> void:
+	_table.set_rows(
+		{
+			&"item10": { &"name": "item10" },
+			&"zebra": { &"name": "Zebra" },
+			&"item2": { &"name": "Item2" },
+			&"apple": { &"name": "apple" },
+			&"item1": { &"name": "item1" },
+		},
+	)
+	_table.sort_column = &"name"
+	assert_array(_table.get_displayed_rows()).is_equal(
+		[&"apple", &"item1", &"item2", &"item10", &"zebra"],
+	)
+
+
+func test_rows_with_the_same_key_keep_the_order_they_were_added_in() -> void:
+	# More rows than the small arrays that Godot sorts by insertion, which keeps equal keys in order.
+	var rows := { }
+	var even_rows: Array[StringName] = []
+	var odd_rows: Array[StringName] = []
+	for i in 40:
+		var row := StringName("row_%d" % i)
+		rows[row] = { &"price": i % 2 }
+		(even_rows if i % 2 == 0 else odd_rows).append(row)
+	_table.set_rows(rows)
+	_table.sort_column = &"price"
+	assert_array(_table.get_displayed_rows()).is_equal(even_rows + odd_rows)
+	_table.sort_ascending = false
+	assert_array(_table.get_displayed_rows()).is_equal(odd_rows + even_rows)
+
+
+func test_sort_keys_of_different_types() -> void:
+	_set_rank_column()
+	_table.set_rows(
+		{
+			&"array_10": { &"price": [1, 10] },
+			&"text": { &"price": "cheap" },
+			&"int": { &"price": 3 },
+			&"none": { },
+			&"array_2": { &"price": [1, 2] },
+			&"float": { &"price": 2.5 },
+		},
+	)
+	_table.sort_column = &"price"
+	assert_array(_table.get_displayed_rows()).is_equal(
+		[&"none", &"float", &"int", &"text", &"array_2", &"array_10"],
+	)
+	_table.sort_ascending = false
+	assert_array(_table.get_displayed_rows()).is_equal(
+		[&"array_10", &"array_2", &"text", &"int", &"float", &"none"],
+	)
+
+
+func test_sorting_computes_each_key_once() -> void:
+	var column := _set_rank_column()
+	column.sort_key_count = 0
+	_table.sort_column = &"price"
+	assert_int(column.sort_key_count).is_equal(3)
+
+
 func test_add_and_remove_columns() -> void:
 	_table.set_cell_value(&"sword", &"weight", 3.5)
 	var weight := DataTableColumn.new(&"weight", "Weight")
