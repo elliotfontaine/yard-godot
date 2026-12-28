@@ -126,6 +126,13 @@ func test_set_rows_keeps_the_given_order() -> void:
 	assert_that(_table.get_cell_value(&"sword", &"price")).is_equal(30)
 
 
+func test_get_rows_keeps_the_order_rows_were_added_in() -> void:
+	_table.set_row(&"potion", { &"name": "Big Potion" })
+	_table.remove_row(&"sword")
+	_table.set_row(&"sword", { &"name": "Sword" })
+	assert_array(_table.get_rows()).is_equal([&"potion", &"elixir", &"sword"])
+
+
 func test_set_rows_copies_the_given_rows() -> void:
 	var row := { &"name": "Potion", &"price": 10 }
 	_table.set_rows({ &"potion": row })

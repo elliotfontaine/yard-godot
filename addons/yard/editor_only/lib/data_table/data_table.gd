@@ -259,10 +259,10 @@ static var _text_overrun_behavior := (
 # Show a red overlay on cells, with opacity based on their drawing performance impact.
 var _DEBUG_show_cell_draw_profiling: bool = false
 
-# Row model: key -> cells (the data), and the current display order
+# Row model: key -> cells (the data, in the order rows were added)
 var _rows: Dictionary[StringName, Dictionary] = { }
-var _base_order: Array[StringName] = [] # insertion order, source for filter
-var _order: Array[StringName] = [] # current visible filtered / sorted order
+# Current visible filtered / sorted order
+var _order: Array[StringName] = []
 
 # Active cell and selection. Shift extends the selection from the anchor row.
 var _active_row: StringName = &""
@@ -586,11 +586,8 @@ func get_column_width(column: StringName) -> float:
 ## [Dictionary] and [Resource] are still shared with [param rows].
 func set_rows(rows: Dictionary) -> void:
 	_rows.clear()
-	_base_order.clear()
 	for row_id: Variant in rows:
-		var row := StringName(row_id)
-		_rows[row] = _copy_cells(rows[row_id])
-		_base_order.append(row)
+		_rows[StringName(row_id)] = _copy_cells(rows[row_id])
 	_rebuild_order()
 	_keep_displayed_selection()
 	if _edited_row != &"" and not _rows.has(_edited_row):
@@ -613,7 +610,6 @@ func set_row(row: StringName, cells: Dictionary) -> void:
 		queue_redraw()
 		return
 	_rows[row] = _copy_cells(cells)
-	_base_order.append(row)
 	if _is_row_kept_by_filter(row):
 		var comparator := _get_row_comparator()
 		if comparator.is_valid():
@@ -633,7 +629,6 @@ func remove_row(row: StringName) -> void:
 	if row == _edited_row:
 		_end_edit()
 	_rows.erase(row)
-	_base_order.erase(row)
 	if _order.has(row):
 		_order.erase(row)
 		_is_order_changed = true
@@ -666,7 +661,7 @@ func get_row(row: StringName) -> Dictionary:
 
 ## Returns the IDs of all rows, in the order they were added.
 func get_rows() -> Array[StringName]:
-	return _base_order.duplicate()
+	return _rows.keys()
 
 
 ## Sorts and filters the rows again. Rows don't move when their values change, to stay in place
@@ -1740,7 +1735,7 @@ func _update_navigation() -> void:
 
 
 func _rebuild_order() -> void:
-	var order := _base_order.filter(_is_row_kept_by_filter)
+	var order := _rows.keys().filter(_is_row_kept_by_filter)
 	var comparator := _get_row_comparator()
 	if comparator.is_valid():
 		order.sort_custom(comparator)
