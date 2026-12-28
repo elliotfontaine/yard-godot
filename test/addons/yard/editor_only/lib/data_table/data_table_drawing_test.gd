@@ -108,6 +108,33 @@ func test_text_that_does_not_fit_is_trimmed() -> void:
 	assert_that(drawn.empty).is_equal(Rect2())
 
 
+func test_trimmed_text_shows_in_full_once_its_column_is_wide_enough() -> void:
+	var long_text := TEXT.repeat(10)
+	var drawn := { }
+	var draw_text := func(column: DataTableColumn, rect: Rect2) -> void:
+		drawn.text = column.draw_text(rect, long_text)
+	_column.width = 50.0
+	await _draw_cell(draw_text)
+	assert_float(drawn.text.size.x).is_less(_get_text_width(long_text))
+
+	_column.width = CELL_WIDTH * 2
+	await _draw_cell(draw_text)
+	assert_float(drawn.text.size.x).is_equal_approx(_get_text_width(long_text), 0.01)
+
+
+func test_text_in_another_font_takes_the_width_of_that_font() -> void:
+	var wide_font := FontVariation.new()
+	wide_font.base_font = _table.get_font()
+	wide_font.spacing_glyph = 4
+	var drawn := { }
+	await _draw_cell(
+		func(column: DataTableColumn, rect: Rect2) -> void:
+			drawn.default = column.draw_text(rect, TEXT)
+			drawn.wide = column.draw_text(rect, TEXT, Color.TRANSPARENT, wide_font),
+	)
+	assert_float(drawn.wide.size.x).is_greater(drawn.default.size.x)
+
+
 func test_text_stays_centered_vertically_when_the_font_changes() -> void:
 	var font := FontVariation.new()
 	font.base_font = _table.get_font()

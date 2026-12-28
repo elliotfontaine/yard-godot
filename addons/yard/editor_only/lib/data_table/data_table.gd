@@ -371,6 +371,11 @@ var _cell_canvases: Array[Node2D] = []
 var _icon_canvases: Dictionary[Vector2i, RID] = { }
 var _overlay := Node2D.new()
 
+# Texts shaped by each canvas, by text and font, until the theme changes. A canvas reuses those of
+# its previous draw and forgets those it doesn't draw again.
+var _shaped_texts: Array[Dictionary] = []
+var _previous_shaped_texts: Dictionary = { }
+
 # Theme items resolved by _update_theme_cache().
 var _font_color := Color.WHITE
 var _font_readonly_color := Color.GRAY
@@ -979,6 +984,8 @@ func _update_theme_cache() -> void:
 	_font_size = _get_font_size_item(&"font_size")
 	_header_font_size = _get_font_size_item(&"header_font_size")
 	_baseline_offsets.clear()
+	for shaped_texts in _shaped_texts:
+		shaped_texts.clear()
 	var row_height := _get_constant_item(&"row_height")
 	_row_height = row_height if row_height > 0 else _font_size * 2
 	_update_header_height()
@@ -1200,6 +1207,7 @@ func _update_cell_canvases() -> void:
 				RenderingServer.free_rid(_icon_canvases[key])
 				_icon_canvases.erase(key)
 		var canvas: Node2D = _cell_canvases.pop_back()
+		_shaped_texts.pop_back()
 		# Out of the tree, queue_free() goes to a tree that may never process it.
 		if canvas.is_inside_tree():
 			canvas.queue_free()
@@ -1211,6 +1219,7 @@ func _update_cell_canvases() -> void:
 		canvas.draw.connect(_draw_column_cells.bind(_cell_canvases.size()))
 		_cells_layer.add_child(canvas)
 		_cell_canvases.append(canvas)
+		_shaped_texts.append({ })
 
 
 func _update_column_widths() -> void:
@@ -1464,6 +1473,7 @@ func _draw_column_cells(col_idx: int) -> void:
 	RenderingServer.canvas_item_set_clip(canvas.get_canvas_item(), true)
 	RenderingServer.canvas_item_set_custom_rect(canvas.get_canvas_item(), true, visible_rect)
 	if not visible_rect.has_area():
+		_shaped_texts[col_idx].clear()
 		return
 
 	var column := _columns[col_idx]
@@ -1471,6 +1481,8 @@ func _draw_column_cells(col_idx: int) -> void:
 	var visible_rows := _get_visible_row_range()
 	_drawn_column = column
 	_drawn_column_idx = col_idx
+	_previous_shaped_texts = _shaped_texts[col_idx]
+	_shaped_texts[col_idx] = { }
 	for row_idx in range(visible_rows.x, visible_rows.y):
 		var row := _order[row_idx]
 		var cell_rect := Rect2(column_x, _get_row_y(row_idx), _column_widths[col_idx], _row_height)
@@ -1485,6 +1497,7 @@ func _draw_column_cells(col_idx: int) -> void:
 				canvas.draw_style_box(active_style, cell_rect)
 	_drawn_column = null
 	_drawn_column_idx = -1
+	_previous_shaped_texts = { }
 
 
 func _dispatch_cell_draw(
@@ -1527,10 +1540,9 @@ func _draw_cell_text(
 		return Rect2()
 	if not text_font:
 		text_font = _font
-	var line := TextLine.new()
 	var area := _get_cell_content_area(rect)
 	var ellipsis_width := text_font \
-			.get_string_size(line.ellipsis_char, HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size) \
+			.get_string_size("…", HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size) \
 			.x
 	if text.is_empty() or area.size.x < ellipsis_width:
 		return Rect2()
@@ -1545,10 +1557,19 @@ func _draw_cell_text(
 	var alignment := (
 		column.alignment if text_alignment == -1 else text_alignment as HorizontalAlignment
 	)
-	line.add_string(text, text_font, _font_size)
-	line.width = area.size.x
+	var key := [text, text_font]
+	var line: TextLine = _shaped_texts[_drawn_column_idx].get(key)
+	if not line:
+		line = _previous_shaped_texts.get(key)
+		if not line:
+			line = TextLine.new()
+			line.add_string(text, text_font, _font_size)
+			line.text_overrun_behavior = _text_overrun_behavior
+		_shaped_texts[_drawn_column_idx][key] = line
+	# Setting the width trims the text again, even to the same width.
+	if line.width != area.size.x:
+		line.width = area.size.x
 	line.alignment = alignment
-	line.text_overrun_behavior = _text_overrun_behavior
 	var baseline_y := _get_text_baseline_y(text_font, _font_size, area.position.y, area.size.y)
 	var top_y := baseline_y - line.get_line_ascent()
 	var canvas := _cell_canvases[_drawn_column_idx]
