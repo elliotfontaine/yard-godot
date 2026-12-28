@@ -716,20 +716,7 @@ func _reload_root_view() -> void:
 	var rows: Dictionary[StringName, Dictionary] = { }
 	for uid in current_registry.get_all_uids():
 		var string_id: StringName = current_registry.get_string_id(uid)
-		var entry_data: Dictionary[StringName, Variant] = { }
-		entry_data.set(STRINGID_COLUMN, string_id)
-		if RegistryIO.is_uid_valid(uid):
-			entry_data.set(UID_COLUMN, uid)
-			entry_data.merge(
-				get_resource_row_data(
-					current_registry.load_entry(uid),
-					_root_properties_column_info,
-				)
-			)
-		else:
-			entry_data.set(UID_COLUMN, INVALID_UID)
-			entry_data.merge(get_resource_row_data(null, _root_properties_column_info))
-		rows[string_id] = entry_data
+		rows[string_id] = _get_row(string_id)
 
 	var columns := _build_columns(_root_properties_column_info, true)
 	for column in columns:
@@ -771,11 +758,7 @@ func _reload_subresource_view() -> void:
 
 	var rows: Dictionary[StringName, Dictionary] = { }
 	for row_id: StringName in _subresource_rows:
-		var row_data: Dictionary = _subresource_rows[row_id]
-		var entry_data: Dictionary[StringName, Variant] = { }
-		entry_data.set(STRINGID_COLUMN, row_data[&"display_id"])
-		entry_data.merge(get_resource_row_data(row_data[&"resource"], frame.columns_info))
-		rows[row_id] = entry_data
+		rows[row_id] = _get_row(row_id)
 
 	var columns := _build_columns(frame.columns_info, false)
 	for column in columns:
@@ -791,6 +774,47 @@ func _reload_subresource_view() -> void:
 
 	if table_had_focus:
 		data_table.grab_focus()
+
+
+func _get_row(row_id: StringName) -> Dictionary[StringName, Variant]:
+	var row: Dictionary[StringName, Variant] = { }
+	if is_in_subresource_view():
+		var row_data: Dictionary = _subresource_rows[row_id]
+		row.set(STRINGID_COLUMN, row_data[&"display_id"])
+		row.merge(get_resource_row_data(row_data[&"resource"], properties_column_info))
+		return row
+
+	var uid := current_registry.get_uid(row_id)
+	row.set(STRINGID_COLUMN, row_id)
+	if RegistryIO.is_uid_valid(uid):
+		row.set(UID_COLUMN, uid)
+		row.merge(get_resource_row_data(current_registry.load_entry(uid), properties_column_info))
+	else:
+		row.set(UID_COLUMN, INVALID_UID)
+	return row
+
+
+func _get_rows_of(res: Resource) -> Array[StringName]:
+	var rows: Array[StringName] = []
+	if not current_registry or not res:
+		return rows
+	if is_in_subresource_view():
+		# A subresource may have a row for each place that holds it.
+		for row_id: StringName in _subresource_rows:
+			if _subresource_rows[row_id].get(&"resource") == res:
+				rows.append(row_id)
+	else:
+		var uid := Compat.path_to_uid(res.resource_path)
+		if uid.begins_with("uid://") and current_registry.has_uid(uid):
+			rows.append(current_registry.get_string_id(uid))
+	return rows
+
+
+# Unlike reload_view(), doesn't load the other entries. The rows stay in place until the table
+# sorts or filters again.
+func _update_rows_of(res: Resource) -> void:
+	for row_id: StringName in _get_rows_of(res):
+		data_table.set_row(row_id, _get_row(row_id))
 
 
 ## Walks the whole subresource stack from the root registry entries down to the deepest
@@ -939,7 +963,7 @@ func _add_breadcrumb_crumb(label: String, depth: int, is_current: bool) -> void:
 
 
 ## Sets a property of the resource shown in [param row_id], as an undo-able action.
-## Returns [code]true[/code] if the action was committed: it has then refreshed the view itself.
+## Returns [code]true[/code] if the action was committed: it has then updated the rows itself.
 func _apply_property_edit(
 	row_id: StringName,
 	property: StringName,
@@ -995,9 +1019,9 @@ func _apply_property_edit(
 		# files. The action also keeps file_resource loaded until it is saved.
 		undo_redo.add_do_method(EditorInterface, &"set_object_edited", file_resource, true)
 		undo_redo.add_undo_method(EditorInterface, &"set_object_edited", file_resource, true)
-	# The table shows a copy of the values (DataTable._rows): refresh it on redo as well as undo.
-	undo_redo.add_do_method(self, &"reload_view")
-	undo_redo.add_undo_method(self, &"reload_view")
+	# The table shows a copy of the values (DataTable._rows): update it on redo as well as undo.
+	undo_redo.add_do_method(self, &"_update_rows_of", res)
+	undo_redo.add_undo_method(self, &"_update_rows_of", res)
 	undo_redo.commit_action()
 	return true
 
@@ -1085,13 +1109,14 @@ func _update_subresource_menu_item(menu: PopupMenu, col: StringName) -> void:
 func _delete_selected_entries() -> void:
 	for string_id: StringName in data_table.get_selected_rows():
 		var uid := current_registry.get_uid(string_id)
-		if RegistryIO.erase_entry(current_registry, uid) != OK:
+		if RegistryIO.erase_entry(current_registry, uid) == OK:
+			data_table.remove_row(string_id)
+		else:
 			YardLogger.error(
 				"Failed to remove %s from %s." % [uid, current_registry.resource_path.get_file()],
 			)
 
 	data_table.set_active_cell(&"", &"")
-	reload_view()
 	registry_changed.emit()
 
 
@@ -1235,22 +1260,15 @@ func _on_column_resized(column: StringName, new_width: float) -> void:
 	current_cache_data.save()
 
 
-func _on_inspector_property_edited(_property: StringName) -> void:
-	var object := EditorInterface.get_inspector().get_edited_object()
-	if object is not Resource or not current_registry:
+func _on_inspector_property_edited(property: StringName) -> void:
+	var res := EditorInterface.get_inspector().get_edited_object() as Resource
+	if _get_rows_of(res).is_empty():
 		return
-
-	var res: Resource = object
-	if is_in_subresource_view():
-		for row_data: Dictionary in _subresource_rows.values():
-			if row_data.get(&"resource") == res:
-				reload_view()
-				return
-		return
+	if property == &"script":
+		# The properties of the resource, and so the columns, may have changed.
+		reload_view()
 	else:
-		var uid := Compat.path_to_uid(res.resource_path)
-		if uid.begins_with("uid://") and current_registry.has_uid(uid):
-			reload_view()
+		_update_rows_of(res)
 
 
 func _on_project_settings_changed() -> void:

@@ -10,6 +10,7 @@ extends GdUnitTestSuite
 const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const RegistryTableView := Namespace.RegistryTableView
+const RegistryIO := Namespace.RegistryIO
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
 
 const REQUIRES_EDITOR := "Requires the editor: run test/tools/run_tests_in_editor.gd"
@@ -35,6 +36,7 @@ func after_test() -> void:
 	# Leaving the registry saves its view state.
 	_view.current_registry = null
 	RegistryCacheData.erase(_shop)
+	clean_temp_dir()
 
 
 @warning_ignore("unused_parameter")
@@ -91,6 +93,62 @@ func test_editing_a_cell_sets_the_property_and_can_be_undone(
 	undo_redo.get_history_undo_redo(undo_redo.get_object_history_id(sword)).undo()
 	assert_int(sword.get(&"price")).is_equal(30)
 	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(30)
+
+
+@warning_ignore("unused_parameter")
+func test_editing_a_cell_updates_only_its_row(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var sword: Resource = load(Fixtures.SWORD_UID)
+	# A price that the potion doesn't have: reloading the view would show its own again.
+	_view.data_table.set_cell_value(&"potion", &"price", 99)
+	_view.data_table.cell_edited.emit(&"sword", &"price", 30, 45)
+	assert_that(_view.data_table.get_cell_value(&"potion", &"price")).is_equal(99)
+
+	var undo_redo := EditorInterface.get_editor_undo_redo()
+	undo_redo.get_history_undo_redo(undo_redo.get_object_history_id(sword)).undo()
+	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(30)
+	assert_that(_view.data_table.get_cell_value(&"potion", &"price")).is_equal(99)
+
+
+@warning_ignore("unused_parameter")
+func test_editing_an_entry_in_the_inspector_updates_only_its_row(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var sword: Resource = load(Fixtures.SWORD_UID)
+	EditorInterface.inspect_object(sword)
+	_view.data_table.set_cell_value(&"potion", &"price", 99)
+	sword.set(&"price", 45)
+	# What the inspector reports once the user has edited the property.
+	_view._on_inspector_property_edited(&"price")
+	sword.set(&"price", 30)
+	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(45)
+	assert_that(_view.data_table.get_cell_value(&"potion", &"price")).is_equal(99)
+
+
+@warning_ignore("unused_parameter")
+func test_deleting_entries_removes_only_their_rows(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	# RegistryIO saves the registry on every change.
+	var registry := Fixtures.new_registry(
+		create_temp_dir("registry_table_view").path_join("registry.tres"),
+	)
+	for uid: StringName in [Fixtures.POTION_UID, Fixtures.ELIXIR_UID, Fixtures.SWORD_UID]:
+		RegistryIO.add_entry(registry, uid)
+	_view.current_registry = registry
+	_view.data_table.set_cell_value(&"elixir", &"price", 99)
+	_view.data_table.set_selected_rows([&"potion", &"sword"])
+	_view.delete_entries_confirmation_dialog.confirmed.emit()
+	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir"])
+	assert_that(_view.data_table.get_cell_value(&"elixir", &"price")).is_equal(99)
+	assert_array(registry.get_all_uids()).is_equal([Fixtures.ELIXIR_UID])
+
+	_view.current_registry = null
+	RegistryCacheData.erase(registry)
 
 
 @warning_ignore("unused_parameter")
