@@ -199,12 +199,14 @@ static var _text_overrun_behavior := (
 	set(value):
 		if value != sort_column:
 			sort_column = value
+			_is_sorted_order_outdated = true
 			_update_navigation()
 ## If [code]true[/code], rows are sorted in ascending order.
 @export var sort_ascending: bool = true:
 	set(value):
 		if value != sort_ascending:
 			sort_ascending = value
+			_is_sorted_order_outdated = true
 			_update_navigation()
 ## ID of the column that [member filter_text] is searched in. If empty, all rows are displayed. The
 ## filter is cleared when its column is removed.
@@ -261,6 +263,9 @@ var _DEBUG_show_cell_draw_profiling: bool = false
 
 # Row model: key -> cells (the data, in the order rows were added)
 var _rows: Dictionary[StringName, Dictionary] = { }
+# All rows, sorted. Always outdated while no column sorts the rows.
+var _sorted_order: Array[StringName] = []
+var _is_sorted_order_outdated := true
 # Current visible filtered / sorted order
 var _order: Array[StringName] = []
 
@@ -586,6 +591,7 @@ func get_column_width(column: StringName) -> float:
 ## [Dictionary] and [Resource] are still shared with [param rows].
 func set_rows(rows: Dictionary) -> void:
 	_rows.clear()
+	_is_sorted_order_outdated = true
 	for row_id: Variant in rows:
 		_rows[StringName(row_id)] = _copy_cells(rows[row_id])
 	_rebuild_order()
@@ -607,11 +613,14 @@ func set_rows(rows: Dictionary) -> void:
 func set_row(row: StringName, cells: Dictionary) -> void:
 	if _rows.has(row):
 		_rows[row] = _copy_cells(cells)
+		_is_sorted_order_outdated = true
 		queue_redraw()
 		return
 	_rows[row] = _copy_cells(cells)
+	var comparator := _get_row_comparator()
+	if not _is_sorted_order_outdated:
+		_sorted_order.insert(_sorted_order.bsearch_custom(row, comparator, false), row)
 	if _is_row_kept_by_filter(row):
-		var comparator := _get_row_comparator()
 		if comparator.is_valid():
 			_order.insert(_order.bsearch_custom(row, comparator, false), row)
 		else:
@@ -629,6 +638,7 @@ func remove_row(row: StringName) -> void:
 	if row == _edited_row:
 		_end_edit()
 	_rows.erase(row)
+	_sorted_order.erase(row)
 	if _order.has(row):
 		_order.erase(row)
 		_is_order_changed = true
@@ -667,11 +677,8 @@ func get_rows() -> Array[StringName]:
 ## Sorts and filters the rows again. Rows don't move when their values change, to stay in place
 ## while the user edits them. Call this method to update their position.
 func update_displayed_rows() -> void:
-	_rebuild_order()
-	_keep_displayed_selection()
-	_update_content_size()
-	queue_redraw()
-	_emit_state_signals()
+	_is_sorted_order_outdated = true
+	_update_displayed_rows()
 
 
 ## Returns [code]true[/code] if the row has a value for that column, even [code]null[/code].
@@ -691,6 +698,8 @@ func set_cell_value(row: StringName, column: StringName, value: Variant) -> void
 	if not _rows.has(row):
 		return
 	_rows[row][column] = value
+	if column == sort_column:
+		_is_sorted_order_outdated = true
 	queue_redraw()
 
 
@@ -1166,6 +1175,8 @@ func _update_columns() -> void:
 		_active_column = &""
 	if _edited_column != &"" and not _column_index_by_id.has(_edited_column):
 		_end_edit()
+	# The sort column, or how it sorts, may have changed.
+	_is_sorted_order_outdated = true
 	_update_cell_canvases()
 	_update_column_widths()
 
@@ -1731,14 +1742,29 @@ func _set_navigation(
 
 func _update_navigation() -> void:
 	if not _is_navigation_batched:
-		update_displayed_rows()
+		_update_displayed_rows()
+
+
+func _update_displayed_rows() -> void:
+	_rebuild_order()
+	_keep_displayed_selection()
+	_update_content_size()
+	queue_redraw()
+	_emit_state_signals()
 
 
 func _rebuild_order() -> void:
-	var order := _rows.keys().filter(_is_row_kept_by_filter)
+	var rows: Array[StringName]
 	var comparator := _get_row_comparator()
 	if comparator.is_valid():
-		order.sort_custom(comparator)
+		if _is_sorted_order_outdated:
+			_sorted_order = _rows.keys()
+			_sorted_order.sort_custom(comparator)
+			_is_sorted_order_outdated = false
+		rows = _sorted_order
+	else:
+		rows = _rows.keys()
+	var order := rows.filter(_is_row_kept_by_filter)
 	if order != _order:
 		if _edited_row != &"" and order.find(_edited_row) != _order.find(_edited_row):
 			_end_edit()

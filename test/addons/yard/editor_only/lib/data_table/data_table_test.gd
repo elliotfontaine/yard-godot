@@ -28,6 +28,18 @@ class LengthColumn extends DataTableColumn:
 		return "%s: %s" % [row, value]
 
 
+## Sorts its cells by their rank in [member ranks], or else by their value. Counts the sort keys it
+## gives.
+class RankColumn extends DataTableColumn:
+	var ranks: Dictionary = { }
+	var sort_key_count := 0
+
+
+	func _get_sort_key(value: Variant) -> Variant:
+		sort_key_count += 1
+		return ranks.get(value, value)
+
+
 ## Counts the updates of its cache.
 class CacheColumn extends DataTableColumn:
 	var cache_updates := 0
@@ -199,6 +211,19 @@ func test_sorting_by_a_numeric_column() -> void:
 func test_sorting_by_a_text_column() -> void:
 	_table.sort_column = &"name"
 	assert_array(_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
+
+
+func test_changing_the_sort_column_sorts_again() -> void:
+	_table.set_rows(
+		{
+			&"bow": { &"name": "Bow", &"price": 20 },
+			&"axe": { &"name": "Axe", &"price": 30 },
+		},
+	)
+	_table.sort_column = &"price"
+	assert_array(_table.get_displayed_rows()).is_equal([&"bow", &"axe"])
+	_table.sort_column = &"name"
+	assert_array(_table.get_displayed_rows()).is_equal([&"axe", &"bow"])
 
 
 func test_sorting_by_an_unknown_column_keeps_the_order() -> void:
@@ -423,6 +448,57 @@ func test_filtering_keeps_the_sort() -> void:
 	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion"])
 	_table.filter_text = ""
 	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion", &"elixir"])
+
+
+func test_changing_the_filter_does_not_sort_again() -> void:
+	var column := _set_rank_column()
+	_table.sort_column = &"price"
+	_table.filter_column = &"name"
+	column.sort_key_count = 0
+	_table.filter_text = "o"
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword"])
+	_table.filter_text = ""
+	assert_array(_table.get_displayed_rows()).is_equal([&"elixir", &"potion", &"sword"])
+	assert_int(column.sort_key_count).is_zero()
+
+
+func test_changing_the_filter_sorts_again_after_a_sorted_value_changes() -> void:
+	_table.sort_column = &"price"
+	_table.filter_column = &"name"
+	_table.set_cell_value(&"elixir", &"price", 50)
+	_table.filter_text = "i"
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"elixir"])
+	_table.set_row(&"potion", { &"name": "Potion", &"price": 60 })
+	_table.filter_text = ""
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"elixir", &"potion"])
+
+
+func test_changing_the_filter_keeps_the_added_and_removed_rows() -> void:
+	_table.sort_column = &"price"
+	_table.filter_column = &"name"
+	_table.filter_text = "o"
+	_table.set_row(&"bow", { &"name": "Bow", &"price": 20 })
+	_table.set_row(&"club", { &"name": "Club", &"price": 1 })
+	_table.remove_row(&"potion")
+	_table.filter_text = ""
+	assert_array(_table.get_displayed_rows()).is_equal([&"club", &"elixir", &"bow", &"sword"])
+
+
+func test_changing_the_filter_sorts_again_after_the_sort_column_is_replaced() -> void:
+	_table.sort_column = &"name"
+	_table.filter_column = &"price"
+	_table.remove_column(&"name")
+	_table.add_column(LengthColumn.new(&"name", "Name"))
+	_table.filter_text = "0"
+	assert_array(_table.get_displayed_rows()).is_equal([&"sword", &"potion"])
+
+
+func test_updating_the_displayed_rows_sorts_again() -> void:
+	var column := _set_rank_column()
+	_table.sort_column = &"price"
+	column.ranks = { 5: 100 }
+	_table.update_displayed_rows()
+	assert_array(_table.get_displayed_rows()).is_equal([&"potion", &"sword", &"elixir"])
 
 
 func test_set_rows_keeps_the_selection_of_remaining_rows() -> void:
@@ -672,6 +748,13 @@ func test_clicks_on_headers_and_empty_space() -> void:
 
 
 ## Records the signals that report a change of state or a click, with their arguments.
+func _set_rank_column() -> RankColumn:
+	var column := RankColumn.new(&"price", "Price")
+	_table.remove_column(&"price")
+	_table.add_column(column)
+	return column
+
+
 func _record_state_signals(events: Array[Array]) -> void:
 	_table.active_cell_changed.connect(
 		func(row: StringName, column: StringName) -> void:
