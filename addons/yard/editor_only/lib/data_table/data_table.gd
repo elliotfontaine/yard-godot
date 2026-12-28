@@ -397,6 +397,9 @@ var _active_cell_style: StyleBox
 var _active_cell_unfocused_style: StyleBox
 var _missing_cell_style: StyleBox
 
+# What _get_text_baseline_y() measures, by font and font size, until the theme changes.
+var _baseline_offsets: Dictionary[Array, float] = { }
+
 
 func _init() -> void:
 	add_child(_cells_layer, false, INTERNAL_MODE_FRONT)
@@ -975,6 +978,7 @@ func _update_theme_cache() -> void:
 	_header_font = _get_font_item(&"header_font")
 	_font_size = _get_font_size_item(&"font_size")
 	_header_font_size = _get_font_size_item(&"header_font_size")
+	_baseline_offsets.clear()
 	var row_height := _get_constant_item(&"row_height")
 	_row_height = row_height if row_height > 0 else _font_size * 2
 	_update_header_height()
@@ -1616,17 +1620,20 @@ func _get_icon_canvas(filter: CanvasItem.TextureFilter) -> RID:
 
 
 # Measured on a reference text, so that all texts get the same baseline.
-static func _get_text_baseline_y(
+func _get_text_baseline_y(
 	text_font: Font,
 	text_font_size: int,
 	rect_y: float,
 	rect_height: float,
 ) -> float:
-	var reference_line := TextLine.new()
-	reference_line.add_string("x", text_font, text_font_size)
-	var ascent := reference_line.get_line_ascent()
-	var descent := reference_line.get_line_descent()
-	return rect_y + (rect_height + ascent - descent) / 2.0
+	var key := [text_font, text_font_size]
+	if not _baseline_offsets.has(key):
+		var reference_line := TextLine.new()
+		reference_line.add_string("x", text_font, text_font_size)
+		var ascent := reference_line.get_line_ascent()
+		var descent := reference_line.get_line_descent()
+		_baseline_offsets[key] = ascent - descent
+	return rect_y + (rect_height + _baseline_offsets[key]) / 2.0
 
 
 func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:

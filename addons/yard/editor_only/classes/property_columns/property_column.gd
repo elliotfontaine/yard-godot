@@ -11,6 +11,8 @@ extends "res://addons/yard/editor_only/lib/data_table/data_table_column.gd"
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 
+static var _baseline_offsets: Dictionary[Array, float] = { }
+
 var type: Variant.Type
 var property_hint: PropertyHint
 var hint_string: String
@@ -113,11 +115,14 @@ static func get_text_baseline_y(
 	cell_y: float,
 	cell_height: float,
 ) -> float:
-	var reference_line := TextLine.new()
-	reference_line.add_string("x", font, font_size)
-	var ascent := reference_line.get_line_ascent()
-	var descent := reference_line.get_line_descent()
-	return cell_y + (cell_height + ascent - descent) / 2.0
+	var key := [font.get_instance_id(), font_size]
+	if not _baseline_offsets.has(key):
+		var reference_line := TextLine.new()
+		reference_line.add_string("x", font, font_size)
+		var ascent := reference_line.get_line_ascent()
+		var descent := reference_line.get_line_descent()
+		_baseline_offsets[key] = ascent - descent
+	return cell_y + (cell_height + _baseline_offsets[key]) / 2.0
 
 
 ## Returns a LineEdit that edits a cell as text, starting with [param text]. Submitting the text,

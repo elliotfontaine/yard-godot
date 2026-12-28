@@ -108,6 +108,22 @@ func test_text_that_does_not_fit_is_trimmed() -> void:
 	assert_that(drawn.empty).is_equal(Rect2())
 
 
+func test_text_stays_centered_vertically_when_the_font_changes() -> void:
+	var font := FontVariation.new()
+	font.base_font = _table.get_font()
+	_table.add_theme_font_override(&"font", font)
+	var drawn := { }
+	var draw_text := func(column: DataTableColumn, rect: Rect2) -> void:
+		drawn.cell = rect
+		drawn.text = column.draw_text(rect, TEXT)
+	await _draw_cell(draw_text)
+	assert_float(drawn.text.get_center().y).is_equal_approx(drawn.cell.get_center().y, 0.01)
+
+	font.spacing_top = 10
+	await _draw_cell(draw_text)
+	assert_float(drawn.text.get_center().y).is_equal_approx(drawn.cell.get_center().y, 0.01)
+
+
 func test_icon_is_scaled_to_fit_within_the_margins() -> void:
 	var texture := ImageTexture.create_from_image(Image.create(16, 8, false, Image.FORMAT_RGBA8))
 	var drawn := { }
