@@ -959,7 +959,7 @@ func _on_columns_menu_id_pressed(id: int) -> void:
 			var cache := registry_table_view.current_cache_data
 			cache.parent_props_first = checked
 			cache.save()
-			registry_table_view.update_view()
+			registry_table_view.reload_view()
 		_:
 			var identifier: StringName = popup.get_item_metadata(item_idx)
 			registry_table_view.set_column_disabled(identifier, not checked)
@@ -986,7 +986,7 @@ func _on_file_dialog_action(path: String) -> void:
 
 func _on_refresh_view_button_pressed() -> void:
 	if registry_table_view.current_registry:
-		registry_table_view.update_view()
+		registry_table_view.reload_view()
 
 
 func _on_reindex_button_pressed() -> void:
@@ -1011,7 +1011,7 @@ func _on_rescan_button_pressed() -> void:
 	rescan_button.text = rescan_text
 	rescan_button.disabled = false
 
-	registry_table_view.update_view()
+	registry_table_view.reload_view()
 	_update_registries_itemlist()
 
 	var toaster := EditorInterface.get_editor_toaster()

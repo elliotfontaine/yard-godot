@@ -72,7 +72,7 @@ var current_registry: Registry:
 		if is_another:
 			_restore_view_state()
 		else:
-			update_view()
+			reload_view()
 
 ## Path of expanded subresource properties. Empty means we're viewing the root registry.
 var _subresource_stack: Array[SubresourceFrame] = []
@@ -233,11 +233,12 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 					n_added += int(status == OK)
 
 	YardLogger.info("Added %s new Resources to the registry." % n_added)
-	update_view()
+	reload_view()
 	registry_changed.emit()
 
 
-func update_view() -> void:
+## Loads every entry of the registry again, then rebuilds the columns and the rows of the table.
+func reload_view() -> void:
 	if not current_registry:
 		footer.toggle_add_entry_fields(false)
 		subresource_bar.visible = false
@@ -246,9 +247,9 @@ func update_view() -> void:
 		return
 
 	if is_in_subresource_view():
-		_update_subresource_view()
+		_reload_subresource_view()
 	else:
-		_update_root_view()
+		_reload_root_view()
 
 
 func is_in_subresource_view() -> bool:
@@ -325,7 +326,7 @@ func set_column_frozen(column_id: StringName, frozen: bool) -> void:
 
 func set_column_disabled(column_id: StringName, disabled: bool) -> void:
 	_set_column_flag(current_cache_data.disabled_columns, column_id, disabled)
-	update_view()
+	reload_view()
 
 
 func set_columns_data(resources: Array[Resource]) -> void:
@@ -638,7 +639,7 @@ func _set_table_navigation(state: ViewState) -> void:
 	data_table.filter_text = state.filter_text
 	data_table.sort_column = state.sort_column
 	data_table.sort_ascending = state.sort_ascending
-	update_view()
+	reload_view()
 
 
 func _capture_view_state() -> ViewState:
@@ -667,7 +668,7 @@ func _restore_view_state() -> void:
 	_subresource_stack.clear()
 	if not current_cache_data:
 		_set_table_navigation(ViewState.new())
-		update_view()
+		reload_view()
 		return
 
 	## Reopens the saved subresource path as far as its properties still hold subresources.
@@ -682,7 +683,7 @@ func _restore_view_state() -> void:
 			frame.property = property
 			_subresource_stack.append(frame)
 			if _subresource_stack.size() < saved_path.size():
-				update_view()
+				reload_view()
 		if _subresource_stack.size() < saved_path.size():
 			current_cache_data.subresource_path = _get_subresource_path()
 			current_cache_data.subresource_view = ViewState.new()
@@ -700,7 +701,7 @@ func _get_subresource_path() -> Array[StringName]:
 	return path
 
 
-func _update_root_view() -> void:
+func _reload_root_view() -> void:
 	subresource_bar.visible = false
 	footer.toggle_add_entry_fields(true)
 
@@ -750,7 +751,7 @@ func _update_root_view() -> void:
 		data_table.grab_focus()
 
 
-func _update_subresource_view() -> void:
+func _reload_subresource_view() -> void:
 	subresource_bar.visible = true
 	footer.toggle_add_entry_fields(false)
 
@@ -995,8 +996,8 @@ func _apply_property_edit(
 		undo_redo.add_do_method(EditorInterface, &"set_object_edited", file_resource, true)
 		undo_redo.add_undo_method(EditorInterface, &"set_object_edited", file_resource, true)
 	# The table shows a copy of the values (DataTable._rows): refresh it on redo as well as undo.
-	undo_redo.add_do_method(self, &"update_view")
-	undo_redo.add_undo_method(self, &"update_view")
+	undo_redo.add_do_method(self, &"reload_view")
+	undo_redo.add_undo_method(self, &"reload_view")
 	undo_redo.commit_action()
 	return true
 
@@ -1045,7 +1046,7 @@ func _add_entry_from_picker(res: Resource, string_id: String, target_dir: String
 			if res_is_file:
 				footer.clear_resource_picker()
 			footer.clear_string_id_line_edit()
-			update_view()
+			reload_view()
 			registry_changed.emit()
 		ERR_ALREADY_EXISTS:
 			YardLogger.error("An entry with the same UID already exists in the registry.")
@@ -1090,7 +1091,7 @@ func _delete_selected_entries() -> void:
 			)
 
 	data_table.set_active_cell(&"", &"")
-	update_view()
+	reload_view()
 	registry_changed.emit()
 
 
@@ -1101,7 +1102,7 @@ func _duplicate_selected_entries() -> void:
 			YardLogger.error(
 				"Failed to duplicate %s in %s." % [uid, current_registry.resource_path.get_file()],
 			)
-	update_view()
+	reload_view()
 	registry_changed.emit()
 
 
@@ -1202,7 +1203,7 @@ func _on_cell_edited(
 			YardLogger.warn(
 				"String ID is read-only in sub-resource view. Go back to the main view to rename entries."
 			)
-			update_view()
+			reload_view()
 		elif not _apply_property_edit(row_id, column, old_value, new_value):
 			# The table already shows new_value: put the previous one back.
 			data_table.set_cell_value(row_id, column, old_value)
@@ -1219,7 +1220,7 @@ func _on_cell_edited(
 	elif column == UID_COLUMN and new_value:
 		var uid := current_registry.get_uid(row_id)
 		RegistryIO.change_entry_uid(current_registry, uid, new_value)
-	update_view()
+	reload_view()
 
 
 func _on_column_resized(column: StringName, new_width: float) -> void:
@@ -1243,13 +1244,13 @@ func _on_inspector_property_edited(_property: StringName) -> void:
 	if is_in_subresource_view():
 		for row_data: Dictionary in _subresource_rows.values():
 			if row_data.get(&"resource") == res:
-				update_view()
+				reload_view()
 				return
 		return
 	else:
 		var uid := Compat.path_to_uid(res.resource_path)
 		if uid.begins_with("uid://") and current_registry.has_uid(uid):
-			update_view()
+			reload_view()
 
 
 func _on_project_settings_changed() -> void:
@@ -1257,7 +1258,7 @@ func _on_project_settings_changed() -> void:
 	if priority == _resource_label_priority:
 		return
 	_resource_label_priority = priority
-	update_view()
+	reload_view()
 
 
 func _on_editor_settings_changed() -> void:

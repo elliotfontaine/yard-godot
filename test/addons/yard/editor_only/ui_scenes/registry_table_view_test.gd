@@ -102,7 +102,7 @@ func test_reopening_a_registry_restores_its_sort_and_filter(
 	_view.data_table.filter_text = "consumable"
 	_view.data_table.sort_column = &"price"
 	_view.data_table.sort_ascending = false
-	_view.update_view()
+	_view.reload_view()
 	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"elixir", &"potion"])
 
 	_view.current_registry = null
