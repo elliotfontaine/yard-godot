@@ -17,8 +17,14 @@ extends Resource
 ## class_name GaugeColumn
 ## extends DataTableColumn
 ##
-## @export var max_value: float = 100.0
-## @export var fill_color: Color = Color.SEA_GREEN
+## @export var max_value: float = 100.0:
+##     set(value):
+##         max_value = value
+##         emit_changed()
+## @export var fill_color: Color = Color.SEA_GREEN:
+##     set(value):
+##         fill_color = value
+##         emit_changed()
 ##
 ##
 ## func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
@@ -39,6 +45,10 @@ extends Resource
 ##         commit_edit(new_value)
 ##     return true
 ## [/codeblock]
+## [b]Note:[/b] The table updates when a column emits [signal Resource.changed]. The properties of
+## this class emit it when they are set, and the setters of the properties a script adds should call
+## [method Resource.emit_changed] too, as in the example above.
+## [br][br]
 ## [b]Note:[/b] A column can only be in one [DataTable] at a time: adding it to a second table fails
 ## with an error. To reuse a column, add a copy made with [method Resource.duplicate].
 ## [br][br]
@@ -48,29 +58,59 @@ extends Resource
 const DataTable := preload("./data_table.gd")
 
 ## Unique ID of the column in its table, and key of its values in the rows.
-@export var id: StringName = &""
+@export var id: StringName = &"":
+	set(value):
+		id = value
+		emit_changed()
 ## Text of the header. If empty, uses [member id], capitalized.
-@export var title: String = ""
+@export var title: String = "":
+	set(value):
+		title = value
+		emit_changed()
 ## Horizontal alignment of the text in the cells.
-@export var alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT
+@export var alignment: HorizontalAlignment = HORIZONTAL_ALIGNMENT_LEFT:
+	set(value):
+		alignment = value
+		emit_changed()
 ## If [code]false[/code], the column is hidden.
-@export var visible: bool = true
+@export var visible: bool = true:
+	set(value):
+		visible = value
+		emit_changed()
 ## If [code]true[/code], the column is displayed before the others and doesn't scroll horizontally.
-@export var frozen: bool = false
+@export var frozen: bool = false:
+	set(value):
+		frozen = value
+		emit_changed()
 ## If [code]true[/code], the user can't edit the cells, and [method draw_text] uses
 ## [method DataTable.get_font_readonly_color]. See also [method _is_cell_editable].
-@export var read_only: bool = false
+@export var read_only: bool = false:
+	set(value):
+		read_only = value
+		emit_changed()
 
 @export_group("Size")
 ## Width of the column, in pixels. If [code]0[/code], fits the header. Updated when the user resizes
-## the column.
-@export var width: float = 0.0
+## the column, without emitting [signal Resource.changed]: see [signal DataTable.column_resized].
+@export var width: float = 0.0:
+	set(value):
+		width = value
+		emit_changed()
 ## Minimum width of the column, in pixels.
-@export var min_width: float = 50.0
+@export var min_width: float = 50.0:
+	set(value):
+		min_width = value
+		emit_changed()
 ## If [code]true[/code], the column grows to fill the space left in the table.
-@export var expand: bool = false
+@export var expand: bool = false:
+	set(value):
+		expand = value
+		emit_changed()
 ## Share of the space left that the column takes, relative to the other expanded columns.
-@export var expand_ratio: float = 1.0
+@export var expand_ratio: float = 1.0:
+	set(value):
+		expand_ratio = value
+		emit_changed()
 
 var _table_id := 0
 

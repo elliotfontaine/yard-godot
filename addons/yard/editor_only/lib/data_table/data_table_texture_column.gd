@@ -16,7 +16,10 @@ extends "./data_table_column.gd"
 
 ## Filter used to draw the textures. By default, uses the [member CanvasItem.texture_filter] of the
 ## table. For pixel art, use [constant CanvasItem.TEXTURE_FILTER_NEAREST].
-@export var texture_filter: CanvasItem.TextureFilter = CanvasItem.TEXTURE_FILTER_PARENT_NODE
+@export var texture_filter: CanvasItem.TextureFilter = CanvasItem.TEXTURE_FILTER_PARENT_NODE:
+	set(value):
+		texture_filter = value
+		emit_changed()
 
 
 func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:

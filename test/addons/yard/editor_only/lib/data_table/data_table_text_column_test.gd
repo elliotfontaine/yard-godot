@@ -96,6 +96,13 @@ func test_escape_cancels_the_edit() -> void:
 	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
 
 
+func test_setting_the_placeholder_text_emits_changed() -> void:
+	var emitted := { "count": 0 }
+	_column.changed.connect(func() -> void: emitted.count += 1)
+	_column.placeholder_text = "Empty"
+	assert_int(emitted.count).is_equal(1)
+
+
 ## Records the text it draws, and its color.
 class RecordedTextColumn extends DataTableTextColumn:
 	var drawn_texts: Array = []

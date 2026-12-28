@@ -73,6 +73,13 @@ func test_cells_have_no_editor() -> void:
 	assert_array(activated).is_equal([[&"sword", &"icon"]])
 
 
+func test_setting_the_texture_filter_emits_changed() -> void:
+	var emitted := { "count": 0 }
+	_column.changed.connect(func() -> void: emitted.count += 1)
+	_column.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	assert_int(emitted.count).is_equal(1)
+
+
 ## Records the textures it draws, with their alignment and filter.
 class RecordedTextureColumn extends DataTableTextureColumn:
 	var drawn_icons: Array = []

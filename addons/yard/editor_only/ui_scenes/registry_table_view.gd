@@ -318,10 +318,14 @@ func is_column_disabled(column_id: StringName) -> bool:
 
 func set_column_frozen(column_id: StringName, frozen: bool) -> void:
 	_set_column_flag(current_cache_data.frozen_columns, column_id, frozen)
+	var column := data_table.get_column(column_id)
+	if column:
+		column.frozen = frozen
 
 
 func set_column_disabled(column_id: StringName, disabled: bool) -> void:
 	_set_column_flag(current_cache_data.disabled_columns, column_id, disabled)
+	update_view()
 
 
 func set_columns_data(resources: Array[Resource]) -> void:
@@ -880,7 +884,7 @@ func _resolve_column_storage_key(column_id: StringName) -> StringName:
 
 
 ## Adds or removes the column's storage key from a cache list (frozen_columns, disabled_columns),
-## then saves the cache and refreshes the view.
+## then saves the cache.
 func _set_column_flag(
 	flagged_columns: Array[StringName],
 	column_id: StringName,
@@ -892,7 +896,6 @@ func _set_column_flag(
 	elif key not in flagged_columns:
 		flagged_columns.append(key)
 	current_cache_data.save()
-	update_view()
 
 
 ## Rebuilds the breadcrumb as one clickable crumb per level (root registry included),

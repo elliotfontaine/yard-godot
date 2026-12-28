@@ -1973,7 +1973,10 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 		var column := get_column(_resizing_column)
 		var dragged_width := _resizing_start_width + m_pos.x - _resizing_start_pos
 		var new_width := maxf(dragged_width, column.min_width)
+		# Without changed, so that each motion doesn't also update the caches of the column.
+		column.set_block_signals(true)
 		column.width = new_width
+		column.set_block_signals(false)
 		_update_column_widths()
 		column_resized.emit(_resizing_column, new_width)
 	else:

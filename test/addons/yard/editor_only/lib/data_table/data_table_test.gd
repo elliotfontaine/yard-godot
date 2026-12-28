@@ -230,7 +230,6 @@ func test_hidden_columns_and_frozen_columns() -> void:
 	var price := _table.get_column(&"price")
 	_table.set_active_cell(&"sword", &"price")
 	price.visible = false
-	price.emit_changed()
 	assert_array(_table.get_displayed_columns()).is_equal([&"name", &"color"])
 	assert_object(_table.get_column(&"price")).is_same(price)
 	assert_float(_table.get_column_width(&"price")).is_equal(0.0)
@@ -238,7 +237,6 @@ func test_hidden_columns_and_frozen_columns() -> void:
 
 	var color := _table.get_column(&"color")
 	color.frozen = true
-	color.emit_changed()
 	assert_array(_table.get_displayed_columns()).is_equal([&"color", &"name"])
 	assert_object(_table.columns[2]).is_same(color)
 
@@ -246,17 +244,13 @@ func test_hidden_columns_and_frozen_columns() -> void:
 func test_column_widths_fit_the_title_unless_set() -> void:
 	var column := _table.get_column(&"name")
 	column.min_width = 0.0
-	column.emit_changed()
 	var title_width := _table.get_column_width(&"name")
 	assert_float(title_width).is_greater(0.0)
 	column.title = ""
-	column.emit_changed()
 	assert_float(_table.get_column_width(&"name")).is_equal(title_width)
 	column.width = 120.0
-	column.emit_changed()
 	assert_float(_table.get_column_width(&"name")).is_equal(120.0)
 	column.min_width = 150.0
-	column.emit_changed()
 	assert_float(_table.get_column_width(&"name")).is_equal(150.0)
 
 	var motion := InputEventMouseMotion.new()
@@ -270,7 +264,6 @@ func test_expanded_columns_share_the_space_left() -> void:
 		column.width = 100.0
 		column.expand = column.id != &"name"
 		column.expand_ratio = 3.0 if column.id == &"color" else 1.0
-		column.emit_changed()
 	assert_float(_table.get_column_width(&"name")).is_equal(100.0)
 	assert_float(_table.get_column_width(&"price")).is_equal(225.0)
 	assert_float(_table.get_column_width(&"color")).is_equal(475.0)
@@ -293,6 +286,53 @@ func test_columns_update_their_cache_when_needed() -> void:
 	_table.remove_column(&"weight")
 	column.emit_changed()
 	assert_int(column.cache_updates).is_equal(5)
+
+
+func test_setting_a_column_property_emits_changed() -> void:
+	var column := DataTableColumn.new(&"weight")
+	var emitted := { "count": 0 }
+	column.changed.connect(func() -> void: emitted.count += 1)
+	var values: Dictionary[StringName, Variant] = {
+		&"id": &"mass",
+		&"title": "Mass",
+		&"alignment": HORIZONTAL_ALIGNMENT_RIGHT,
+		&"visible": false,
+		&"frozen": true,
+		&"read_only": true,
+		&"width": 80.0,
+		&"min_width": 20.0,
+		&"expand": true,
+		&"expand_ratio": 2.0,
+	}
+	var exported := PROPERTY_USAGE_SCRIPT_VARIABLE | PROPERTY_USAGE_EDITOR
+	for property in column.get_property_list():
+		if (property.usage & exported) == exported:
+			assert_bool(values.has(StringName(property.name))).override_failure_message(
+				"No value to test the property %s with" % property.name,
+			).is_true()
+	for property: StringName in values:
+		column.set(property, values[property])
+	assert_int(emitted.count).is_equal(values.size())
+
+
+func test_resizing_a_column_does_not_update_its_cache() -> void:
+	var column := CacheColumn.new(&"weight")
+	_table.add_column(column)
+	var header := _table.get_header_rect(&"weight")
+	var divider := Vector2(header.end.x, header.get_center().y)
+	var width := _table.get_column_width(&"weight")
+	var motion := InputEventMouseMotion.new()
+	motion.position = divider
+	_table._gui_input(motion)
+	var press := InputEventMouseButton.new()
+	press.position = divider
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	_table._gui_input(press)
+	motion.position = divider + Vector2(40.0, 0.0)
+	_table._gui_input(motion)
+	assert_float(column.width).is_equal_approx(width + 40.0, 1.0)
+	assert_int(column.cache_updates).is_equal(1)
 
 
 func test_columns_show_their_values_as_read_only_text_by_default() -> void:
@@ -736,7 +776,6 @@ func test_removing_the_edited_row_or_column_cancels_the_edit() -> void:
 	column = _table.get_column(&"name")
 	_table.edit_cell(&"potion", &"name")
 	column.visible = false
-	column.emit_changed()
 	assert_bool(_table.is_editing()).is_false()
 
 

@@ -15,7 +15,10 @@ extends "./data_table_column.gd"
 
 ## Text displayed in the cells whose text is empty, and in the empty [LineEdit]. It uses the
 ## [theme_item LineEdit.font_placeholder_color] of the theme of the table.
-@export var placeholder_text: String = ""
+@export var placeholder_text: String = "":
+	set(value):
+		placeholder_text = value
+		emit_changed()
 
 
 func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:
