@@ -1141,7 +1141,7 @@ func test_columns_can_be_resized_unless_disabled() -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = Vector2(header.end.x, header.get_center().y)
 	_table._gui_input(motion)
-	assert_int(_table.mouse_default_cursor_shape).is_equal(Control.CURSOR_HSIZE)
+	assert_int(_table.mouse_default_cursor_shape).is_equal(Control.CURSOR_HSPLIT)
 	_table.column_resizing_enabled = false
 	_table._gui_input(motion)
 	assert_int(_table.mouse_default_cursor_shape).is_equal(Control.CURSOR_ARROW)
