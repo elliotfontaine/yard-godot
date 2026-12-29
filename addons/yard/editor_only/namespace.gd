@@ -21,7 +21,7 @@ const YardSettings := preload("res://addons/yard/editor_only/classes/yard_settin
 const RegistryEditor := preload("res://addons/yard/editor_only/ui_scenes/registry_editor.gd")
 const RegistryTableView := preload("res://addons/yard/editor_only/ui_scenes/registry_table_view.gd")
 const MarkdownLabel := preload(
-	"res://addons/yard/editor_only/classes/markdownlabel/markdownlabel.gd"
+	"res://addons/yard/editor_only/lib/markdownlabel/markdownlabel.gd"
 )
 const NewRegistryDialog := preload(
 	"res://addons/yard/editor_only/ui_scenes/components/new_registry_dialog.gd"

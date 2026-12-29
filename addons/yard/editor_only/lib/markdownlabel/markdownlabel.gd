@@ -21,9 +21,6 @@ extends RichTextLabel
 ##
 ## @tutorial(Github repository): https://github.com/daenvil/MarkdownLabel
 
-const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
-const YardLogger := Namespace.YardLogger
-
 const _ESCAPE_PLACEHOLDER := ";$\uFFFD:%s$;"
 const _ESCAPEABLE_CHARACTERS := "\\*_~`[]()\"<>#-+.!"
 const _ESCAPEABLE_CHARACTERS_REGEX := "[\\\\\\*\\_\\~`\\[\\]\\(\\)\\\"\\<\\>#\\-\\+\\.\\!]"
@@ -357,7 +354,7 @@ func _set_h6_format(new_format: H6Format) -> void:
 
 func _convert_markdown(source_text: String = "") -> String:
 	if not bbcode_enabled:
-		YardLogger.warn(
+		push_warning(
 			"WARNING: MarkdownLabel node will not format Markdown syntax if it doesn't have 'bbcode_enabled=true'"
 		)
 		return source_text
@@ -817,13 +814,13 @@ func _on_remote_image_request_completed(
 	_remote_image_requests.erase(url)
 	var texture: Texture2D
 	if result != HTTPRequest.RESULT_SUCCESS or response_code != HTTPClient.RESPONSE_OK:
-		YardLogger.warn(
+		push_warning(
 			"Couldn't download image (result %d, HTTP %d): %s" % [result, response_code, url]
 		)
 	else:
 		texture = _create_texture_from_buffer(body)
 		if not texture:
-			YardLogger.warn(
+			push_warning(
 				"Unsupported image format (expected PNG, JPEG, WebP, BMP or SVG): " + url
 			)
 	if not texture:
@@ -1188,7 +1185,7 @@ func _get_header_format(level: int) -> Resource:
 			return h5
 		6:
 			return h6
-	YardLogger.warn("Invalid header level: " + str(level))
+	push_warning("Invalid header level: " + str(level))
 	return null
 
 
@@ -1258,7 +1255,7 @@ func _on_checkbox_clicked(id: int, was_checked: bool) -> void:
 	var new_string := "[ ]" if was_checked else "[x]"
 	var i := lines[iline].find(old_string)
 	if i == -1:
-		YardLogger.error(
+		push_error(
 			"Couldn't find the clicked task list checkbox (id=%d, line=%d)" % [id, iline]
 		) # Shouldn't happen. Please report the bug if it happens.
 		return

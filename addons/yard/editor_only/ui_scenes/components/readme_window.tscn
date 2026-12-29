@@ -1,13 +1,13 @@
 [gd_scene format=3 uid="uid://woa50nl7s75b"]
 
 [ext_resource type="Script" uid="uid://cbi6iha8se2sg" path="res://addons/yard/editor_only/ui_scenes/components/readme_window.gd" id="1_jbsvw"]
-[ext_resource type="Script" uid="uid://bfyublltgtwo3" path="res://addons/yard/editor_only/classes/markdownlabel/markdownlabel.gd" id="1_xfkfm"]
-[ext_resource type="Script" uid="uid://cv5t5tg8tt0fo" path="res://addons/yard/editor_only/classes/markdownlabel/h1_format.gd" id="2_jbsvw"]
-[ext_resource type="Script" uid="uid://nlhsm3ui24tp" path="res://addons/yard/editor_only/classes/markdownlabel/h2_format.gd" id="3_jo4n4"]
-[ext_resource type="Script" uid="uid://bybkadsssodhg" path="res://addons/yard/editor_only/classes/markdownlabel/h3_format.gd" id="4_o5a66"]
-[ext_resource type="Script" uid="uid://cne86e04ci56j" path="res://addons/yard/editor_only/classes/markdownlabel/h4_format.gd" id="5_2fmg0"]
-[ext_resource type="Script" uid="uid://cewol4xb8qqd3" path="res://addons/yard/editor_only/classes/markdownlabel/h5_format.gd" id="6_3ru8o"]
-[ext_resource type="Script" uid="uid://ck5yuuybmohr2" path="res://addons/yard/editor_only/classes/markdownlabel/h6_format.gd" id="7_a16y5"]
+[ext_resource type="Script" uid="uid://bfyublltgtwo3" path="res://addons/yard/editor_only/lib/markdownlabel/markdownlabel.gd" id="1_xfkfm"]
+[ext_resource type="Script" uid="uid://cv5t5tg8tt0fo" path="res://addons/yard/editor_only/lib/markdownlabel/h1_format.gd" id="2_jbsvw"]
+[ext_resource type="Script" uid="uid://nlhsm3ui24tp" path="res://addons/yard/editor_only/lib/markdownlabel/h2_format.gd" id="3_jo4n4"]
+[ext_resource type="Script" uid="uid://bybkadsssodhg" path="res://addons/yard/editor_only/lib/markdownlabel/h3_format.gd" id="4_o5a66"]
+[ext_resource type="Script" uid="uid://cne86e04ci56j" path="res://addons/yard/editor_only/lib/markdownlabel/h4_format.gd" id="5_2fmg0"]
+[ext_resource type="Script" uid="uid://cewol4xb8qqd3" path="res://addons/yard/editor_only/lib/markdownlabel/h5_format.gd" id="6_3ru8o"]
+[ext_resource type="Script" uid="uid://ck5yuuybmohr2" path="res://addons/yard/editor_only/lib/markdownlabel/h6_format.gd" id="7_a16y5"]
 
 [sub_resource type="Resource" id="Resource_5v6am"]
 resource_local_to_scene = true
