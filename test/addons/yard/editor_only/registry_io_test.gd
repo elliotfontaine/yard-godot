@@ -172,6 +172,27 @@ func test_change_entry_uid_enforces_class_restrictions() -> void:
 	)
 	assert_str(_registry.get_uid(&"potion")).is_equal(Fixtures.POTION_UID)
 
+
+func test_change_entry_uid_rejects_what_isnt_the_uid_of_a_resource() -> void:
+	_add_entries([Fixtures.POTION_UID])
+	assert_int(RegistryIO.change_entry_uid(_registry, &"potion", &"uid://yardtestnone")).is_equal(
+		ERR_CANT_ACQUIRE_RESOURCE,
+	)
+	# What a file column saves for a file without UID.
+	assert_int(RegistryIO.change_entry_uid(_registry, &"potion", &"res://README.md")).is_equal(
+		ERR_CANT_ACQUIRE_RESOURCE,
+	)
+	assert_str(_registry.get_uid(&"potion")).is_equal(Fixtures.POTION_UID)
+
+
+func test_change_entry_uid_with_class_restrictions_rejects_a_file_without_uid() -> void:
+	_restrict_to([&"YardTestItem"])
+	_add_entries([Fixtures.POTION_UID])
+	assert_int(RegistryIO.change_entry_uid(_registry, &"potion", &"res://README.md")).is_equal(
+		ERR_CANT_ACQUIRE_RESOURCE,
+	)
+	assert_str(_registry.get_uid(&"potion")).is_equal(Fixtures.POTION_UID)
+
 #endregion
 
 

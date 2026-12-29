@@ -198,6 +198,13 @@ static func change_entry_uid(registry: Registry, id: StringName, new_uid: String
 		return ERR_INVALID_PARAMETER
 
 	var string_id := registry.get_string_id(old_uid)
+	if not is_uid_valid(new_uid):
+		YardLogger.error(
+			"UID Change Error: You can't use %s for '%s', as it isn't the UID of a resource."
+			% [new_uid, string_id],
+		)
+		return ERR_CANT_ACQUIRE_RESOURCE
+
 	if registry.has_uid(new_uid):
 		var already_there_string_id := registry.get_string_id(new_uid)
 		YardLogger.error(
@@ -209,12 +216,11 @@ static func change_entry_uid(registry: Registry, id: StringName, new_uid: String
 	var settings := get_registry_settings(registry)
 
 	if settings.has_any_class_restriction():
-		var res := load(new_uid)
 		var all_class_restrictions := settings.get_all_class_restrictions()
-		if not does_resource_match_class_restrictions(res, all_class_restrictions):
+		if not does_resource_match_class_restrictions(load(new_uid), all_class_restrictions):
 			YardLogger.error(
 				"UID Change Error: The associated resource '%s' doesn't match the registry class restriction (%s)."
-				% [res.resource_path.get_file(), ",".join(all_class_restrictions)],
+				% [Compat.uid_to_path(new_uid).get_file(), ",".join(all_class_restrictions)],
 			)
 			return ERR_INVALID_PARAMETER
 
