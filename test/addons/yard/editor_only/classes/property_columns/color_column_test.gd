@@ -91,6 +91,21 @@ func test_editor_opens_the_inspector_picker(
 
 
 @warning_ignore("unused_parameter")
+func test_editor_focuses_the_hex_field_with_its_text_selected(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var color := Color(1, 0.6, 0.2, 0.4)
+	var editor := _edit(_new_column(), color)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var field := editor.button.get_popup().gui_get_focus_owner() as LineEdit
+	assert_object(field).is_not_null()
+	assert_bool(Color.html(field.text).is_equal_approx(color)).is_true()
+	assert_str(field.get_selected_text()).is_equal(field.text)
+
+
+@warning_ignore("unused_parameter")
 func test_no_alpha_editor_hides_alpha(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,

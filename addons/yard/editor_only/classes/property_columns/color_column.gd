@@ -129,6 +129,21 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 	)
 	popup.position = Vector2i(table.get_screen_position() + rect.position + offset)
 	popup.popup()
+	_focus_hex_field.call_deferred(button.get_picker())
+
+
+# As ColorPickerButton.pressed() does, so that a color can be pasted without a click. Selected here
+# too: the double click that opens the editor may still hold the mouse button, and LineEdit then
+# waits for its release to select its text.
+static func _focus_hex_field(picker: ColorPicker) -> void:
+	if not picker.is_hex_visible():
+		return
+	for line_edit: LineEdit in picker.find_children("*", "LineEdit", true, false):
+		# The other fields are those of the sliders, and those of menus that are hidden.
+		if line_edit.is_visible_in_tree() and not (line_edit.get_parent() is SpinBox):
+			line_edit.grab_focus()
+			line_edit.select_all()
+			return
 
 
 ## The object the inspector's color editor edits, and the editor Node the table keeps. The
