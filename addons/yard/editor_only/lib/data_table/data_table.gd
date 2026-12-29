@@ -1981,7 +1981,7 @@ func _check_mouse_over_divider(mouse_pos: Vector2) -> void:
 				divider_idx = col_idx
 				break
 	_mouse_over_divider = divider_idx
-	mouse_default_cursor_shape = CURSOR_HSIZE if divider_idx != -1 else CURSOR_ARROW
+	mouse_default_cursor_shape = CURSOR_HSPLIT if divider_idx != -1 else CURSOR_ARROW
 
 
 func _update_tooltip(mouse_pos: Vector2) -> void:
