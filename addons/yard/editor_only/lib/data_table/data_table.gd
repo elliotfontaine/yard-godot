@@ -967,7 +967,7 @@ func _draw_column_lines() -> void:
 				Vector2(divider_x, _header_height),
 				Vector2(divider_x, bottom),
 				_grid_color,
-				2.0,
+				3.0,
 			)
 
 
@@ -1726,7 +1726,7 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 			Vector2(divider_x, 0),
 			Vector2(divider_x, _header_height),
 			_grid_color,
-			2.0 if _mouse_over_divider == col_idx else 1.0,
+			3.0 if _mouse_over_divider == col_idx else 1.0,
 		)
 
 
