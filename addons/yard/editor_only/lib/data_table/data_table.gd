@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2023, Giuseppe Pica (jospic) <https://github.com/jospic/dynamicdatatable>
+# SPDX-FileCopyrightText: 2025, Giuseppe Pica (jospic) <https://github.com/jospic/dynamicdatatable>
 # SPDX-FileCopyrightText: 2025-2026, Elliot Fontaine <yard-godot@elliotfontaine.anonaddy.com>
 # SPDX-FileCopyrightText: 2026-present, YARD contributors (see AUTHORS.md)
 #
