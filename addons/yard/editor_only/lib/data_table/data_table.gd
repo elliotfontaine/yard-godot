@@ -447,6 +447,8 @@ func _notification(what: int) -> void:
 		NOTIFICATION_MOUSE_EXIT:
 			_hovered_header_col = &""
 			_is_sort_icon_hovered = false
+			if _resizing_column == &"":
+				_mouse_over_divider = -1
 
 
 func _get_property_list() -> Array[Dictionary]:
@@ -957,6 +959,16 @@ func _draw_column_lines() -> void:
 	var end_x := _get_col_x_pos(last_idx) + _column_widths[last_idx]
 	if end_x > _get_scrolled_columns_left(last_idx) and end_x <= visible_width:
 		draw_line(Vector2(end_x, _header_height), Vector2(end_x, bottom), _grid_color)
+	if _mouse_over_divider >= 0 and _mouse_over_divider < _columns.size():
+		var divider_x := _get_col_x_pos(_mouse_over_divider) + _column_widths[_mouse_over_divider]
+		var left := _get_scrolled_columns_left(_mouse_over_divider)
+		if divider_x > left and divider_x <= visible_width:
+			draw_line(
+				Vector2(divider_x, _header_height),
+				Vector2(divider_x, bottom),
+				_grid_color,
+				2.0,
+			)
 
 
 func _draw_row_background(row_idx: int, rect: Rect2) -> void:

@@ -260,6 +260,25 @@ func test_mouse_motion_redraws_only_when_the_hover_of_the_header_changes() -> vo
 		).is_equal(motion[1])
 
 
+func test_leaving_the_table_removes_the_hover_of_a_divider() -> void:
+	var drawn := { "count": 0 }
+	await _draw_cell(
+		func(_drawn_column: DataTableColumn, _rect: Rect2) -> void:
+			drawn.count += 1,
+	)
+	var header := _table.get_header_rect(&"drawing")
+	var event := InputEventMouseMotion.new()
+	event.position = Vector2(header.end.x, header.get_center().y)
+	_table._gui_input(event)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var count_before: int = drawn.count
+	_table.notification(Control.NOTIFICATION_MOUSE_EXIT)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(drawn.count - count_before).is_equal(1)
+
+
 ## Draws a cell by calling its value with the column and the rect of the cell.
 class CallingColumn extends DataTableColumn:
 	var drawn_canvas: CanvasItem
