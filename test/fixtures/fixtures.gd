@@ -41,6 +41,15 @@ const TRINKET_UID := &"uid://yardtesttrk1"
 # Native Gradient
 const GRADIENT_UID := &"uid://yardtestgrd1"
 
+## Holds crypt and tower. The same rule applies as for [constant SHOP_REGISTRY_PATH].
+const DUNGEONS_REGISTRY_PATH := "res://test/fixtures/registries/dungeons.tres"
+# YardTestDungeon, two rooms: the hall (one potion, and a closet as a side room) and the vault
+# (a potion and a shield). The reward is the shield, the fog a built-in Gradient, the palette the
+# Gradient above
+const CRYPT_UID := &"uid://yardtestcrp1"
+# YardTestDungeon, one room without loot, same palette, no reward, no fog
+const TOWER_UID := &"uid://yardtesttwr1"
+
 
 ## Returns an empty registry with default settings, saved at [param path]. RegistryIO saves the
 ## registry on every change, so use a path in a temporary directory.

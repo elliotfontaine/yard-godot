@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="YardTestDungeon" format=3 uid="uid://yardtesttwr1"]
+
+[ext_resource type="Script" uid="uid://clismt6cpn0l" path="res://test/fixtures/scripts/yard_test_dungeon.gd" id="1_dungeon"]
+[ext_resource type="Script" uid="uid://fwblc471n257" path="res://test/fixtures/scripts/yard_test_room.gd" id="2_room"]
+[ext_resource type="Gradient" uid="uid://yardtestgrd1" path="res://test/fixtures/items/gradient.tres" id="3_gradient"]
+
+[sub_resource type="Resource" id="Resource_attic"]
+script = ExtResource("2_room")
+title = "Attic"
+
+[resource]
+script = ExtResource("1_dungeon")
+rooms = Array[ExtResource("2_room")]([SubResource("Resource_attic")])
+palette = ExtResource("3_gradient")

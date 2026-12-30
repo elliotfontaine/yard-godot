@@ -7,6 +7,8 @@
 extends PanelContainer
 
 signal registry_changed
+## Emitted when [member subresource_tree] or the level shown may have changed.
+signal subresource_tree_changed
 
 enum EditMenuAction {
 	NONE = -1,
@@ -41,6 +43,7 @@ const PropertyColumn := Namespace.PropertyColumn
 const PropertyColumnFactory := Namespace.PropertyColumnFactory
 const YardLogger := Namespace.YardLogger
 const YardSettings := Namespace.YardSettings
+const SubresourceFilter := Namespace.SubresourceFilter
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
 const ViewState := Namespace.YardEditorCache.RegistryCacheData.ViewState
 
@@ -74,11 +77,23 @@ var current_registry: Registry:
 		else:
 			reload_view()
 
+## The properties that hold the sub-resources worth listing, as a tree. Each node is a dictionary
+## with the [code]path[/code] of the property from the entries, its description as in
+## [method Object.get_property_list] ([code]property[/code]), the [code]count[/code] of its
+## sub-resources, and its [code]children[/code]. A collapsed node has its children, but not theirs.
+var subresource_tree: Array[Dictionary] = []
+
 ## Path of expanded subresource properties. Empty means we're viewing the root registry.
 var _subresource_stack: Array[SubresourceFrame] = []
 ## Rows currently shown by the deepest subresource frame: row_id -> {resource, display_id}.
 var _subresource_rows: Dictionary[StringName, Dictionary] = { }
 var _root_properties_column_info: Array[Dictionary]
+# Kept so that updating subresource_tree doesn't read every entry from its file again. Empty when
+# there is nothing to list: the entries may be scenes or textures, which take up a lot of memory.
+var _loaded_entries: Dictionary[StringName, Resource] = { }
+# What the tree knows of each path, by RegistryCacheData.get_path_key(), until the entries are read
+# again: finding it out is slow with thousands of entries.
+var _subresource_levels: Dictionary[String, SubresourceLevel] = { }
 var _uid_resource_to_inspect: String
 var _subresource_to_inspect: Resource
 var _context_column: StringName
@@ -239,21 +254,40 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 
 ## Loads every entry of the registry again, then rebuilds the columns and the rows of the table.
 func reload_view() -> void:
-	if not current_registry:
-		footer.toggle_add_entry_fields(false)
-		subresource_bar.visible = false
-		data_table.columns = []
-		data_table.clear_rows()
-		return
-
-	if is_in_subresource_view():
-		_reload_subresource_view()
-	else:
-		_reload_root_view()
+	_release_entries()
+	_rebuild_view()
 
 
 func is_in_subresource_view() -> bool:
 	return not _subresource_stack.is_empty()
+
+
+## Returns the properties opened one after the other from the entries to the level shown. Empty for
+## the entries themselves.
+func get_subresource_path() -> Array[StringName]:
+	var path: Array[StringName] = []
+	for frame: SubresourceFrame in _subresource_stack:
+		path.append(frame.property)
+	return path
+
+
+## Shows the sub-resources at [param path], or the entries if it is empty. The table gets back the
+## sort, filter and scroll it had the last time it showed them.
+func show_subresource_path(path: Array[StringName]) -> void:
+	if path == get_subresource_path():
+		return
+	current_cache_data.set_view_state(get_subresource_path(), _capture_view_state())
+	_set_subresource_path(path)
+	data_table.set_active_cell(&"", &"")
+	_show_view_state(current_cache_data.get_view_state(path))
+	current_cache_data.subresource_path = path
+	current_cache_data.save()
+
+
+func set_subresources_expanded(path: Array[StringName], expanded: bool) -> void:
+	current_cache_data.set_path_expanded(path, expanded)
+	current_cache_data.save()
+	_update_subresource_tree(_loaded_entries)
 
 
 func do_edit_menu_action(action_id: int) -> void:
@@ -607,23 +641,18 @@ func _can_display_property(property_info: Dictionary) -> bool:
 func _enter_subresource_view(property: StringName) -> void:
 	if property == &"":
 		return
-	if not is_in_subresource_view():
-		current_cache_data.root_view = _capture_view_state()
-	var frame := SubresourceFrame.new()
-	frame.property = property
-	_subresource_stack.append(frame)
-	_show_current_level()
+	var path := get_subresource_path()
+	path.append(property)
+	show_subresource_path(path)
 
 
-func _show_current_level() -> void:
-	data_table.set_active_cell(&"", &"")
-	if is_in_subresource_view():
-		current_cache_data.subresource_view = ViewState.new()
-		_show_view_state(current_cache_data.subresource_view)
-	else:
-		_show_view_state(current_cache_data.root_view)
-	current_cache_data.subresource_path = _get_subresource_path()
-	current_cache_data.save()
+func _set_subresource_path(path: Array[StringName]) -> void:
+	_subresource_stack.clear()
+	for depth in path.size():
+		current_cache_data.set_path_expanded(path.slice(0, depth), true)
+		var frame := SubresourceFrame.new()
+		frame.property = path[depth]
+		_subresource_stack.append(frame)
 
 
 func _show_view_state(state: ViewState) -> void:
@@ -639,7 +668,7 @@ func _set_table_navigation(state: ViewState) -> void:
 	data_table.filter_text = state.filter_text
 	data_table.sort_column = state.sort_column
 	data_table.sort_ascending = state.sort_ascending
-	reload_view()
+	_rebuild_view()
 
 
 func _capture_view_state() -> ViewState:
@@ -656,49 +685,61 @@ func _capture_view_state() -> ViewState:
 func _store_view_state() -> void:
 	if not current_cache_data:
 		return
-	current_cache_data.subresource_path = _get_subresource_path()
-	if is_in_subresource_view():
-		current_cache_data.subresource_view = _capture_view_state()
-	else:
-		current_cache_data.root_view = _capture_view_state()
+	current_cache_data.subresource_path = get_subresource_path()
+	current_cache_data.set_view_state(get_subresource_path(), _capture_view_state())
 	current_cache_data.save()
 
 
 func _restore_view_state() -> void:
 	_subresource_stack.clear()
+	_release_entries()
 	if not current_cache_data:
 		_set_table_navigation(ViewState.new())
 		reload_view()
 		return
 
-	## Reopens the saved subresource path as far as its properties still hold subresources.
 	var saved_path := current_cache_data.subresource_path
 	if not saved_path.is_empty():
-		_set_table_navigation(ViewState.new())
-		for property: StringName in saved_path:
-			var column := data_table.get_column(property)
-			if not column or not _column_holds_subresources(column):
-				break
-			var frame := SubresourceFrame.new()
-			frame.property = property
-			_subresource_stack.append(frame)
-			if _subresource_stack.size() < saved_path.size():
-				reload_view()
-		if _subresource_stack.size() < saved_path.size():
-			current_cache_data.subresource_path = _get_subresource_path()
-			current_cache_data.subresource_view = ViewState.new()
+		_loaded_entries = current_registry.load_all_blocking()
+		_set_subresource_path(_get_existing_path(saved_path, _loaded_entries.values()))
+	_show_view_state(current_cache_data.get_view_state(get_subresource_path()))
+
+
+# The beginning of the path, as far as its properties still hold subresources.
+func _get_existing_path(
+	path: Array[StringName],
+	entries: Array[Resource],
+) -> Array[StringName]:
+	var existing_path: Array[StringName] = []
+	var resources := entries
+	for property: StringName in path:
+		var columns_info := _compute_columns_info(_skip_known_properties(resources, { }))
+		if not _has_subresource_property(columns_info, property):
+			break
+		existing_path.append(property)
+		resources = _get_subresources(resources, property)
+	return existing_path
+
+
+func _release_entries() -> void:
+	_loaded_entries = { }
+	_subresource_levels = { }
+
+
+# Unlike reload_view(), doesn't read the entries that are kept loaded from their files again.
+func _rebuild_view() -> void:
+	if not current_registry:
+		footer.toggle_add_entry_fields(false)
+		subresource_bar.visible = false
+		data_table.columns = []
+		data_table.clear_rows()
+		_update_subresource_tree({ })
+		return
 
 	if is_in_subresource_view():
-		_show_view_state(current_cache_data.subresource_view)
+		_reload_subresource_view()
 	else:
-		_show_view_state(current_cache_data.root_view)
-
-
-func _get_subresource_path() -> Array[StringName]:
-	var path: Array[StringName] = []
-	for frame: SubresourceFrame in _subresource_stack:
-		path.append(frame.property)
-	return path
+		_reload_root_view()
 
 
 func _reload_root_view() -> void:
@@ -712,6 +753,7 @@ func _reload_root_view() -> void:
 
 	var resources: Dictionary[StringName, Resource] = current_registry.load_all_blocking()
 	set_columns_data(resources.values())
+	_update_subresource_tree(resources)
 
 	var rows: Dictionary[StringName, Dictionary] = { }
 	for uid in current_registry.get_all_uids():
@@ -747,6 +789,7 @@ func _reload_subresource_view() -> void:
 		focus_owner and (data_table == focus_owner or data_table.is_ancestor_of(focus_owner))
 	)
 
+	var entries: Dictionary[StringName, Resource] = current_registry.load_all_blocking()
 	_subresource_rows = _resolve_subresource_leaves()
 	_update_subresource_breadcrumb()
 
@@ -755,6 +798,7 @@ func _reload_subresource_view() -> void:
 	for row_id: StringName in _subresource_rows:
 		leaf_resources.append(_subresource_rows[row_id][&"resource"])
 	frame.columns_info = _compute_columns_info(leaf_resources)
+	_update_subresource_tree(entries)
 
 	var rows: Dictionary[StringName, Dictionary] = { }
 	for row_id: StringName in _subresource_rows:
@@ -815,6 +859,137 @@ func _get_rows_of(res: Resource) -> Array[StringName]:
 func _update_rows_of(res: Resource) -> void:
 	for row_id: StringName in _get_rows_of(res):
 		data_table.set_row(row_id, _get_row(row_id))
+
+
+func _update_after_edit(res: Resource, property: StringName) -> void:
+	if not current_registry:
+		return
+	_look_again_into(property)
+	if property in get_subresource_path():
+		# The level shown may have more rows, or fewer.
+		_rebuild_view()
+		return
+
+	_update_rows_of(res)
+	var value: Variant = res.get(property)
+	if value != null and value is not Resource and value is not Array:
+		return
+	if not _loaded_entries.is_empty():
+		_update_subresource_tree(_loaded_entries)
+	elif not _get_rows_of(res).is_empty() and not _list_subresources([res], []).is_empty():
+		# The first sub-resource to list.
+		_update_subresource_tree(current_registry.load_all_blocking())
+
+
+func _update_subresource_tree(entries: Dictionary[StringName, Resource]) -> void:
+	subresource_tree = _list_subresources(entries.values(), [])
+	_loaded_entries = entries
+	if subresource_tree.is_empty():
+		_loaded_entries = { }
+	subresource_tree_changed.emit()
+
+
+# The nodes of subresource_tree for the properties of the resources found at a path. Those left out
+# are only looked into again once edited, for edits and deletions to be fast with many entries.
+func _list_subresources(
+	resources: Array[Resource],
+	path: Array[StringName],
+) -> Array[Dictionary]:
+	var nodes: Array[Dictionary] = []
+	var level := _get_subresource_level(path, resources)
+	for property_name: StringName in level.properties:
+		var property_path: Array[StringName] = path.duplicate()
+		property_path.append(property_name)
+		# The level shown is always in the tree, for its node to be selected.
+		var is_shown := get_subresource_path().slice(0, property_path.size()) == property_path
+		if level.left_out.get(property_name, false) and not is_shown:
+			continue
+		var property := level.properties[property_name]
+		var subresources := _get_subresources(resources, property_name)
+		var is_listed := (
+			not subresources.is_empty() and SubresourceFilter.is_listed(property, subresources)
+		)
+		level.left_out[property_name] = not is_listed
+		if not is_listed and not is_shown:
+			continue
+		var children: Array[Dictionary] = []
+		if current_cache_data.is_path_expanded(path):
+			children = _list_subresources(subresources, property_path)
+		nodes.append(
+			{
+				&"path": property_path,
+				&"property": property,
+				&"count": subresources.size(),
+				&"children": children,
+			}
+		)
+	return nodes
+
+
+func _get_subresource_level(
+	path: Array[StringName],
+	resources: Array[Resource],
+) -> SubresourceLevel:
+	var path_key := RegistryCacheData.get_path_key(path)
+	if not _subresource_levels.has(path_key):
+		_subresource_levels[path_key] = SubresourceLevel.new()
+	var level := _subresource_levels[path_key]
+	var new_resources := _skip_known_properties(resources, level.known_sources)
+	if new_resources.is_empty():
+		return level
+	var columns_info := properties_column_info # Already up to date for the level shown.
+	if path != get_subresource_path():
+		columns_info = _compute_columns_info(new_resources)
+	for property: Dictionary in columns_info:
+		var property_name: StringName = property[&"name"]
+		if _can_hold_subresources(property) and not level.properties.has(property_name):
+			level.properties[property_name] = property
+	return level
+
+
+# After an edit, the tree may have to list the property it left out, or something that it now holds.
+func _look_again_into(property: StringName) -> void:
+	for path_key: String in _subresource_levels:
+		var level := _subresource_levels[path_key]
+		level.left_out.erase(property)
+		if property in path_key.split(":"):
+			level.left_out.clear()
+
+
+static func _get_subresources(
+	resources: Array[Resource],
+	property: StringName,
+) -> Array[Resource]:
+	var subresources: Array[Resource] = []
+	for res: Resource in resources:
+		var value: Variant = res.get(property) if res else null
+		if value is Resource:
+			subresources.append(value)
+		elif value is Array:
+			for element: Variant in value:
+				if element is Resource:
+					subresources.append(element)
+	return subresources
+
+
+# Listing the properties of a resource is slow, so only one resource of each script is kept. Tool
+# scripts and native classes may give each resource its own properties, as ShaderMaterial does.
+static func _skip_known_properties(
+	resources: Array[Resource],
+	known_sources: Dictionary[Variant, bool],
+) -> Array[Resource]:
+	return resources.filter(
+		func(res: Resource) -> bool:
+			if not res:
+				return false
+			var source: Variant = res.get_instance_id()
+			var script: Script = res.get_script()
+			if script and not script.is_tool() and script.get_instance_base_type() == &"Resource":
+				source = script
+			var is_known := known_sources.has(source)
+			known_sources[source] = true
+			return not is_known,
+	)
 
 
 ## Walks the whole subresource stack from the root registry entries down to the deepest
@@ -878,15 +1053,28 @@ func _resolve_subresource_leaves() -> Dictionary[StringName, Dictionary]:
 	return result
 
 
-## True if this column's property is a Resource, or an Array[Resource]-like typed array,
+## True if this property is a Resource, or an Array[Resource]-like typed array,
 ## and so can be expanded into a subresource table.
-static func _column_holds_subresources(column: PropertyColumn) -> bool:
-	if column.type == TYPE_OBJECT and column.property_hint == PROPERTY_HINT_RESOURCE_TYPE:
-		return not column.hint_string.is_empty()
-	if column.type == TYPE_ARRAY and column.property_hint == PROPERTY_HINT_TYPE_STRING:
-		var element_class := column.hint_string.get_slice(":", 1) if ":" in column.hint_string else ""
+static func _can_hold_subresources(property: Dictionary) -> bool:
+	var type: Variant.Type = property[&"type"]
+	var hint: PropertyHint = property[&"hint"]
+	var hint_string: String = property[&"hint_string"]
+	if type == TYPE_OBJECT and hint == PROPERTY_HINT_RESOURCE_TYPE:
+		return not hint_string.is_empty()
+	if type == TYPE_ARRAY and hint == PROPERTY_HINT_TYPE_STRING:
+		var element_class := hint_string.get_slice(":", 1) if ":" in hint_string else ""
 		return not element_class.is_empty() and ClassUtils.is_class_of(element_class, "Resource")
 	return false
+
+
+static func _has_subresource_property(
+	columns_info: Array[Dictionary],
+	property_name: StringName,
+) -> bool:
+	return columns_info.any(
+		func(property: Dictionary) -> bool:
+			return property[&"name"] == property_name and _can_hold_subresources(property),
+	)
 
 
 ## Cache keys for property columns are namespaced by the current subresource path
@@ -1020,8 +1208,8 @@ func _apply_property_edit(
 		undo_redo.add_do_method(EditorInterface, &"set_object_edited", file_resource, true)
 		undo_redo.add_undo_method(EditorInterface, &"set_object_edited", file_resource, true)
 	# The table shows a copy of the values (DataTable._rows): update it on redo as well as undo.
-	undo_redo.add_do_method(self, &"_update_rows_of", res)
-	undo_redo.add_undo_method(self, &"_update_rows_of", res)
+	undo_redo.add_do_method(self, &"_update_after_edit", res, property)
+	undo_redo.add_undo_method(self, &"_update_after_edit", res, property)
 	undo_redo.commit_action()
 	return true
 
@@ -1089,8 +1277,7 @@ func _add_entry_from_picker(res: Resource, string_id: String, target_dir: String
 
 
 func _update_subresource_menu_item(menu: PopupMenu, col: StringName) -> void:
-	var column := data_table.get_column(col) if col != &"" else null
-	var can_open := column != null and _column_holds_subresources(column)
+	var can_open := _has_subresource_property(properties_column_info, col)
 	var item_idx := menu.get_item_index(ColumnMenuAction.SUBRESOURCES_TABLE)
 	var already_present := item_idx != -1
 
@@ -1111,12 +1298,14 @@ func _delete_selected_entries() -> void:
 		var uid := current_registry.get_uid(string_id)
 		if RegistryIO.erase_entry(current_registry, uid) == OK:
 			data_table.remove_row(string_id)
+			_loaded_entries.erase(string_id)
 		else:
 			YardLogger.error(
 				"Failed to remove %s from %s." % [uid, current_registry.resource_path.get_file()],
 			)
 
 	data_table.set_active_cell(&"", &"")
+	_update_subresource_tree(_loaded_entries)
 	registry_changed.emit()
 
 
@@ -1262,13 +1451,13 @@ func _on_column_resized(column: StringName, new_width: float) -> void:
 
 func _on_inspector_property_edited(property: StringName) -> void:
 	var res := EditorInterface.get_inspector().get_edited_object() as Resource
-	if _get_rows_of(res).is_empty():
+	if not res:
 		return
-	if property == &"script":
+	if property == &"script" and not _get_rows_of(res).is_empty():
 		# The properties of the resource, and so the columns, may have changed.
 		reload_view()
 	else:
-		_update_rows_of(res)
+		_update_after_edit(res, property)
 
 
 func _on_project_settings_changed() -> void:
@@ -1314,12 +1503,21 @@ func _on_column_context_menu_about_to_popup() -> void:
 
 
 func _on_breadcrumb_crumb_pressed(depth: int) -> void:
-	_subresource_stack.resize(depth)
-	_show_current_level()
+	show_subresource_path(get_subresource_path().slice(0, depth))
 
 
 func _on_footer_add_entry_requested(res: Resource, string_id: String, target_dir: String) -> void:
 	_add_entry_from_picker(res, string_id, target_dir)
+
+
+## What the sub-resource tree knows of the resources found at a path.
+class SubresourceLevel:
+	## Those that can hold sub-resources, by name.
+	var properties: Dictionary[StringName, Dictionary] = { }
+	## Whether the tree leaves out a property. Absent if it has yet to look into it.
+	var left_out: Dictionary[StringName, bool] = { }
+	## Where [member properties] come from: scripts, or IDs of resources.
+	var known_sources: Dictionary[Variant, bool] = { }
 
 
 ## One level of subresource table navigation: the property that was expanded,

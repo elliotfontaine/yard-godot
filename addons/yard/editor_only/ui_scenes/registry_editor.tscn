@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" uid="uid://woa50nl7s75b" path="res://addons/yard/editor_only/ui_scenes/components/readme_window.tscn" id="9_6e4lp"]
 [ext_resource type="PackedScene" uid="uid://clsb2ca2msylm" path="res://addons/yard/editor_only/ui_scenes/components/update_manager/update_manager.tscn" id="10_upmgr"]
 [ext_resource type="PackedScene" uid="uid://bgne0jw8apjrx" path="res://addons/yard/editor_only/ui_scenes/components/update_install_window/update_install_window.tscn" id="11_upiw"]
+[ext_resource type="Script" uid="uid://bko8ospi53l2x" path="res://addons/yard/editor_only/ui_scenes/components/subresource_tree.gd" id="12_subtr"]
 
 [sub_resource type="InputEventKey" id="InputEventKey_6e4lp"]
 command_or_control_autoremap = true
@@ -260,13 +261,27 @@ placeholder_text = "Filter Registries"
 script = ExtResource("5_g1ejb")
 icon_name = "Search"
 
-[node name="RegistriesItemList" type="ItemList" parent="VBoxContainer/RegistriesSplit/RegistriesContainer" unique_id=1759500811]
+[node name="SubresourcesSplit" type="VSplitContainer" parent="VBoxContainer/RegistriesSplit/RegistriesContainer" unique_id=1927579918]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RegistriesItemList" type="ItemList" parent="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit" unique_id=1759500811]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 80)
 layout_mode = 2
 size_flags_vertical = 3
 theme_type_variation = &"ItemListSecondary"
 allow_reselect = true
+
+[node name="SubresourceTree" type="Tree" parent="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit" unique_id=1572921499]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"TreeSecondary"
+script = ExtResource("12_subtr")
 
 [node name="RegistryTableView" parent="VBoxContainer/RegistriesSplit" unique_id=736595126 instance=ExtResource("7_w3c1k")]
 unique_name_in_owner = true
@@ -325,7 +340,7 @@ visible = false
 [connection signal="pressed" from="VBoxContainer/HBoxContainer/OpenDocumentationButton" to="." method="_on_open_documentation_button_pressed"]
 [connection signal="pressed" from="VBoxContainer/HBoxContainer/ReadMeButton" to="." method="_on_read_me_button_pressed"]
 [connection signal="text_changed" from="VBoxContainer/RegistriesSplit/RegistriesContainer/RegistriesFilter" to="." method="_on_registries_filter_text_changed"]
-[connection signal="item_clicked" from="VBoxContainer/RegistriesSplit/RegistriesContainer/RegistriesItemList" to="." method="_on_registries_list_item_clicked"]
-[connection signal="item_selected" from="VBoxContainer/RegistriesSplit/RegistriesContainer/RegistriesItemList" to="." method="_on_registries_list_item_selected"]
+[connection signal="item_clicked" from="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit/RegistriesItemList" to="." method="_on_registries_list_item_clicked"]
+[connection signal="item_selected" from="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit/RegistriesItemList" to="." method="_on_registries_list_item_selected"]
 [connection signal="about_to_popup" from="RegistryContextMenu" to="." method="_on_registry_context_menu_about_to_popup"]
 [connection signal="id_pressed" from="RegistryContextMenu" to="." method="_on_registry_context_menu_id_pressed"]
