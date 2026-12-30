@@ -38,6 +38,7 @@ const EditorStateData := Namespace.YardEditorCache.EditorStateData
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
 const RegistryTableView := Namespace.RegistryTableView
 const NewRegistryDialog := Namespace.NewRegistryDialog
+const RegistryItemList := Namespace.RegistryItemList
 const SubresourceTree := Namespace.SubresourceTree
 const AnyIcon := Namespace.AnyIcon
 const YardFuzzySearch := Namespace.YardFuzzySearch
@@ -79,7 +80,7 @@ var _fuz := YardFuzzySearch.new()
 @onready var registries_filter: LineEdit = %RegistriesFilter
 @onready var registries_container: VBoxContainer = %RegistriesContainer
 @onready var registries_split: HSplitContainer = %RegistriesSplit
-@onready var registries_itemlist: ItemList = %RegistriesItemList
+@onready var registries_itemlist: RegistryItemList = %RegistriesItemList
 @onready var subresources_split: VSplitContainer = %SubresourcesSplit
 @onready var subresources_container: VBoxContainer = %SubresourcesContainer
 @onready var subresource_tree: SubresourceTree = %SubresourceTree
@@ -360,6 +361,10 @@ func _update_registries_itemlist() -> void:
 			current_display_name = display_name_by_uid.get(_current_registry_uid, "")
 
 	registries_itemlist.set_block_signals(false)
+	var entry_counts: Dictionary[String, int] = { }
+	for uid: String in _editor_state_data.opened_registries:
+		entry_counts[uid] = _editor_state_data.opened_registries[uid].size()
+	registries_itemlist.entry_counts = entry_counts
 	registry_name_button.text = current_display_name
 	registry_name_button.visible = not current_display_name.is_empty()
 	_update_registry_name_button_ratio()
@@ -412,7 +417,7 @@ func _get_uids_to_show(all_uids: Array[String], display_name_by_uid: Dictionary)
 func _add_registry_to_itemlist(uid: String, display_name: String) -> int:
 	var registry: Registry = _editor_state_data.opened_registries[uid]
 	var idx := registries_itemlist.add_item(
-		"%s (%s)" % [display_name, registry.size()],
+		display_name,
 		_resolve_registry_itemlist_icon(registry),
 		true,
 	)

@@ -27,6 +27,9 @@ const MarkdownLabel := preload(
 const NewRegistryDialog := preload(
 	"res://addons/yard/editor_only/ui_scenes/components/new_registry_dialog.gd"
 )
+const RegistryItemList := preload(
+	"res://addons/yard/editor_only/ui_scenes/components/registry_item_list.gd"
+)
 const SubresourceTree := preload(
 	"res://addons/yard/editor_only/ui_scenes/components/subresource_tree.gd"
 )

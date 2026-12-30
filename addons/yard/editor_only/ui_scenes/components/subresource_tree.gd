@@ -16,6 +16,11 @@ const RegistryTableView := Namespace.RegistryTableView
 const YardFuzzySearch := Namespace.YardFuzzySearch
 const FuzzySearchResult := YardFuzzySearch.FuzzySearchResult
 
+enum Column {
+	NAME,
+	COUNT,
+}
+
 var registry_table_view: RegistryTableView:
 	set(new):
 		registry_table_view = new
@@ -37,9 +42,39 @@ func _ready() -> void:
 		return
 
 	hide_root = true # It would only repeat the registry selected in the list above.
+	auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # Of the names of the properties.
+	columns = Column.size()
+	select_mode = SELECT_ROW
+	set_column_expand(Column.COUNT, false)
+	scroll_horizontal_enabled = false
+	draw.connect(update_minimum_size) # Godot 4.4 doesn't always do it when items change.
 	item_selected.connect(_on_item_selected)
 	item_collapsed.connect(_on_item_collapsed)
 	add_theme_constant_override(&"icon_max_width", EditorThemeUtils.class_icon_size)
+
+
+# With several columns, a Tree lets these keys move the focus out instead of going
+# through its levels. This fixes it.
+func _gui_input(event: InputEvent) -> void:
+	var item := get_selected()
+	if not item:
+		return
+
+	var has_children := item.get_child_count() > 0
+	if event.is_action_pressed(&"ui_right", true):
+		if has_children and item.collapsed:
+			item.collapsed = false
+		elif has_children:
+			item.get_first_child().select(Column.NAME)
+	elif event.is_action_pressed(&"ui_left", true):
+		if has_children and not item.collapsed:
+			item.collapsed = true
+		elif item.get_parent() != get_root():
+			item.get_parent().select(Column.NAME)
+	else:
+		return
+	ensure_cursor_is_visible()
+	accept_event()
 
 
 # Deferred, as a Tree can't be cleared while it handles the click that selects an item.
@@ -89,12 +124,17 @@ func _add_matching_children(
 			child.free()
 		else:
 			# Only there to lead to the others.
-			child.set_custom_color(0, get_theme_color(&"font_disabled_color", &"Editor"))
+			child.set_custom_color(Column.NAME, get_theme_color(&"font_disabled_color", &"Editor"))
 
 
 func _add_child(item: TreeItem, node: Dictionary) -> TreeItem:
 	var child := item.create_child()
-	child.set_text(0, "%s (%d)" % [_get_label(node), node[&"count"]])
+	child.set_text(Column.NAME, _get_label(node))
+	child.set_text_overrun_behavior(Column.NAME, TextServer.OVERRUN_TRIM_CHAR)
+	child.set_text(Column.COUNT, str(node[&"count"]))
+	child.set_text_alignment(Column.COUNT, HORIZONTAL_ALIGNMENT_RIGHT)
+	child.set_text_overrun_behavior(Column.COUNT, TextServer.OVERRUN_NO_TRIMMING)
+	child.set_custom_color(Column.COUNT, get_theme_color(&"font_disabled_color", &"Editor"))
 	child.set_icon(0, _get_property_icon(node[&"property"]))
 	child.set_metadata(0, node[&"path"])
 	if node[&"path"] == registry_table_view.get_subresource_path():
