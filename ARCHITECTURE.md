@@ -101,6 +101,16 @@ When working on a new feature, this layering tells you where to make the change:
 registry display / editing logic belongs in `RegistryTableView`; spreadsheet rendering / cell editing
 in `DataTable`; plugin-level operations (top-level menus, file I/O) in `RegistryEditor`.
 
+## Sub-resource tree
+
+`SubresourceTree`, under the list of registries, lists the properties of the current registry that
+hold sub-resources. It only displays what `RegistryTableView` gives it: `subresource_tree` holds the
+nodes, `subresource_tree_changed` reports a change, and `show_subresource_path()` opens a level.
+
+`subresource_filter.gd` decides which properties are listed, and is the only place to change to list
+more of them, or fewer. A property it leaves out can still be opened with **Show Sub-resources**, in
+the menu of its column.
+
 ## Columns
 
 `DataTable` never branches on value types. Each column is a `DataTableColumn` resource, whose
