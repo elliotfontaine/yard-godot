@@ -16,6 +16,7 @@ const YardFuzzySearch := preload("res://addons/yard/editor_only/classes/yard_fuz
 const AnyIcon := preload("res://addons/yard/editor_only/classes/any_icon.gd")
 const YardLogger := preload("res://addons/yard/editor_only/classes/yard_logger.gd")
 const YardSettings := preload("res://addons/yard/editor_only/classes/yard_settings.gd")
+const SubresourceFilter := preload("res://addons/yard/editor_only/classes/subresource_filter.gd")
 
 # UI Scenes
 const RegistryEditor := preload("res://addons/yard/editor_only/ui_scenes/registry_editor.gd")
@@ -25,6 +26,9 @@ const MarkdownLabel := preload(
 )
 const NewRegistryDialog := preload(
 	"res://addons/yard/editor_only/ui_scenes/components/new_registry_dialog.gd"
+)
+const SubresourceTree := preload(
+	"res://addons/yard/editor_only/ui_scenes/components/subresource_tree.gd"
 )
 const UpdateManager := preload(
 	"res://addons/yard/editor_only/ui_scenes/components/update_manager/update_manager.gd"

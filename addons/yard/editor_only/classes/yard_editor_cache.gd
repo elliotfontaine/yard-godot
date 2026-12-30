@@ -14,12 +14,13 @@ const _BASE_DIR := "res://.godot/plugins/yard/"
 
 
 class RegistryCacheData:
-	const _REGISTRY_CACHE_VERSION := 4
+	const _REGISTRY_CACHE_VERSION := 5
 	const _REGISTRIES_DIR := _BASE_DIR + "registries/"
 	const _SECTION_GENERAL := "general"
 	const _SECTION_TABLE := "table"
 	const _SECTION_ROOT_VIEW := "root_view"
 	const _SECTION_SUBRESOURCE_VIEW := "subresource_view"
+	const _SUBRESOURCE_VIEW_PREFIX := "subresource_view:"
 	const BUILTIN_RESOURCE_PROPERTIES: Array[StringName] = [
 		&"script",
 		&"resource_local_to_scene",
@@ -35,9 +36,12 @@ class RegistryCacheData:
 	var string_id_column_width: float = 200.0
 	var property_columns_widths: Dictionary[StringName, float] = { }
 	var root_view := RegistryCacheData.ViewState.new()
-	## Properties expanded from the root to the subresource level shown. Empty = root view.
+	## Properties opened from the root to the subresource level shown. Empty = root view.
 	var subresource_path: Array[StringName] = []
-	var subresource_view := RegistryCacheData.ViewState.new() # State of the deepest level only
+	## Paths unfolded in the subresource tree, as given by [method get_path_key].
+	var expanded_paths: Array[String] = []
+	## State of each subresource level shown so far, by [method get_path_key].
+	var subresource_views: Dictionary[String, RegistryCacheData.ViewState] = { }
 
 	var _registry: Registry
 
@@ -56,10 +60,10 @@ class RegistryCacheData:
 		cfg.set_value(_SECTION_TABLE, "string_id_column_width", string_id_column_width)
 		cfg.set_value(_SECTION_TABLE, "property_columns_widths", property_columns_widths)
 		root_view.write(cfg, _SECTION_ROOT_VIEW)
-		# Left out when back on the root view, so a stale subresource state never lingers.
-		if not subresource_path.is_empty():
-			cfg.set_value(_SECTION_SUBRESOURCE_VIEW, "path", subresource_path)
-			subresource_view.write(cfg, _SECTION_SUBRESOURCE_VIEW)
+		cfg.set_value(_SECTION_SUBRESOURCE_VIEW, "path", subresource_path)
+		cfg.set_value(_SECTION_SUBRESOURCE_VIEW, "expanded_paths", expanded_paths)
+		for path_key: String in subresource_views:
+			subresource_views[path_key].write(cfg, _SUBRESOURCE_VIEW_PREFIX + path_key)
 		DirAccess.make_dir_recursive_absolute(_REGISTRIES_DIR)
 		return cfg.save(_get_registry_cache_path(_registry))
 
@@ -107,8 +111,47 @@ class RegistryCacheData:
 			"path",
 			data.subresource_path,
 		)
-		data.subresource_view = RegistryCacheData.ViewState.read(cfg, _SECTION_SUBRESOURCE_VIEW)
+		data.expanded_paths = cfg.get_value(
+			_SECTION_SUBRESOURCE_VIEW,
+			"expanded_paths",
+			data.expanded_paths,
+		)
+		for section: String in cfg.get_sections():
+			if section.begins_with(_SUBRESOURCE_VIEW_PREFIX):
+				var path_key := section.trim_prefix(_SUBRESOURCE_VIEW_PREFIX)
+				data.subresource_views[path_key] = RegistryCacheData.ViewState.read(cfg, section)
 		return data
+
+
+	func get_view_state(path: Array[StringName]) -> ViewState:
+		if path.is_empty():
+			return root_view
+		return subresource_views.get(get_path_key(path), RegistryCacheData.ViewState.new())
+
+
+	func set_view_state(path: Array[StringName], state: ViewState) -> void:
+		if path.is_empty():
+			root_view = state
+		else:
+			subresource_views[get_path_key(path)] = state
+
+
+	func is_path_expanded(path: Array[StringName]) -> bool:
+		# The root of the tree is hidden: nothing could unfold it.
+		return path.is_empty() or get_path_key(path) in expanded_paths
+
+
+	func set_path_expanded(path: Array[StringName], expanded: bool) -> void:
+		var path_key := get_path_key(path)
+		if not expanded:
+			expanded_paths.erase(path_key)
+		elif path_key not in expanded_paths:
+			expanded_paths.append(path_key)
+
+
+	## Returns a path as a single string, like [code]"weapon:attachments"[/code].
+	static func get_path_key(path: Array[StringName]) -> String:
+		return ":".join(path)
 
 
 	static func erase(registry: Registry) -> void:
@@ -135,6 +178,10 @@ class RegistryCacheData:
 
 		if _data.version < 4:
 			_data.version = 4
+
+		if _data.version < 5:
+			# expanded_paths and subresource_views are new: their defaults apply.
+			_data.version = 5
 
 		_data.version = _REGISTRY_CACHE_VERSION
 
@@ -173,7 +220,7 @@ class RegistryCacheData:
 
 
 class EditorStateData:
-	const _EDITOR_STATE_VERSION := 3
+	const _EDITOR_STATE_VERSION := 4
 	const _STATE_FILE := _BASE_DIR + "editor_state.cfg"
 	const _SECTION_GENERAL := "general"
 	const _SECTION_RECENT := "recent"
@@ -185,6 +232,7 @@ class EditorStateData:
 	var opened_registries: Dictionary[String, Registry] = { } # uid -> Registry
 	var current_registry_uid: String = ""
 	var registries_split_offset: int = -1
+	var subresources_split_offset: int = 0 # From the middle, negative if higher
 
 
 	func save() -> Error:
@@ -198,6 +246,7 @@ class EditorStateData:
 		)
 		cfg.set_value(_SECTION_OPENED, "current_uid", current_registry_uid)
 		cfg.set_value(_SECTION_LAYOUT, "registries_split_offset", registries_split_offset)
+		cfg.set_value(_SECTION_LAYOUT, "subresources_split_offset", subresources_split_offset)
 		DirAccess.make_dir_recursive_absolute(_BASE_DIR)
 		return cfg.save(_STATE_FILE)
 
@@ -239,6 +288,11 @@ class EditorStateData:
 			"registries_split_offset",
 			data.registries_split_offset,
 		)
+		data.subresources_split_offset = cfg.get_value(
+			_SECTION_LAYOUT,
+			"subresources_split_offset",
+			data.subresources_split_offset,
+		)
 
 		if data.version != _EDITOR_STATE_VERSION:
 			EditorStateData._update_format(data, cfg)
@@ -270,6 +324,11 @@ class EditorStateData:
 		save()
 
 
+	func set_subresources_split_offset(offset: int) -> void:
+		subresources_split_offset = offset
+		save()
+
+
 	static func _update_format(_data: EditorStateData, _old_cfg: ConfigFile) -> void:
 		if _data.version < 2:
 			# current_uid is new: its default applies.
@@ -278,5 +337,9 @@ class EditorStateData:
 		if _data.version < 3:
 			# registries_split_offset is new: its default applies.
 			_data.version = 3
+
+		if _data.version < 4:
+			# subresources_split_offset is new: its default applies.
+			_data.version = 4
 
 		_data.version = _EDITOR_STATE_VERSION

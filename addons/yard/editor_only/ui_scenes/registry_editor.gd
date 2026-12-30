@@ -38,6 +38,7 @@ const EditorStateData := Namespace.YardEditorCache.EditorStateData
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
 const RegistryTableView := Namespace.RegistryTableView
 const NewRegistryDialog := Namespace.NewRegistryDialog
+const SubresourceTree := Namespace.SubresourceTree
 const AnyIcon := Namespace.AnyIcon
 const YardFuzzySearch := Namespace.YardFuzzySearch
 const YardLogger := Namespace.YardLogger
@@ -79,6 +80,8 @@ var _fuz := YardFuzzySearch.new()
 @onready var registries_container: VBoxContainer = %RegistriesContainer
 @onready var registries_split: HSplitContainer = %RegistriesSplit
 @onready var registries_itemlist: ItemList = %RegistriesItemList
+@onready var subresources_split: VSplitContainer = %SubresourcesSplit
+@onready var subresource_tree: SubresourceTree = %SubresourceTree
 @onready var registry_table_view: RegistryTableView = %RegistryTableView
 @onready var registry_context_menu: PopupMenu = %RegistryContextMenu
 @onready var new_registry_dialog: NewRegistryDialog = %NewRegistryDialog
@@ -115,6 +118,8 @@ func _ready() -> void:
 	columns_menu_button.get_popup().window_input.connect(_on_columns_menu_window_input)
 	columns_menu_button.get_popup().hide_on_checkable_item_selection = false
 	registries_split.drag_ended.connect(_on_registries_split_drag_ended)
+	subresources_split.drag_ended.connect(_on_subresources_split_drag_ended)
+	subresource_tree.registry_table_view = registry_table_view
 	registry_table_view.footer.registry_panel_toggled.connect(_on_footer_registry_panel_toggled)
 	registry_table_view.registry_changed.connect(_on_registry_table_view_registry_changed)
 	new_registry_dialog.settings_saved.connect(_on_new_registry_dialog_settings_saved)
@@ -151,10 +156,13 @@ func _ready() -> void:
 	registries_itemlist.fixed_icon_size = Vector2i(fixed_size, fixed_size)
 
 	_editor_state_data = EditorStateData.load_or_default()
+	var editor_scale := EditorInterface.get_editor_scale()
 	var saved_split_offset := _editor_state_data.registries_split_offset
 	if saved_split_offset >= 0:
-		var editor_scale := EditorInterface.get_editor_scale()
 		registries_split.split_offset = roundi(saved_split_offset * editor_scale)
+	subresources_split.split_offset = roundi(
+		_editor_state_data.subresources_split_offset * editor_scale
+	)
 	if _editor_state_data.opened_registries.size() > 0:
 		var uid_to_select := _editor_state_data.current_registry_uid
 		if not _editor_state_data.opened_registries.has(uid_to_select):
@@ -875,6 +883,11 @@ func _on_registries_filter_text_changed(_new_text: String) -> void:
 
 func _on_registries_list_item_selected(idx: int) -> void:
 	var selection_uid: String = registries_itemlist.get_item_metadata(idx)
+	if selection_uid == _current_registry_uid and registry_table_view.is_in_subresource_view():
+		# The sub-resource tree has no item for the entries: this one goes back to them.
+		registry_table_view.show_subresource_path([])
+		return
+
 	# A mouse press may start a drag, so the registry is inspected on release instead.
 	select_registry(selection_uid, not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT))
 
@@ -1076,6 +1089,11 @@ func _on_footer_registry_panel_toggled(toggled_on: bool) -> void:
 func _on_registries_split_drag_ended() -> void:
 	var unscaled_offset := registries_split.split_offset / EditorInterface.get_editor_scale()
 	_editor_state_data.set_registries_split_offset(roundi(unscaled_offset))
+
+
+func _on_subresources_split_drag_ended() -> void:
+	var unscaled_offset := subresources_split.split_offset / EditorInterface.get_editor_scale()
+	_editor_state_data.set_subresources_split_offset(roundi(unscaled_offset))
 
 
 func _on_registry_table_view_registry_changed() -> void:

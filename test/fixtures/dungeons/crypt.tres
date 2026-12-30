@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="YardTestDungeon" format=3 uid="uid://yardtestcrp1"]
+
+[ext_resource type="Script" uid="uid://clismt6cpn0l" path="res://test/fixtures/scripts/yard_test_dungeon.gd" id="1_dungeon"]
+[ext_resource type="Script" uid="uid://fwblc471n257" path="res://test/fixtures/scripts/yard_test_room.gd" id="2_room"]
+[ext_resource type="Script" uid="uid://ipdq5wufc0tp" path="res://test/fixtures/scripts/yard_test_item.gd" id="3_item"]
+[ext_resource type="Resource" uid="uid://yardtestpot1" path="res://test/fixtures/items/potion.tres" id="4_potion"]
+[ext_resource type="Resource" uid="uid://yardtestshd1" path="res://test/fixtures/items/nested/shield.tres" id="5_shield"]
+[ext_resource type="Gradient" uid="uid://yardtestgrd1" path="res://test/fixtures/items/gradient.tres" id="6_gradient"]
+
+[sub_resource type="Resource" id="Resource_closet"]
+script = ExtResource("2_room")
+title = "Closet"
+
+[sub_resource type="Resource" id="Resource_hall"]
+script = ExtResource("2_room")
+title = "Hall"
+loot = Array[ExtResource("3_item")]([ExtResource("4_potion")])
+side_rooms = Array[ExtResource("2_room")]([SubResource("Resource_closet")])
+
+[sub_resource type="Resource" id="Resource_vault"]
+script = ExtResource("2_room")
+title = "Vault"
+loot = Array[ExtResource("3_item")]([ExtResource("4_potion"), ExtResource("5_shield")])
+
+[sub_resource type="Gradient" id="Gradient_fog"]
+
+[resource]
+script = ExtResource("1_dungeon")
+rooms = Array[ExtResource("2_room")]([SubResource("Resource_hall"), SubResource("Resource_vault")])
+reward = ExtResource("5_shield")
+palette = ExtResource("6_gradient")
+fog = SubResource("Gradient_fog")
+tags = Array[StringName]([&"dark"])
