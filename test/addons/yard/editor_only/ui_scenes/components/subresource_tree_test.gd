@@ -144,6 +144,53 @@ func test_collapsing_a_parent_of_the_level_shown_goes_back_to_it(
 
 
 @warning_ignore("unused_parameter")
+func test_counts_are_never_trimmed(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	# The column is as wide as the longest of them.
+	var width := _tree.get_column_width(SubresourceTree.Column.COUNT)
+	_find_item([&"rooms"]).set_text(SubresourceTree.Column.COUNT, "123456")
+	assert_int(_tree.get_column_width(SubresourceTree.Column.COUNT)).is_greater(width)
+
+
+@warning_ignore("unused_parameter")
+func test_is_never_narrower_than_its_icons_and_counts(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_tree.size = Vector2.ZERO
+	var width := _tree.size.x
+	assert_float(width).is_greater_equal(
+		_tree.get_column_width(SubresourceTree.Column.NAME)
+		+ _tree.get_column_width(SubresourceTree.Column.COUNT)
+	)
+	# Deeper items are further to the right.
+	await _set_collapsed([&"rooms"], false)
+	_tree.update_minimum_size()
+	assert_float(_tree.get_combined_minimum_size().x).is_greater(width)
+
+
+@warning_ignore("unused_parameter")
+func test_left_and_right_go_through_the_levels(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	await _select([&"rooms"])
+	await _press(&"ui_right")
+	assert_bool(_find_item([&"rooms"]).collapsed).is_false()
+	await _press(&"ui_right")
+	assert_array(_view.get_subresource_path()).is_equal([&"rooms", &"loot"])
+	await _press(&"ui_left")
+	assert_array(_view.get_subresource_path()).is_equal([&"rooms"])
+	await _press(&"ui_left")
+	assert_bool(_find_item([&"rooms"]).collapsed).is_true()
+	# The root is hidden.
+	await _press(&"ui_left")
+	assert_object(_tree.get_selected()).is_same(_find_item([&"rooms"]))
+
+
+@warning_ignore("unused_parameter")
 func test_follows_the_level_opened_from_a_menu_or_the_breadcrumb(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
@@ -188,7 +235,7 @@ func test_shows_a_property_left_out_only_while_it_is_open(
 ) -> void:
 	_view.do_column_menu_action(RegistryTableView.ColumnMenuAction.SUBRESOURCES_TABLE, &"palette")
 	await get_tree().process_frame
-	assert_str(_tree.get_selected().get_text(0)).is_equal("Palette (2)")
+	assert_str(_get_text(_tree.get_selected())).is_equal("Palette (2)")
 	await _show_entries()
 	assert_object(_find_item([&"palette"])).is_null()
 
@@ -207,7 +254,7 @@ func test_resources_that_hold_each_other_do_not_loop(
 	for _depth in 4:
 		await _set_collapsed(path, false)
 		path.append(&"side_rooms")
-		assert_str(_find_item(path).get_text(0)).is_equal("Side Rooms (1)")
+		assert_str(_get_text(_find_item(path))).is_equal("Side Rooms (1)")
 	# Resources that hold each other are never freed.
 	closet.side_rooms = []
 
@@ -361,7 +408,7 @@ func test_editing_the_property_shown_in_the_inspector_updates_the_rows(
 	assert_array(_view.data_table.get_displayed_rows()).is_equal(
 		[&"crypt:0", &"crypt:1", &"tower:0", &"tower:1"],
 	)
-	assert_str(_tree.get_selected().get_text(0)).is_equal("Rooms (4)")
+	assert_str(_get_text(_tree.get_selected())).is_equal("Rooms (4)")
 
 
 @warning_ignore("unused_parameter")
@@ -460,6 +507,14 @@ func _select(path: Array[StringName]) -> void:
 	await get_tree().process_frame
 
 
+func _press(action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	_tree._gui_input(event)
+	await get_tree().process_frame
+
+
 func _search(text: String) -> void:
 	_tree.filter_text = text
 	await get_tree().process_frame
@@ -486,8 +541,13 @@ func _find_item(path: Array[StringName]) -> TreeItem:
 func _get_child_texts(path: Array[StringName]) -> Array[String]:
 	var texts: Array[String] = []
 	for child: TreeItem in _find_item(path).get_children():
-		texts.append(child.get_text(0))
+		texts.append(_get_text(child))
 	return texts
+
+
+func _get_text(item: TreeItem) -> String:
+	var count := item.get_text(SubresourceTree.Column.COUNT)
+	return "%s (%s)" % [item.get_text(SubresourceTree.Column.NAME), count]
 
 
 # An assertion on the resource itself would keep it loaded until the next one.
