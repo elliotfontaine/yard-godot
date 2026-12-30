@@ -274,9 +274,20 @@ size_flags_vertical = 3
 theme_type_variation = &"ItemListSecondary"
 allow_reselect = true
 
-[node name="SubresourceTree" type="Tree" parent="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit" unique_id=1572921499]
+[node name="SubresourcesContainer" type="VBoxContainer" parent="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit" unique_id=804417263]
 unique_name_in_owner = true
 visible = false
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="SubresourcesFilter" type="LineEdit" parent="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit/SubresourcesContainer" unique_id=1390652847]
+layout_mode = 2
+placeholder_text = "Filter Sub-resources"
+script = ExtResource("5_g1ejb")
+icon_name = "Search"
+
+[node name="SubresourceTree" type="Tree" parent="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit/SubresourcesContainer" unique_id=1572921499]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
 size_flags_vertical = 3
@@ -342,5 +353,6 @@ visible = false
 [connection signal="text_changed" from="VBoxContainer/RegistriesSplit/RegistriesContainer/RegistriesFilter" to="." method="_on_registries_filter_text_changed"]
 [connection signal="item_clicked" from="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit/RegistriesItemList" to="." method="_on_registries_list_item_clicked"]
 [connection signal="item_selected" from="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit/RegistriesItemList" to="." method="_on_registries_list_item_selected"]
+[connection signal="text_changed" from="VBoxContainer/RegistriesSplit/RegistriesContainer/SubresourcesSplit/SubresourcesContainer/SubresourcesFilter" to="." method="_on_subresources_filter_text_changed"]
 [connection signal="about_to_popup" from="RegistryContextMenu" to="." method="_on_registry_context_menu_about_to_popup"]
 [connection signal="id_pressed" from="RegistryContextMenu" to="." method="_on_registry_context_menu_id_pressed"]

@@ -461,6 +461,10 @@ msgstr "Ustaw edytor rejestru jako pływające okno."
 msgid "Filter Registries"
 msgstr "Filtruj rejestry"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Filter Sub-resources"
+msgstr "Filtruj podzasoby"
+
 #: addons/yard/plugin.gd
 msgid "Registry"
 msgstr "Rejestr"

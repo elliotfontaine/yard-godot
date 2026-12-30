@@ -450,6 +450,10 @@ msgstr "将注册表编辑器设为浮动窗口。"
 msgid "Filter Registries"
 msgstr "筛选注册表"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Filter Sub-resources"
+msgstr "筛选子资源"
+
 #: addons/yard/plugin.gd
 msgid "Registry"
 msgstr "注册表"

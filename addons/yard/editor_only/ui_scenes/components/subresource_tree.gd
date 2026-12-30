@@ -13,11 +13,21 @@ const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const AnyIcon := Namespace.AnyIcon
 const EditorThemeUtils := Namespace.EditorThemeUtils
 const RegistryTableView := Namespace.RegistryTableView
+const YardFuzzySearch := Namespace.YardFuzzySearch
+const FuzzySearchResult := YardFuzzySearch.FuzzySearchResult
 
 var registry_table_view: RegistryTableView:
 	set(new):
 		registry_table_view = new
 		registry_table_view.subresource_tree_changed.connect(_queue_update)
+
+## Only the properties whose name matches this text are listed, collapsed or not, with those that
+## lead to them.
+var filter_text: String = "":
+	set(new):
+		filter_text = new.strip_edges()
+		registry_table_view.is_subresource_tree_complete = not filter_text.is_empty()
+		_queue_update()
 
 var _is_update_queued := false
 
@@ -47,7 +57,11 @@ func _update() -> void:
 	visible = not registry_table_view.subresource_tree.is_empty()
 	set_block_signals(true)
 	clear()
-	_add_children(create_item(), registry_table_view.subresource_tree)
+	var nodes := registry_table_view.subresource_tree
+	if filter_text.is_empty():
+		_add_children(create_item(), nodes)
+	else:
+		_add_matching_children(create_item(), nodes, _search_labels(nodes))
 	set_block_signals(false)
 	if get_selected() and get_selected().get_metadata(0) != previous_path:
 		# Another part of the view opened this level, so its item may be out of sight.
@@ -56,16 +70,60 @@ func _update() -> void:
 
 func _add_children(item: TreeItem, nodes: Array[Dictionary]) -> void:
 	for node: Dictionary in nodes:
-		var path: Array[StringName] = node[&"path"]
-		var property: Dictionary = node[&"property"]
-		var child := item.create_child()
-		child.set_text(0, "%s (%d)" % [String(property[&"name"]).capitalize(), node[&"count"]])
-		child.set_icon(0, _get_property_icon(property))
-		child.set_metadata(0, path)
-		child.collapsed = not registry_table_view.current_cache_data.is_path_expanded(path)
-		if path == registry_table_view.get_subresource_path():
-			child.select(0)
+		var child := _add_child(item, node)
+		child.collapsed = not registry_table_view.current_cache_data.is_path_expanded(node[&"path"])
 		_add_children(child, node[&"children"])
+
+
+func _add_matching_children(
+	item: TreeItem,
+	nodes: Array[Dictionary],
+	matching_labels: Dictionary[String, bool],
+) -> void:
+	for node: Dictionary in nodes:
+		var child := _add_child(item, node)
+		_add_matching_children(child, node[&"children"], matching_labels)
+		if matching_labels.has(_get_label(node)):
+			continue
+		if child.get_child_count() == 0:
+			child.free()
+		else:
+			# Only there to lead to the others.
+			child.set_custom_color(0, get_theme_color(&"font_disabled_color", &"Editor"))
+
+
+func _add_child(item: TreeItem, node: Dictionary) -> TreeItem:
+	var child := item.create_child()
+	child.set_text(0, "%s (%d)" % [_get_label(node), node[&"count"]])
+	child.set_icon(0, _get_property_icon(node[&"property"]))
+	child.set_metadata(0, node[&"path"])
+	if node[&"path"] == registry_table_view.get_subresource_path():
+		child.select(0)
+	return child
+
+
+# The same search as in the list of registries.
+func _search_labels(nodes: Array[Dictionary]) -> Dictionary[String, bool]:
+	var labels: Dictionary[String, bool] = { }
+	_collect_labels(nodes, labels)
+	var fuzzy_search := YardFuzzySearch.new()
+	fuzzy_search.set_query(filter_text)
+	var results: Array[FuzzySearchResult] = []
+	fuzzy_search.search_all(PackedStringArray(labels.keys()), results)
+	var matching_labels: Dictionary[String, bool] = { }
+	for result: FuzzySearchResult in results:
+		matching_labels[result.target] = true
+	return matching_labels
+
+
+static func _collect_labels(nodes: Array[Dictionary], labels: Dictionary[String, bool]) -> void:
+	for node: Dictionary in nodes:
+		labels[_get_label(node)] = true
+		_collect_labels(node[&"children"], labels)
+
+
+static func _get_label(node: Dictionary) -> String:
+	return String(node[&"property"][&"name"]).capitalize()
 
 
 static func _get_property_icon(property: Dictionary) -> Texture2D:
@@ -80,4 +138,6 @@ func _on_item_selected() -> void:
 
 
 func _on_item_collapsed(item: TreeItem) -> void:
+	if not filter_text.is_empty():
+		return # A search unfolds everything: it changes nothing to what the user unfolded.
 	registry_table_view.set_subresources_expanded(item.get_metadata(0), not item.collapsed)

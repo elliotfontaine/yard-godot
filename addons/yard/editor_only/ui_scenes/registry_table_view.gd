@@ -56,6 +56,8 @@ const ACTION_SHORTCUTS: Dictionary[EditMenuAction, String] = {
 	EditMenuAction.SELECT_ALL: "select_all_entries",
 }
 
+## Levels of sub-resources listed for a search, even if they are collapsed.
+const MAX_SEARCH_DEPTH := 6
 const INVALID_UID := "uid://<invalid>"
 const STRINGID_COLUMN: StringName = &"string_id"
 const UID_COLUMN: StringName = &"uid"
@@ -82,6 +84,13 @@ var current_registry: Registry:
 ## [method Object.get_property_list] ([code]property[/code]), the [code]count[/code] of its
 ## sub-resources, and its [code]children[/code]. A collapsed node has its children, but not theirs.
 var subresource_tree: Array[Dictionary] = []
+## If [code]true[/code], the collapsed nodes of [member subresource_tree] have all that is under
+## them too, to search in it.
+var is_subresource_tree_complete := false:
+	set(new):
+		if new != is_subresource_tree_complete:
+			is_subresource_tree_complete = new
+			_update_subresource_tree(_loaded_entries)
 
 ## Path of expanded subresource properties. Empty means we're viewing the root registry.
 var _subresource_stack: Array[SubresourceFrame] = []
@@ -876,13 +885,13 @@ func _update_after_edit(res: Resource, property: StringName) -> void:
 		return
 	if not _loaded_entries.is_empty():
 		_update_subresource_tree(_loaded_entries)
-	elif not _get_rows_of(res).is_empty() and not _list_subresources([res], []).is_empty():
+	elif not _get_rows_of(res).is_empty() and not _list_subresources([res], [], { }).is_empty():
 		# The first sub-resource to list.
 		_update_subresource_tree(current_registry.load_all_blocking())
 
 
 func _update_subresource_tree(entries: Dictionary[StringName, Resource]) -> void:
-	subresource_tree = _list_subresources(entries.values(), [])
+	subresource_tree = _list_subresources(entries.values(), [], { })
 	_loaded_entries = entries
 	if subresource_tree.is_empty():
 		_loaded_entries = { }
@@ -891,11 +900,17 @@ func _update_subresource_tree(entries: Dictionary[StringName, Resource]) -> void
 
 # The nodes of subresource_tree for the properties of the resources found at a path. Those left out
 # are only looked into again once edited, for edits and deletions to be fast with many entries.
+# known_resources are those found at the levels above.
 func _list_subresources(
 	resources: Array[Resource],
 	path: Array[StringName],
+	known_resources: Dictionary[Resource, bool],
 ) -> Array[Dictionary]:
 	var nodes: Array[Dictionary] = []
+	if is_subresource_tree_complete:
+		known_resources = known_resources.duplicate()
+		for res: Resource in resources:
+			known_resources[res] = true
 	var level := _get_subresource_level(path, resources)
 	for property_name: StringName in level.properties:
 		var property_path: Array[StringName] = path.duplicate()
@@ -913,8 +928,11 @@ func _list_subresources(
 		if not is_listed and not is_shown:
 			continue
 		var children: Array[Dictionary] = []
-		if current_cache_data.is_path_expanded(path):
-			children = _list_subresources(subresources, property_path)
+		if (
+			current_cache_data.is_path_expanded(path)
+			or _is_worth_searching(subresources, property_path, known_resources)
+		):
+			children = _list_subresources(subresources, property_path, known_resources)
 		nodes.append(
 			{
 				&"path": property_path,
@@ -924,6 +942,19 @@ func _list_subresources(
 			}
 		)
 	return nodes
+
+
+# Resources may hold each other: a path that leads to nothing new could go on forever.
+func _is_worth_searching(
+	subresources: Array[Resource],
+	path: Array[StringName],
+	known_resources: Dictionary[Resource, bool],
+) -> bool:
+	return (
+		is_subresource_tree_complete
+		and path.size() < MAX_SEARCH_DEPTH
+		and subresources.any(func(res: Resource) -> bool: return not known_resources.has(res))
+	)
 
 
 func _get_subresource_level(

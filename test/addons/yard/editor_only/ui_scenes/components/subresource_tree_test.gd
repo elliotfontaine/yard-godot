@@ -393,6 +393,62 @@ func test_entries_stay_loaded_only_if_they_hold_subresources(
 	assert_bool(_is_loaded(trinket)).is_false()
 
 
+@warning_ignore("unused_parameter")
+func test_searches_under_collapsed_properties(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	assert_bool(_find_item([&"rooms"]).collapsed).is_true()
+	await _search("sta")
+	assert_array(_get_child_texts([])).is_equal(["Rooms (3)"])
+	assert_array(_get_child_texts([&"rooms", &"loot"])).is_equal(["Stats (2)"])
+	assert_bool(_find_item([&"rooms", &"loot"]).collapsed).is_false()
+
+	await _search("")
+	assert_bool(_find_item([&"rooms"]).collapsed).is_true()
+	assert_array(_get_child_texts([])).contains(["Rooms (3)", "Reward (1)"])
+
+
+@warning_ignore("unused_parameter")
+func test_search_is_fuzzy(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	await _search("sdrms")
+	assert_object(_find_item([&"rooms", &"side_rooms"])).is_not_null()
+	assert_object(_find_item([&"reward"])).is_null()
+
+
+@warning_ignore("unused_parameter")
+func test_opening_a_search_result_keeps_it_visible_afterwards(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	await _search("side")
+	await _select([&"rooms", &"side_rooms"])
+	assert_array(_view.get_subresource_path()).is_equal([&"rooms", &"side_rooms"])
+	assert_object(_tree.get_selected()).is_same(_find_item([&"rooms", &"side_rooms"]))
+	await _search("")
+	assert_object(_tree.get_selected()).is_same(_find_item([&"rooms", &"side_rooms"]))
+	assert_bool(_find_item([&"rooms"]).collapsed).is_false()
+
+
+@warning_ignore("unused_parameter")
+func test_search_ends_with_resources_that_hold_each_other(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var hall: YardTestRoom = (load(Fixtures.CRYPT_UID) as YardTestDungeon).rooms[0]
+	var closet := hall.side_rooms[0]
+	closet.side_rooms = [hall]
+	_view.reload_view()
+	await _search("side")
+	assert_object(_find_item([&"rooms", &"side_rooms", &"side_rooms"])).is_not_null()
+	assert_object(_find_item([&"rooms", &"side_rooms", &"side_rooms", &"side_rooms"])).is_null()
+	# Resources that hold each other are never freed.
+	closet.side_rooms = []
+
+
 # Items change on the next frame, once the click that selects one is over.
 func _open(registry: Registry) -> void:
 	_view.current_registry = registry
@@ -401,6 +457,11 @@ func _open(registry: Registry) -> void:
 
 func _select(path: Array[StringName]) -> void:
 	_find_item(path).select(0)
+	await get_tree().process_frame
+
+
+func _search(text: String) -> void:
+	_tree.filter_text = text
 	await get_tree().process_frame
 
 
