@@ -468,6 +468,10 @@ msgstr "Kayıt defteri düzenleyicisini kayan pencere yap."
 msgid "Filter Registries"
 msgstr "Kayıt defterlerini filtrele"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Filter Sub-resources"
+msgstr "Alt kaynakları filtrele"
+
 #: addons/yard/plugin.gd
 msgid "Registry"
 msgstr "Kayıt"

@@ -81,6 +81,7 @@ var _fuz := YardFuzzySearch.new()
 @onready var registries_split: HSplitContainer = %RegistriesSplit
 @onready var registries_itemlist: ItemList = %RegistriesItemList
 @onready var subresources_split: VSplitContainer = %SubresourcesSplit
+@onready var subresources_container: VBoxContainer = %SubresourcesContainer
 @onready var subresource_tree: SubresourceTree = %SubresourceTree
 @onready var registry_table_view: RegistryTableView = %RegistryTableView
 @onready var registry_context_menu: PopupMenu = %RegistryContextMenu
@@ -120,6 +121,7 @@ func _ready() -> void:
 	registries_split.drag_ended.connect(_on_registries_split_drag_ended)
 	subresources_split.drag_ended.connect(_on_subresources_split_drag_ended)
 	subresource_tree.registry_table_view = registry_table_view
+	registry_table_view.subresource_tree_changed.connect(_on_subresource_tree_changed)
 	registry_table_view.footer.registry_panel_toggled.connect(_on_footer_registry_panel_toggled)
 	registry_table_view.registry_changed.connect(_on_registry_table_view_registry_changed)
 	new_registry_dialog.settings_saved.connect(_on_new_registry_dialog_settings_saved)
@@ -879,6 +881,14 @@ func _extract_registries_from_drop(data: Dictionary, drop_type: StringName) -> A
 
 func _on_registries_filter_text_changed(_new_text: String) -> void:
 	_update_registries_itemlist()
+
+
+func _on_subresources_filter_text_changed(new_text: String) -> void:
+	subresource_tree.filter_text = new_text
+
+
+func _on_subresource_tree_changed() -> void:
+	subresources_container.visible = not registry_table_view.subresource_tree.is_empty()
 
 
 func _on_registries_list_item_selected(idx: int) -> void:

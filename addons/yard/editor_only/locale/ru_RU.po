@@ -467,6 +467,10 @@ msgstr "Открыть редактор реестра в плавающем о�
 msgid "Filter Registries"
 msgstr "Фильтр реестры"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Filter Sub-resources"
+msgstr "Фильтр вложенных ресурсов"
+
 #: addons/yard/plugin.gd
 msgid "Registry"
 msgstr "Реестр"

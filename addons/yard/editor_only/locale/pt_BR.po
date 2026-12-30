@@ -472,6 +472,10 @@ msgstr "Tornar o editor de registro flutuante."
 msgid "Filter Registries"
 msgstr "Filtrar registros"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Filter Sub-resources"
+msgstr "Filtrar sub-recursos"
+
 #: addons/yard/plugin.gd
 msgid "Registry"
 msgstr "Registro"

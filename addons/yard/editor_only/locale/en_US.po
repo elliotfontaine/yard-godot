@@ -464,6 +464,10 @@ msgstr "Make the registry editor floating."
 msgid "Filter Registries"
 msgstr "Filter Registries"
 
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Filter Sub-resources"
+msgstr "Filter Sub-resources"
+
 #: addons/yard/plugin.gd
 msgid "Registry"
 msgstr "Registry"
