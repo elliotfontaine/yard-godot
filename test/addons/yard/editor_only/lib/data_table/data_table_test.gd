@@ -989,6 +989,24 @@ func test_a_press_the_column_handles_captures_the_mouse_until_released() -> void
 	assert_array(edits).is_equal([[&"sword", &"name", "Sword", motion.position.x]])
 
 
+func test_escape_cancels_the_edit_that_captures_the_mouse() -> void:
+	var column := _set_edited_column()
+	var edits: Array[Array] = []
+	_record_edits(edits)
+	_table.grab_focus()
+	var position := _get_cell_center(&"sword", &"name")
+	_press(position)
+	column.preview_edit("Saber")
+	column.is_handling_input = false
+	_press_key(KEY_ESCAPE)
+	assert_bool(_table.is_editing()).is_false()
+	assert_str(_table.get_active_row()).is_equal("sword")
+	assert_array(_table.get_selected_rows()).is_equal([&"sword"])
+	column.is_handling_input = true
+	_release(position)
+	assert_array(edits).is_empty()
+
+
 func test_an_edit_still_going_on_after_the_release_is_canceled() -> void:
 	var column := _set_edited_column()
 	column.is_committing_on_release = false

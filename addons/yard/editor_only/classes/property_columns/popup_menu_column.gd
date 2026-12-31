@@ -87,7 +87,8 @@ func popup_single_choice(
 
 
 ## Pops up check items, from [param flags] (bit value -> label, in menu order): picking one
-## toggles its bits and keeps the menu open, closing the menu commits the flags.
+## toggles its bits and keeps the menu open, closing the menu commits the flags. Escape cancels the
+## edit.
 func popup_multiple_choice(editor: Control, rect: Rect2, flags: Dictionary) -> void:
 	var popup_menu := PopupMenu.new()
 	popup_menu.hide_on_checkable_item_selection = false
@@ -103,6 +104,12 @@ func popup_multiple_choice(editor: Control, rect: Rect2, flags: Dictionary) -> v
 			bitflags = bitflags & ~bit if popup_menu.is_item_checked(idx) else bitflags | bit
 			editor.set_meta(VALUE_META, bitflags)
 			_update_checked_flags(popup_menu, bitflags)
+			preview_edit(type_convert(bitflags, type))
+	)
+	popup_menu.window_input.connect(
+		func(event: InputEvent) -> void:
+			if event.is_action_pressed(&"ui_cancel"):
+				cancel_edit()
 	)
 	_popup_under_cell(
 		popup_menu,

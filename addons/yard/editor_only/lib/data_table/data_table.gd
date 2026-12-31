@@ -2165,6 +2165,9 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 
 
 func _handle_other_press(mouse_pos: Vector2, button_index: MouseButton) -> void:
+	if _editor:
+		grab_focus() # The editor saves its text when it loses the focus.
+
 	if mouse_pos.y < _header_height:
 		var col_idx := _get_col_at_x(mouse_pos.x)
 		if col_idx == -1:
@@ -2271,11 +2274,14 @@ func _handle_key_input(event: InputEventKey) -> void:
 			return
 		select_all()
 
-	# UNSELECT
+	# CANCEL THE DRAG, OR UNSELECT
 	elif event.is_action_pressed(&"ui_cancel"):
-		if _selected_rows.is_empty() and _active_row == &"":
+		if _is_capturing_mouse:
+			_end_edit()
+		elif _selected_rows.is_empty() and _active_row == &"":
 			return
-		set_active_cell(&"", &"")
+		else:
+			set_active_cell(&"", &"")
 
 	# SELECT FOCUSED CELL
 	elif event.is_action_pressed(&"ui_select"):
@@ -2487,6 +2493,7 @@ func _on_scroll_container_sorted() -> void:
 
 func _on_scroll_value_changed(_value: float) -> void:
 	if _editor:
+		grab_focus() # The editor saves its text when it loses the focus.
 		_end_edit()
 	queue_redraw()
 

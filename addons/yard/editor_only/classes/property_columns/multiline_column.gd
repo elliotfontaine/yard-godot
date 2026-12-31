@@ -6,6 +6,7 @@
 @tool
 extends "res://addons/yard/editor_only/classes/property_columns/property_column.gd"
 ## Multiline string columns (@export_multiline), edited in a TextEdit that opens below the cell.
+## Enter commits the text, Shift+Enter adds a line.
 
 const PropertyColumn := Namespace.PropertyColumn
 
@@ -29,9 +30,12 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 	text_edit.focus_exited.connect(_commit_text.bind(text_edit))
 	text_edit.gui_input.connect(
 		func(event: InputEvent) -> void:
-			if event.is_action_pressed(&"ui_cancel"):
-				_commit_text(text_edit)
+			if event.is_action_pressed(&"ui_text_submit", true, true):
+				text_edit.accept_event()
+				if not event.is_echo(): # The Enter that opened the editor may still be held down.
+					_commit_text(text_edit)
 	)
+	_setup_cancel_on_escape(text_edit)
 	return text_edit
 
 

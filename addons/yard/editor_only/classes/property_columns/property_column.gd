@@ -127,19 +127,24 @@ static func get_text_baseline_y(
 
 ## Returns a LineEdit that edits a cell as text, starting with [param text]. Submitting the text,
 ## or leaving the field, commits what [method parse_editor_text] makes of it, or cancels the edit
-## if that is [code]null[/code].
+## if that is [code]null[/code]. Escape cancels the edit.
 func _create_line_edit(text: String) -> LineEdit:
 	var line_edit := LineEdit.new()
 	line_edit.text = text
 	line_edit.alignment = alignment
 	line_edit.text_submitted.connect(_commit_editor_text.bind(line_edit).unbind(1))
 	line_edit.focus_exited.connect(_commit_editor_text.bind(line_edit))
-	line_edit.editing_toggled.connect(
-		func(toggled_on: bool) -> void:
-			if not toggled_on:
-				_commit_editor_text(line_edit)
-	)
+	_setup_cancel_on_escape(line_edit)
 	return line_edit
+
+
+func _setup_cancel_on_escape(field: Control) -> void:
+	field.gui_input.connect(
+		func(event: InputEvent) -> void:
+			if event.is_action_pressed(&"ui_cancel"):
+				field.accept_event()
+				cancel_edit()
+	)
 
 
 ## Whether [param editor] is still the editor of an edit, for the callbacks that can run once its

@@ -208,6 +208,18 @@ func test_vector_editor_commits_as_soon_as_the_focus_leaves_it() -> void:
 	assert_that(_table.get_cell_value(&"row", column.id)).is_equal(Vector2i(5, 2))
 
 
+func test_escape_cancels_the_vector_editor() -> void:
+	var column := _vector_column(TYPE_VECTOR2I)
+	var editor := _edit(column, Vector2i(1, 2))
+	_field(editor, 0).text = "5"
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	get_viewport().push_input(escape)
+	assert_bool(_table.is_editing()).is_false()
+	assert_that(_table.get_cell_value(&"row", column.id)).is_equal(Vector2i(1, 2))
+
+
 func test_vector_editor_snaps_components_like_the_inspector() -> void:
 	var column := _vector_column(TYPE_VECTOR2I, PROPERTY_HINT_RANGE, "1,10,2")
 	var editor := _edit(column, Vector2i(1, 1))

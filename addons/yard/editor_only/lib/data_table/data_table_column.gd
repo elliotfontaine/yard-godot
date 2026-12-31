@@ -188,9 +188,9 @@ func _is_cell_editable(_row: StringName) -> bool:
 ## [br][br]
 ## Returning [code]true[/code] for a press also starts an edit: the cell receives all mouse events
 ## until the button is released, even from outside of [param rect]. Call [method preview_edit] and
-## [method commit_edit] to change the value. If the edit is still going on after the release, the
-## table cancels it. A press that ends the edit right away with [method commit_edit], like a click
-## on a check box, captures nothing.
+## [method commit_edit] to change the value. The table cancels the edit if it is still going on
+## after the release, or if [kbd]Escape[/kbd] is pressed. A press that ends the edit right away with
+## [method commit_edit], like a click on a check box, captures nothing.
 func _cell_input(_event: InputEvent, _rect: Rect2, _row: StringName, _value: Variant) -> bool:
 	return false
 

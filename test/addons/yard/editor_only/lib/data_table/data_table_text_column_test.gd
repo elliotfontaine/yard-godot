@@ -40,6 +40,16 @@ func _edit(row: StringName) -> LineEdit:
 	return _table._editor
 
 
+func _press(at_position: Vector2, button_index: MouseButton) -> void:
+	for is_pressed: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.position = at_position
+		event.global_position = at_position
+		event.button_index = button_index
+		event.pressed = is_pressed
+		get_viewport().push_input(event)
+
+
 func _key(keycode: Key) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.keycode = keycode
@@ -85,6 +95,32 @@ func test_a_click_elsewhere_saves_the_text() -> void:
 	_table.grab_focus()
 	assert_bool(_table.is_editing()).is_false()
 	assert_array(_edits).is_equal([[&"sword", "Sword", "Saber"]])
+
+
+func test_a_right_click_on_a_header_or_a_cell_saves_the_text() -> void:
+	_edit(&"sword").text = "Saber"
+	_press(_table.get_header_rect(&"name").get_center(), MOUSE_BUTTON_RIGHT)
+	assert_bool(_table.is_editing()).is_false()
+	_edit(&"sword").text = "Rapier"
+	_press(_table.get_cell_rect(&"price", &"name").get_center(), MOUSE_BUTTON_RIGHT)
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(_edits).is_equal([[&"sword", "Sword", "Saber"], [&"sword", "Saber", "Rapier"]])
+
+
+func test_the_scroll_bar_saves_the_text_and_the_wheel_keeps_the_edit_going() -> void:
+	var rows: Dictionary[StringName, Dictionary] = { }
+	for i in 50:
+		rows["row_%d" % i] = { &"name": "Sword" }
+	_table.set_rows(rows)
+	await get_tree().process_frame
+	_edit(&"row_1").text = "Saber"
+	_press(_table.get_cell_rect(&"row_3", &"name").get_center(), MOUSE_BUTTON_WHEEL_DOWN)
+	assert_bool(_table.is_editing()).is_true()
+	var scroll_bar := _table.get_v_scroll_bar()
+	_press(scroll_bar.global_position + scroll_bar.size * Vector2(0.5, 0.9), MOUSE_BUTTON_LEFT)
+	assert_float(_table.scroll_vertical).is_greater(0.0)
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(_edits).is_equal([[&"row_1", "Sword", "Saber"]])
 
 
 func test_escape_cancels_the_edit() -> void:

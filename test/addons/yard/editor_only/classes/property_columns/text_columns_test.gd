@@ -41,6 +41,15 @@ func _edit(column: PropertyColumn, value: Variant) -> Node:
 	return _table._editor
 
 
+func _press_key(keycode: Key, is_shift := false, is_echo := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.shift_pressed = is_shift
+	event.echo = is_echo
+	event.pressed = true
+	get_viewport().push_input(event)
+
+
 func test_placeholder_only_applies_to_strings_like_the_inspector() -> void:
 	var column: TextColumn = _column(TYPE_STRING, PROPERTY_HINT_PLACEHOLDER_TEXT, "Name")
 	assert_str(column.get_placeholder()).is_equal("Name")
@@ -79,15 +88,45 @@ func test_text_editor_commits_when_the_focus_leaves_it() -> void:
 	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("Elixir")
 
 
-func test_multiline_editor_opens_from_the_cell_and_commits_on_escape() -> void:
+func test_escape_cancels_the_text_editor() -> void:
+	var line_edit: LineEdit = _edit(_column(TYPE_STRING), "Potion")
+	line_edit.text = "Elixir"
+	_press_key(KEY_ESCAPE)
+	assert_bool(_table.is_editing()).is_false()
+	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("Potion")
+
+
+func test_multiline_editor_opens_from_the_cell_and_commits_when_the_focus_leaves_it() -> void:
 	var text_edit: TextEdit = _edit(_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), "a\nb")
 	var cell := _table.get_cell_rect(&"row", &"column")
 	assert_that(text_edit.position).is_equal(cell.position)
 	assert_float(text_edit.size.y).is_equal(cell.size.y * MultilineColumn.EDITOR_HEIGHT)
 	text_edit.insert_text("x", 0, 0)
-	var escape := InputEventAction.new()
-	escape.action = &"ui_cancel"
-	escape.pressed = true
-	text_edit.gui_input.emit(escape)
+	text_edit.release_focus()
 	assert_bool(_table.is_editing()).is_false()
 	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("xa\nb")
+
+
+func test_enter_commits_the_multiline_editor_and_shift_enter_adds_a_line() -> void:
+	var text_edit: TextEdit = _edit(_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), "ab")
+	# As when the Enter that opened the editor is held down.
+	_press_key(KEY_ENTER, false, true)
+	assert_bool(_table.is_editing()).is_true()
+	assert_str(text_edit.text).is_equal("ab")
+
+	text_edit.deselect()
+	text_edit.set_caret_column(1)
+	_press_key(KEY_ENTER, true)
+	assert_bool(_table.is_editing()).is_true()
+	assert_str(text_edit.text).is_equal("a\nb")
+	_press_key(KEY_ENTER)
+	assert_bool(_table.is_editing()).is_false()
+	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("a\nb")
+
+
+func test_escape_cancels_the_multiline_editor() -> void:
+	var text_edit: TextEdit = _edit(_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), "a\nb")
+	text_edit.insert_text("x", 0, 0)
+	_press_key(KEY_ESCAPE)
+	assert_bool(_table.is_editing()).is_false()
+	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("a\nb")

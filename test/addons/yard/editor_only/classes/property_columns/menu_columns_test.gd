@@ -275,6 +275,18 @@ func test_flags_toggle_in_the_menu_and_commit_when_it_closes() -> void:
 	assert_array(_edits).is_equal([[1, 4]])
 
 
+func test_escape_in_the_flags_menu_cancels_the_edit() -> void:
+	var popup_menu := _get_menu(_edit(_flags_column(PROPERTY_HINT_FLAGS, "A,B,C"), 1))
+	popup_menu.index_pressed.emit(2)
+	var escape := InputEventKey.new()
+	escape.keycode = KEY_ESCAPE
+	escape.pressed = true
+	get_viewport().push_input(escape)
+	assert_bool(_table.is_editing()).is_false()
+	await get_tree().create_timer(PopupMenuColumn.ITEM_DELAY * 3).timeout
+	assert_array(_edits).is_empty()
+
+
 func test_flags_of_an_empty_cell_start_cleared() -> void:
 	var popup_menu := _get_menu(_edit(_flags_column(PROPERTY_HINT_FLAGS, "A,B"), null))
 	assert_array(_get_checked_items(popup_menu)).is_equal([false, false])

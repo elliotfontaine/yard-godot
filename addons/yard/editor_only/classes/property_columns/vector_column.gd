@@ -40,11 +40,7 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 		line_edit.add_theme_constant_override(&"minimum_character_width", 2)
 		line_edit.select_all_on_focus = true
 		line_edit.text_submitted.connect(_commit_fields.bind(editor).unbind(1))
-		line_edit.gui_input.connect(
-			func(event: InputEvent) -> void:
-				if event.is_action_pressed(&"ui_cancel"):
-					_commit_fields(editor)
-		)
+		_setup_cancel_on_escape(line_edit)
 	return editor
 
 
