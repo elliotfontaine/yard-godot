@@ -36,8 +36,25 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 	return _create_line_edit(get_number_text(value), value)
 
 
+func _can_hold(value: Variant) -> bool:
+	if typeof(value) != type:
+		return false
+	if property_hint != PROPERTY_HINT_RANGE:
+		return true
+	var number := to_displayed_number(value)
+	var range_config := get_range_config()
+	return (
+		(number >= range_config.min or range_config.or_less)
+		and (number <= range_config.max or range_config.or_greater)
+	)
+
+
+func _get_copied_text(value: Variant) -> String:
+	return get_number_text(value)
+
+
 ## Text that isn't a number stands for none, so the edit is canceled.
-func parse_editor_text(text: String) -> Variant:
+func _parse_text(text: String) -> Variant:
 	if not text.is_valid_float():
 		return null
 	return type_convert(from_displayed_number(snap_number(text.to_float())), type)

@@ -9,8 +9,6 @@ extends "res://addons/yard/editor_only/classes/property_columns/thumbnail_column
 ## hint gets thumbnail + invalid-UID rendering; FILE_PATH/DIR fall back to
 ## plain (mono-font) text.
 
-const Compat := Namespace.Compat
-
 const INVALID_UID := "uid://<invalid>"
 const PROPERTY_HINT_FILE_PATH := 44 # This global scope const doesn't exist in Godot 4.4
 
@@ -39,6 +37,26 @@ func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varia
 	elif ResourceLoader.exists(text) and Compat.is_engine_version_equal_or_newer(4, 5):
 		texture = get_thumbnail(text)
 	draw_thumbnail_and_text(rect, texture, text, color, font)
+
+
+func _can_hold(value: Variant) -> bool:
+	return value is String and (value.is_empty() or _parse_text(value) == value)
+
+
+# The path of a file, which other programs know, rather than its UID.
+func _get_copied_text(value: Variant) -> String:
+	var path := resolve_path(value)
+	return path if path else str(value)
+
+
+func _parse_text(text: String) -> Variant:
+	var path := resolve_path(text)
+	var is_valid := FileAccess.file_exists(path) and _matches_filters(path)
+	if property_hint == PROPERTY_HINT_DIR:
+		is_valid = not path.is_empty() and DirAccess.dir_exists_absolute(path)
+	if is_valid:
+		return get_cell_path(path)
+	return null
 
 
 func has_editor() -> bool:
@@ -88,6 +106,17 @@ func get_cell_path(path: String) -> String:
 		PROPERTY_HINT_DIR:
 			return path.path_join("")
 	return path
+
+
+func _matches_filters(path: String) -> bool:
+	var filters := Array(get_file_filters())
+	return (
+		filters.is_empty()
+		or filters.any(
+			func(filter: String) -> bool:
+				return path.get_file().matchn(filter.get_slice(";", 0).strip_edges()),
+		)
+	)
 
 
 ## The dialog filters of a file column, as in Godot's inspector: "*.png,*.webp" from

@@ -197,8 +197,41 @@ func test_get_property_declared_types() -> void:
 	assert_array(ClassUtils.get_property_declared_types(Gradient.new(), "colors")).is_equal(
 		["PackedColorArray"],
 	)
+	assert_array(ClassUtils.get_property_declared_types(YardTestRoom.new(), "loot")).is_equal(
+		["Array[YardTestItem]"],
+	)
+	assert_array(ClassUtils.get_property_declared_types(FontVariation.new(), "fallbacks")).is_equal(
+		["Array[Font]"],
+	)
 	assert_array(ClassUtils.get_property_declared_types(sword, "missing")).is_empty()
 	assert_array(ClassUtils.get_property_declared_types(3, "price")).is_empty()
+
+
+func test_declared_types_of_collections_have_the_names_of_their_values() -> void:
+	# The hints of GDScript, then of C#.
+	var values: Dictionary[String, Variant] = {
+		"2:": [] as Array[int],
+		"2/2:A,B": [] as Array[int],
+		"4/13:*.png": [] as Array[String],
+		"24/17:YardTestItem": [] as Array[YardTestItem],
+		"28:": [] as Array[Array],
+		"2/0:": [] as Array[int],
+		"21:;2:": { } as Dictionary[StringName, int],
+		"4:;0:": { } as Dictionary[String, Variant],
+		"2:;24/17:Gradient": { } as Dictionary[int, Gradient],
+	}
+	for hint_string in values:
+		var value: Variant = values[hint_string]
+		var types := ClassUtils.get_declared_types(
+			typeof(value),
+			PROPERTY_HINT_TYPE_STRING,
+			hint_string,
+		)
+		assert_array(types).is_equal([ClassUtils.get_type_name(value)])
+	var array_types := ClassUtils.get_declared_types(TYPE_ARRAY, PROPERTY_HINT_NONE, "")
+	assert_array(array_types).is_equal(["Array"])
+	array_types = ClassUtils.get_declared_types(TYPE_ARRAY, PROPERTY_HINT_ARRAY_TYPE, "StringName")
+	assert_array(array_types).is_equal(["Array[StringName]"])
 
 
 func test_convert_implicitly() -> void:
@@ -224,6 +257,43 @@ func test_is_assignable() -> void:
 	assert_bool(ClassUtils.is_assignable(load(Fixtures.SWORD_UID), ["YardTestItem"])).is_true()
 	assert_bool(ClassUtils.is_assignable(load(Fixtures.POTION_UID), ["YardTestWeapon"])).is_false()
 	assert_bool(ClassUtils.is_assignable(Gradient.new(), ["Texture2D", "Gradient"])).is_true()
+	# The name or the script of a class isn't an instance of it.
+	assert_bool(ClassUtils.is_assignable("Material", ["Resource"])).is_false()
+	assert_bool(ClassUtils.is_assignable(&"YardTestItem", ["YardTestItem"])).is_false()
+	var item_script: Script = load(Fixtures.ITEM_SCRIPT_PATH)
+	assert_bool(ClassUtils.is_assignable(item_script, ["YardTestItem"])).is_false()
+	assert_bool(ClassUtils.is_assignable(item_script, ["Script"])).is_true()
+
+
+func test_collections_are_assignable_if_their_elements_are() -> void:
+	var names: Array[String] = ["a"]
+	assert_bool(ClassUtils.is_assignable(names, ["Array[String]"])).is_true()
+	assert_bool(ClassUtils.is_assignable(names, ["Array"])).is_true()
+	assert_bool(ClassUtils.is_assignable(names, ["Array[YardTestRoom]"])).is_false()
+	assert_bool(ClassUtils.is_assignable([] as Array[String], ["Array[int]"])).is_false()
+	# A C# array has no type: only its hint tells what it holds.
+	assert_bool(ClassUtils.is_assignable(["a"], ["Array[String]"])).is_true()
+	assert_bool(ClassUtils.is_assignable(["a", 1], ["Array[String]"])).is_false()
+	assert_bool(ClassUtils.is_assignable([null, YardTestRoom.new()], ["Array[YardTestRoom]"])).is_true()
+	assert_bool(ClassUtils.is_assignable({ "a": 1 }, ["Dictionary[String,int]"])).is_true()
+	assert_bool(ClassUtils.is_assignable({ "a": 1 }, ["Dictionary[String,any]"])).is_true()
+	assert_bool(ClassUtils.is_assignable({ "a": "b" }, ["Dictionary[String,int]"])).is_false()
+	assert_bool(ClassUtils.is_assignable({ "a": 1 }, ["Array[String]"])).is_false()
+
+
+func test_convert_collection_gives_an_array_the_type_of_the_one_it_replaces() -> void:
+	var names: Array[String] = ["a"]
+	assert_bool(ClassUtils.convert_collection(["b"], names).is_same_typed(names)).is_true()
+	assert_that(ClassUtils.convert_collection([1], names)).is_equal([1])
+	assert_bool(ClassUtils.convert_collection([1], names).is_typed()).is_false()
+	assert_bool(ClassUtils.convert_collection(["b"], []).is_typed()).is_false()
+	var rooms: Dictionary[int, YardTestRoom] = { }
+	var room := YardTestRoom.new()
+	var converted_rooms: Dictionary = ClassUtils.convert_collection({ 1: room }, rooms)
+	assert_bool(converted_rooms.is_same_typed(rooms)).is_true()
+	assert_object(converted_rooms[1]).is_same(room)
+	assert_that(ClassUtils.convert_collection(3, 5)).is_equal(3)
+	assert_that(ClassUtils.convert_collection(["b"], null)).is_equal(["b"])
 
 
 func test_get_default_value() -> void:

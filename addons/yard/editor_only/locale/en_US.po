@@ -77,20 +77,35 @@ msgstr "Edit Cell"
 msgid "Edit Cells (%s)"
 msgstr "Edit Cells (%s)"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Cut Cell Value"
 msgstr "Cut Cell Value"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Cut Cell Values (%s)"
+msgstr "Cut Cell Values (%s)"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy Cell Value"
 msgstr "Copy Cell Value"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Copy Cell Values (%s)"
+msgstr "Copy Cell Values (%s)"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Paste to Cell"
 msgstr "Paste to Cell"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Paste to Cells (%s)"
+msgstr "Paste to Cells (%s)"
 
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn

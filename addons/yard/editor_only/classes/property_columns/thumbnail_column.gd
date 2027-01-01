@@ -10,7 +10,7 @@ extends "res://addons/yard/editor_only/classes/property_columns/property_column.
 ## keeps until its cache is updated, as when the rows change.
 
 const PropertyColumn := Namespace.PropertyColumn
-const ClassUtils := Namespace.ClassUtils
+const Compat := Namespace.Compat
 const AnyIcon := Namespace.AnyIcon
 
 var _thumbnails: Dictionary[String, Texture2D] = { }
@@ -71,6 +71,15 @@ func get_thumbnail(file_path: String, type_name: String = "") -> Texture2D:
 			{ &"file_path": file_path, &"class": type_name },
 		)
 	return null
+
+
+## The path that [param text] stands for, as a path or as a UID. Empty if it is neither, or if no
+## file has this UID.
+static func resolve_path(text: String) -> String:
+	if text.begins_with("uid://"):
+		var has_file := ResourceUID.has_id(ResourceUID.text_to_id(text))
+		return Compat.uid_to_path(text) if has_file else ""
+	return text if text.begins_with("res://") else ""
 
 
 func resolve_texture_modulate() -> Color:

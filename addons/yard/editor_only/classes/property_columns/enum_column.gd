@@ -9,6 +9,9 @@ extends "res://addons/yard/editor_only/classes/property_columns/popup_menu_colum
 ## a PopupMenu. The text color is a deterministic pseudo-random hash of the text, which replaces
 ## the custom font color of the column.
 
+var _current_choices := { }
+var _current_choices_frame := -1
+
 
 static func matches(column: PropertyColumn) -> bool:
 	return column.property_hint == PROPERTY_HINT_ENUM or _is_suggestion(column)
@@ -37,6 +40,31 @@ func _get_sort_key(value: Variant) -> Variant:
 	if _is_numeric(self):
 		return float(value)
 	return str(value)
+
+
+func _can_hold(value: Variant) -> bool:
+	if typeof(value) != type:
+		return false
+	if _is_numeric(self):
+		return _get_current_choices().has(int(value))
+	return allows_custom_value() or _get_current_choices().has(str(value))
+
+
+func _get_copied_text(value: Variant) -> String:
+	if _is_numeric(self):
+		return get_menu_choices().get(int(value), str(value))
+	return super(value)
+
+
+# The name of a choice, or else its value.
+func _parse_text(text: String) -> Variant:
+	var value: Variant = _get_current_choices().find_key(text)
+	if value == null:
+		if _is_numeric(self) and not text.is_valid_int():
+			return null
+		value = text
+	value = type_convert(value, type)
+	return value if _can_hold(value) else null
 
 
 ## The choices of the hint string, cached. Only numeric enums have values of their own
@@ -72,6 +100,15 @@ func _parse_choices() -> Dictionary:
 	for label: String in hint_string.split(",", false):
 		choices[label] = label
 	return choices
+
+
+# Read once per frame: a paste needs them for each of its cells, and some columns list them slowly.
+func _get_current_choices() -> Dictionary:
+	var frame := Engine.get_process_frames()
+	if frame != _current_choices_frame:
+		_current_choices_frame = frame
+		_current_choices = get_menu_choices()
+	return _current_choices
 
 
 static func _is_numeric(column: PropertyColumn) -> bool:

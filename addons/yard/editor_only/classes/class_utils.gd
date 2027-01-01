@@ -22,6 +22,13 @@ const _SCRIPT_BODY_EDITOR := "static func eval():
 
 const _SCRIPT_BODY_RUNTIME := "static func eval(): return %s"
 
+# The hints that give the types of the elements of a collection.
+const _COLLECTION_HINTS: Array[PropertyHint] = [
+	PROPERTY_HINT_TYPE_STRING,
+	PROPERTY_HINT_ARRAY_TYPE,
+	PROPERTY_HINT_DICTIONARY_TYPE,
+]
+
 ## Conversions applied by [method convert_implicitly]: value type -> declared types it converts to.
 ## Conversions to String are handled separately, for any value.
 const _IMPLICIT_CONVERSIONS: Dictionary[Variant.Type, Array] = {
@@ -496,7 +503,8 @@ static func _get_typed_dictionary_name(value: Dictionary) -> String:
 	return "%s[%s,%s]" % [dictionary_name, dictionary_key_type_name, dictionary_value_type_name]
 
 
-## Returns all declared types of a property as an array of strings (e.g. ["int"], ["BaseMaterial3D","ShaderMaterial"], ...).
+## Returns all declared types of a property as an array of strings (e.g. ["int"], ["Array[int]"],
+## ["BaseMaterial3D","ShaderMaterial"], ...). Typed collections are named as by [method get_type_name].
 static func get_property_declared_types(target: Variant, property_name: String) -> Array[String]:
 	var types: Array[String] = []
 	var target_obj: Object = null
@@ -509,26 +517,46 @@ static func get_property_declared_types(target: Variant, property_name: String) 
 	if not target_obj or not target_obj.has_method("get_property_list"):
 		return types
 	for p: Dictionary in target_obj.get_property_list():
-		if p["name"] != property_name:
-			continue
-		if p.has("type_name") and p["type_name"] != "":
-			types.append(str(p["type_name"]))
-		elif p.has("type"):
-			var t := int(p["type"])
-			if t != TYPE_OBJECT:
-				types.append(type_string(t))
-			else:
-				if p.has("hint_string") and str(p["hint_string"]) != "":
-					for s in str(p["hint_string"]).split(","):
-						types.append(s.strip_edges())
-				elif p.has("class") and str(p["class"]) != "":
-					types.append(str(p["class"]))
-				else:
-					types.append("Object")
-		elif p.has("hint_string") and str(p["hint_string"]) != "":
-			for s in str(p["hint_string"]).split(","):
-				types.append(s.strip_edges())
+		if p["name"] == property_name:
+			types.append_array(get_declared_types(p["type"], p["hint"], p["hint_string"]))
 	return types
+
+
+## Same as [method get_property_declared_types], for a property that has this type and this hint.
+static func get_declared_types(
+	type: Variant.Type,
+	hint: PropertyHint,
+	hint_string: String,
+) -> Array[String]:
+	if type == TYPE_OBJECT and hint_string:
+		var types: Array[String] = []
+		for class_str in hint_string.split(","):
+			types.append(class_str.strip_edges())
+		return types
+	if hint in _COLLECTION_HINTS and hint_string:
+		if type == TYPE_ARRAY:
+			return ["Array[%s]" % _get_element_type_name(hint_string)]
+		if type == TYPE_DICTIONARY and ";" in hint_string:
+			var hints := hint_string.split(";", true, 1)
+			return [
+				"Dictionary[%s,%s]"
+				% [_get_element_type_name(hints[0]), _get_element_type_name(hints[1])],
+			]
+	return [type_string(type)]
+
+
+# The type of the elements in the hint of an array, or of the keys or values of a dictionary: "2:"
+# gives "int", "4/13:*.png" gives "String" and "24/17:Texture2D" gives "Texture2D".
+static func _get_element_type_name(hint_string: String) -> String:
+	var type_id := hint_string.get_slice(":", 0).get_slice("/", 0)
+	if not type_id.is_valid_int():
+		return hint_string # Native classes may give the name itself.
+	match type_id.to_int():
+		TYPE_NIL:
+			return "any"
+		TYPE_OBJECT:
+			return hint_string.get_slice(":", 1)
+	return type_string(type_id.to_int())
 
 
 ## Converts [param value] to one of [param declared_types] (see [method get_property_declared_types])
@@ -546,15 +574,69 @@ static func convert_implicitly(value: Variant, declared_types: Array[String]) ->
 
 ## True if [param value] can be assigned to a property declared with one of [param declared_types]
 ## (see [method get_property_declared_types]). [code]null[/code] is assignable to any class type.
+## The elements of an array or a dictionary must have the declared types too.
 static func is_assignable(value: Variant, declared_types: Array[String]) -> bool:
+	# is_class_of() also reads the name and the script of a class, which aren't instances of it.
+	var is_instance := value is Object and value is not Script
 	for declared_type: String in declared_types:
 		if (
 			(is_type_builtin(typeof(value)) and type_string(typeof(value)) == declared_type)
 			or (value is Object and value.is_class(declared_type))
-			or is_class_of(value, declared_type) or (value == null and is_valid(declared_type))
+			or (is_instance and is_class_of(value, declared_type))
+			or (value == null and is_valid(declared_type))
+			or _is_typed_collection_assignable(value, declared_type)
 		):
 			return true
 	return false
+
+
+# The elements of an untyped collection decide, as its type may only be in the hint of its property:
+# a C# array exports as an untyped Array.
+static func _is_typed_collection_assignable(value: Variant, declared_type: String) -> bool:
+	if value is not Array and value is not Dictionary:
+		return false
+	if value.is_typed():
+		return get_type_name(value) == declared_type
+	var element_types := declared_type.get_slice("[", 1).trim_suffix("]").split(",")
+	if value is Array:
+		return declared_type.begins_with("Array[") and _are_assignable(value, element_types[0])
+	return (
+		declared_type.begins_with("Dictionary[") and _are_assignable(value.keys(), element_types[0])
+		and _are_assignable(value.values(), element_types[1])
+	)
+
+
+static func _are_assignable(values: Array, declared_type: String) -> bool:
+	if declared_type == "any":
+		return true
+	var declared_types: Array[String] = [declared_type]
+	return values.all(
+		func(value: Variant) -> bool:
+			return is_assignable(value, declared_types),
+	)
+
+
+## Returns [param value] with the types of the elements of [param typed_value], if it is an array or
+## a dictionary that can have them. A script ignores an untyped array set to a typed property.
+static func convert_collection(value: Variant, typed_value: Variant) -> Variant:
+	if not _is_typed_collection_assignable(value, get_type_name(typed_value)):
+		return value
+	if value is Array:
+		return Array(
+			value,
+			typed_value.get_typed_builtin(),
+			typed_value.get_typed_class_name(),
+			typed_value.get_typed_script(),
+		)
+	return Dictionary(
+		value,
+		typed_value.get_typed_key_builtin(),
+		typed_value.get_typed_key_class_name(),
+		typed_value.get_typed_key_script(),
+		typed_value.get_typed_value_builtin(),
+		typed_value.get_typed_value_class_name(),
+		typed_value.get_typed_value_script(),
+	)
 
 
 ## Returns the value that the revert button of the inspector gives to a property of

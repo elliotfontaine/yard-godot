@@ -114,9 +114,9 @@ the menu of its column.
 ## Columns
 
 `DataTable` never branches on value types. Each column is a `DataTableColumn` resource, whose
-virtual methods draw, edit, sort and filter its cells (`_draw_cell()`, `_create_editor()`,
-`_cell_input()`, `_get_sort_key()`...). The registry table uses the `PropertyColumn` subclasses
-under `classes/property_columns/`, one for each kind of property.
+virtual methods draw, edit, sort, filter, copy and paste its cells (`_draw_cell()`,
+`_create_editor()`, `_cell_input()`, `_get_sort_key()`, `_parse_text()`...). The registry table uses
+the `PropertyColumn` subclasses under `classes/property_columns/`, one for each kind of property.
 
 `PropertyColumnFactory.create_column()` builds the column of a property from its type and export
 hint. It tries each script in `PRIORITY_LIST` and keeps the first whose static `matches()` accepts
@@ -127,6 +127,10 @@ Derived data (parsed hint strings, enum maps) is memoized with `PropertyColumn.g
 until the table updates the caches of its columns. A column only produces a value: it calls
 `commit_edit()`, `DataTable` gives it to the selected cells and emits `cells_edited`, and
 `RegistryTableView` writes them as one undo action.
+
+A pasted cell keeps the copied value if `_can_hold()` accepts it. Otherwise `_parse_text()` reads the
+copied text, as it does for text from a spreadsheet, and the cell is refused if it can't. A column
+must read the text that its own `_get_copied_text()` writes.
 
 `DataTable` itself knows nothing about YARD, but property columns may.
 `RegistryEntryColumn` reads the target registry through the runtime

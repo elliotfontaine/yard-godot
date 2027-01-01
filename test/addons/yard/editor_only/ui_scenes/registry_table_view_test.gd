@@ -11,6 +11,7 @@ const Fixtures := preload("res://test/fixtures/fixtures.gd")
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const RegistryTableView := Namespace.RegistryTableView
 const RegistryIO := Namespace.RegistryIO
+const DataTable := Namespace.DataTable
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
 const EditMenuAction := RegistryTableView.EditMenuAction
 
@@ -244,6 +245,90 @@ func test_a_resource_shown_in_several_rows_is_edited_once(
 
 
 @warning_ignore("unused_parameter")
+func test_cut_and_pasted_cells_are_each_undone_at_once(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_active_cell(&"elixir", &"price")
+	_view.data_table.set_selected_rows([&"elixir", &"potion"])
+	_view.do_edit_menu_action(EditMenuAction.CUT_CELL_VALUE)
+	assert_array(_get_prices()).is_equal([0, 0, 30])
+
+	_view.data_table.set_active_cell(&"potion", &"price")
+	_view.do_edit_menu_action(EditMenuAction.PASTE_TO_CELL)
+	assert_array(_get_prices()).is_equal([0, 50, 10])
+	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(10)
+
+	_undo()
+	assert_array(_get_prices()).is_equal([0, 0, 30])
+	_undo()
+	assert_array(_get_prices()).is_equal([50, 10, 30])
+
+
+@warning_ignore("unused_parameter")
+func test_a_copied_value_fills_the_selected_cells(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_active_cell(&"sword", &"price")
+	_view.do_edit_menu_action(EditMenuAction.COPY_CELL_VALUE)
+	_view.data_table.select_all()
+	_view.do_edit_menu_action(EditMenuAction.PASTE_TO_CELL)
+	assert_array(_get_prices()).is_equal([30, 30, 30])
+	_undo()
+
+
+@warning_ignore("unused_parameter")
+func test_a_pasted_text_that_a_column_cant_read_changes_nothing(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var version := _get_undo_redo().get_version()
+	_paste("expensive", [&"potion", &"sword"], &"price")
+	assert_array(_get_prices()).is_equal([50, 10, 30])
+	assert_int(_get_undo_redo().get_version()).is_equal(version)
+
+
+@warning_ignore("unused_parameter")
+func test_an_array_pasted_as_text_takes_the_type_of_its_property(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var dungeons: Registry = load(Fixtures.DUNGEONS_REGISTRY_PATH)
+	RegistryCacheData.erase(dungeons)
+	_view.current_registry = dungeons
+	_paste("[&\"damp\", &\"dark\"]", [&"crypt", &"tower"], &"tags")
+	var crypt_tags: Array[StringName] = load(Fixtures.CRYPT_UID).tags
+	var tower_tags: Array[StringName] = load(Fixtures.TOWER_UID).tags
+	assert_array(crypt_tags).is_equal([&"damp", &"dark"])
+	assert_array(tower_tags).is_equal([&"damp", &"dark"]).is_not_same(crypt_tags)
+
+	_undo()
+	assert_array(load(Fixtures.TOWER_UID).tags).is_empty()
+	_view.current_registry = null
+	RegistryCacheData.erase(dungeons)
+
+
+@warning_ignore("unused_parameter")
+func test_a_string_id_is_only_pasted_alone(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var registry := _new_registry([Fixtures.POTION_UID, Fixtures.SWORD_UID])
+	_view.current_registry = registry
+	_paste("mead\nsaber", [&"potion", &"sword"], RegistryTableView.STRINGID_COLUMN)
+	_paste("mead\nsaber", [&"potion"], RegistryTableView.STRINGID_COLUMN)
+	# The second one is past the end of the table.
+	_paste("mead\nsaber", [&"sword"], RegistryTableView.STRINGID_COLUMN)
+	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"sword"])
+	_paste("saber", [&"sword"], RegistryTableView.STRINGID_COLUMN)
+	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"saber"])
+
+	_view.current_registry = null
+	RegistryCacheData.erase(registry)
+
+
+@warning_ignore("unused_parameter")
 func test_the_menu_edits_the_selected_cells(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
@@ -269,6 +354,22 @@ func test_the_menu_edits_the_selected_cells(
 		_view.data_table.select_all()
 		_view.toggle_edit_menu_items(menu)
 		assert_bool(menu.is_item_disabled(idx)).is_true()
+
+
+@warning_ignore("unused_parameter")
+func test_the_menu_tells_which_cells_can_be_cut_copied_and_pasted(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	# For the active cell alone, then with all the rows selected. The potion has no damage.
+	_assert_clipboard_actions(&"sword", &"price", [true, true, true], [true, true, true])
+	_assert_clipboard_actions(&"potion", &"damage", [false, false, false], [true, true, true])
+	_assert_clipboard_actions(
+		&"sword",
+		RegistryTableView.STRINGID_COLUMN,
+		[false, true, true],
+		[false, true, false],
+	)
 
 
 @warning_ignore("unused_parameter")
@@ -362,8 +463,54 @@ func test_selecting_all_rows_then_none(
 func _edit(rows: Array[StringName], column: StringName, new_value: Variant) -> void:
 	var edits: Array[Dictionary] = []
 	for row in rows:
-		edits.append({ &"row": row, &"column": column, &"new_value": new_value })
+		var edit := _view.data_table._new_edit(row, column)
+		edit[&"new_value"] = new_value
+		edits.append(edit)
 	_view.data_table._edit_cells(edits)
+
+
+## Does what the user does to paste a text copied from another program in the selected cells.
+func _paste(text: String, rows: Array[StringName], column: StringName) -> void:
+	DataTable._set_clipboard(text)
+	_view.data_table.set_active_cell(rows[0], column)
+	_view.data_table.set_selected_rows(rows)
+	_view.data_table.paste()
+
+
+func _assert_clipboard_actions(
+	row: StringName,
+	column: StringName,
+	enabled_for_one_cell: Array[bool],
+	enabled_for_three_cells: Array[bool],
+) -> void:
+	_view.data_table.set_active_cell(row, column)
+	_assert_clipboard_items(
+		[tr("Cut Cell Value"), tr("Copy Cell Value"), tr("Paste to Cell")],
+		enabled_for_one_cell,
+	)
+	_view.data_table.select_all()
+	_assert_clipboard_items(
+		[
+			tr("Cut Cell Values (%s)") % 3,
+			tr("Copy Cell Values (%s)") % 3,
+			tr("Paste to Cells (%s)") % 3,
+		],
+		enabled_for_three_cells,
+	)
+
+
+func _assert_clipboard_items(texts: Array[String], enabled: Array[bool]) -> void:
+	var menu := _view.edit_context_menu
+	var actions: Array[EditMenuAction] = [
+		EditMenuAction.CUT_CELL_VALUE,
+		EditMenuAction.COPY_CELL_VALUE,
+		EditMenuAction.PASTE_TO_CELL,
+	]
+	_view.toggle_edit_menu_items(menu)
+	for idx in actions.size():
+		var item_idx := menu.get_item_index(actions[idx])
+		assert_str(menu.get_item_text(item_idx)).is_equal(texts[idx])
+		assert_bool(menu.is_item_disabled(item_idx)).is_not_equal(enabled[idx])
 
 
 ## The history of the resources that have a file, and of those saved in them.

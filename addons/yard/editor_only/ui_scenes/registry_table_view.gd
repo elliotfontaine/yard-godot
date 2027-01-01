@@ -64,7 +64,6 @@ const STRINGID_COLUMN: StringName = &"string_id"
 const UID_COLUMN: StringName = &"uid"
 
 var current_cache_data: RegistryCacheData
-var clipboard: Variant
 var properties_column_info: Array[Dictionary]:
 	get:
 		return _subresource_stack.back().columns_info if is_in_subresource_view() else _root_properties_column_info
@@ -326,12 +325,11 @@ func do_edit_menu_action(action_id: int) -> void:
 			# Once this menu is closed: closing it would also close the one that edits an enum.
 			data_table.edit_cell.call_deferred(active_row, active_column)
 		EditMenuAction.CUT_CELL_VALUE:
-			clipboard = data_table.get_cell_value(active_row, active_column)
-			_edit_active_cell({ })
+			data_table.cut()
 		EditMenuAction.COPY_CELL_VALUE:
-			clipboard = data_table.get_cell_value(active_row, active_column)
+			data_table.copy()
 		EditMenuAction.PASTE_TO_CELL:
-			_edit_active_cell({ &"new_value": clipboard })
+			data_table.paste()
 		EditMenuAction.SELECT_ALL:
 			_select_all()
 		EditMenuAction.INVERT_SELECTION:
@@ -407,7 +405,9 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	var in_subresource := is_in_subresource_view()
 	var edited_count := _get_edited_cell_count()
 	var is_id_column := col in [UID_COLUMN, STRINGID_COLUMN]
+	var is_id_locked := is_id_column and (edited_count > 1 or in_subresource)
 	var is_cell_invalid: bool = not data_table.has_cell(row, col)
+	var is_block_invalid := is_cell_invalid and edited_count == 1
 	var column := data_table.get_column(col) as PropertyColumn
 	var is_read_only := column != null and column.read_only
 	edit_menu.set_item_disabled(
@@ -433,21 +433,21 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.EDIT_CELLS),
 		(
-			!has_selected_cell or is_cell_invalid or is_read_only or not column.has_editor()
-			or (is_id_column and (edited_count > 1 or in_subresource))
+			!has_selected_cell or is_cell_invalid or is_read_only
+			or not column.has_editor() or is_id_locked
 		),
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.CUT_CELL_VALUE),
-		!has_selected_cell or is_id_column or is_cell_invalid or is_read_only,
+		!has_selected_cell or is_id_column or is_block_invalid or is_read_only,
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.COPY_CELL_VALUE),
-		!has_selected_cell or is_cell_invalid,
+		!has_selected_cell or is_block_invalid,
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.PASTE_TO_CELL),
-		!has_selected_cell or is_cell_invalid or is_read_only,
+		!has_selected_cell or is_id_locked or is_block_invalid or is_read_only,
 	)
 
 	for select_action: int in [
@@ -460,6 +460,18 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	edit_menu.set_item_text(
 		edit_menu.get_item_index(EditMenuAction.EDIT_CELLS),
 		tr("Edit Cells (%s)") % edited_count if edited_count > 1 else tr("Edit Cell"),
+	)
+	edit_menu.set_item_text(
+		edit_menu.get_item_index(EditMenuAction.CUT_CELL_VALUE),
+		tr("Cut Cell Values (%s)") % edited_count if edited_count > 1 else tr("Cut Cell Value"),
+	)
+	edit_menu.set_item_text(
+		edit_menu.get_item_index(EditMenuAction.COPY_CELL_VALUE),
+		tr("Copy Cell Values (%s)") % edited_count if edited_count > 1 else tr("Copy Cell Value"),
+	)
+	edit_menu.set_item_text(
+		edit_menu.get_item_index(EditMenuAction.PASTE_TO_CELL),
+		tr("Paste to Cells (%s)") % edited_count if edited_count > 1 else tr("Paste to Cell"),
 	)
 	var selected_count := data_table.get_selected_rows().size()
 	if selected_count > 1:
@@ -1251,7 +1263,9 @@ func _apply_property_edits(edits: Array[Dictionary]) -> Array[Dictionary]:
 			&"file_resource": source.file_resource,
 			&"property": property,
 			&"old_value": old_value,
-			&"new_value": ClassUtils.duplicate_value(new_value),
+			&"new_value": ClassUtils.duplicate_value(
+				ClassUtils.convert_collection(new_value, old_value),
+			),
 		}
 	if changes.is_empty():
 		return refused
@@ -1289,14 +1303,6 @@ func _get_edited_cell_count() -> int:
 	return 1
 
 
-# Cut and paste only edit the active cell, even with several rows selected.
-func _edit_active_cell(edit: Dictionary) -> void:
-	edit[&"row"] = data_table.get_active_row()
-	edit[&"column"] = data_table.get_active_column()
-	edit[&"old_value"] = data_table.get_cell_value(edit.row, edit.column)
-	_on_cells_edited([edit], [])
-
-
 func _edit_id(row_id: StringName, column: StringName, new_value: String) -> void:
 	if is_in_subresource_view():
 		YardLogger.warn(
@@ -1311,9 +1317,18 @@ func _edit_id(row_id: StringName, column: StringName, new_value: String) -> void
 
 
 func _report_refused(refused: Array[Dictionary], set_count: int) -> void:
-	YardLogger.warn(
-		"Cells that can't hold the new value: %s" % ", ".join(refused.map(_get_cell_name)),
-	)
+	var details := PackedStringArray()
+	var past_end_count := 0
+	for edit in refused:
+		if edit.row == &"" or edit.column == &"":
+			past_end_count += 1
+		elif edit.has(&"new_value"):
+			details.append("%s (%s)" % [_get_cell_name(edit), str(edit.new_value).left(40)])
+		else:
+			details.append(_get_cell_name(edit))
+	if past_end_count > 0:
+		details.append("%d past the end of the table" % past_end_count)
+	YardLogger.warn("Cells that can't have the new value: %s" % ", ".join(details))
 	EditorInterface.get_editor_toaster().push_toast(
 		tr("Cells set: %d, refused: %d") % [set_count, refused.size()],
 		EditorToaster.SEVERITY_WARNING,
@@ -1518,7 +1533,7 @@ func _on_header_clicked(column: StringName, _at_position: Vector2, mouse_button_
 
 
 func _on_cells_edited(edits: Array[Dictionary], refused: Array[Dictionary]) -> void:
-	var is_one_cell := _get_edited_cell_count() == 1
+	var is_one_cell := _get_edited_cell_count() == 1 and edits.size() + refused.size() == 1
 	var all_refused := refused.duplicate()
 	var property_edits: Array[Dictionary] = []
 	for edit in edits:

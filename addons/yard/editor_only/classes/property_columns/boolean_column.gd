@@ -33,6 +33,16 @@ func _get_sort_key(value: Variant) -> Variant:
 	return 1 if bool(value) else 0
 
 
+# Spreadsheets write TRUE and FALSE.
+func _parse_text(text: String) -> Variant:
+	match text.to_lower():
+		"true", "1":
+			return true
+		"false", "0":
+			return false
+	return null
+
+
 func _cell_input(event: InputEvent, rect: Rect2, _row: StringName, value: Variant) -> bool:
 	var mouse_button := event as InputEventMouseButton
 	var is_click := (

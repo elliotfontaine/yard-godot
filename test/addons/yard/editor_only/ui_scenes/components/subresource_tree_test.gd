@@ -565,7 +565,9 @@ func _new_registry(uids: Array[StringName]) -> Registry:
 
 ## Does what the table does once the user has edited a cell.
 func _edit(row: StringName, column: StringName, new_value: Variant) -> void:
-	_view.data_table._edit_cells([{ &"row": row, &"column": column, &"new_value": new_value }])
+	var edit := _view.data_table._new_edit(row, column)
+	edit[&"new_value"] = new_value
+	_view.data_table._edit_cells([edit])
 
 
 func _undo(res: Resource) -> void:

@@ -12,7 +12,8 @@ extends "./data_table_column.gd"
 ## saves the text, and so does a click elsewhere if the text has changed. [kbd]Escape[/kbd] cancels
 ## the edit.
 ## [br][br]
-## [b]Note:[/b] An edit saves a [String], whatever the type of the previous value.
+## [b]Note:[/b] An edit saves a [String], whatever the type of the previous value. So does a paste,
+## which accepts any text.
 
 ## Text displayed in the cells whose text is empty, and in the empty [LineEdit]. It uses the
 ## [theme_item LineEdit.font_placeholder_color] of the theme of the table.
@@ -52,6 +53,10 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 				cancel_edit()
 	)
 	return line_edit
+
+
+func _parse_text(text: String) -> Variant:
+	return text
 
 
 ## Covers the cell with the [LineEdit], which takes the focus with its text selected.
