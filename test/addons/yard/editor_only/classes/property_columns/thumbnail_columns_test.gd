@@ -88,6 +88,15 @@ func test_resource_keys() -> void:
 	assert_str(column._get_filter_text(null)).is_equal("<empty>")
 
 
+func test_resource_tooltip_names_the_sub_resources() -> void:
+	var column := ResourceColumn.new(&"column", "", TYPE_OBJECT)
+	var tooltip := column._get_tooltip(&"row", load(Fixtures.CRYPT_UID))
+	assert_str(tooltip).contains('"rooms": [<YardTestRoom>, <YardTestRoom>]')
+	assert_str(tooltip).contains('"reward": <shield.tres>')
+	assert_str(tooltip).contains('"fog": <Gradient>')
+	assert_str(tooltip).not_contains("Object(")
+
+
 func test_resource_editor_shows_nothing_in_the_table() -> void:
 	var column := ResourceColumn.new(&"column", "", TYPE_OBJECT)
 	var editor: Node = auto_free(column._create_editor(&"row", null))

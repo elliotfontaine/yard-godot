@@ -61,5 +61,13 @@ func test_collection_tooltip_is_indented() -> void:
 	)
 
 
+func test_inline_summary_is_short() -> void:
+	assert_str(CollectionColumn.get_inline_summary("a")).is_equal('"a"')
+	assert_str(CollectionColumn.get_inline_summary({ "a": [1, 2] })).is_equal('{ "a": Array(2) }')
+	assert_str(CollectionColumn.get_inline_summary(PackedInt32Array(range(12)))).is_equal(
+		"[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, … (+2)]",
+	)
+
+
 func test_collections_have_no_editor() -> void:
 	assert_bool(_column(TYPE_ARRAY).has_editor()).is_false()

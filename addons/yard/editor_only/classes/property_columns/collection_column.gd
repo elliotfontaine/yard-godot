@@ -25,6 +25,8 @@ const ARRAY_TYPES := [
 	TYPE_PACKED_COLOR_ARRAY,
 ]
 
+const MAX_SUMMARY_ELEMENTS := 10
+
 
 static func matches(column: PropertyColumn) -> bool:
 	return column.type == TYPE_DICTIONARY or column.type in ARRAY_TYPES
@@ -72,6 +74,27 @@ func format_collection_text(collection: Variant) -> String:
 			)
 		else:
 			parts.append(_format_element_text(items[idx], values_map, null_text))
+
+	var result := ", ".join(parts)
+	return "{ %s }" % result if is_dict else "[%s]" % result
+
+
+## A value of any type on one line: a collection shows its first elements, and the resources and
+## the collections in it only their label and their size.
+static func get_inline_summary(value: Variant) -> String:
+	var is_dict := value is Dictionary
+	if not is_dict and typeof(value) not in ARRAY_TYPES:
+		return _format_element_text(value)
+
+	var items: Array = (value as Dictionary).keys() if is_dict else Array(value)
+	var parts: Array[String] = []
+	for item: Variant in items.slice(0, MAX_SUMMARY_ELEMENTS):
+		var text := _format_element_text(item)
+		if is_dict:
+			text += ": " + _format_element_text((value as Dictionary)[item])
+		parts.append(text)
+	if items.size() > MAX_SUMMARY_ELEMENTS:
+		parts.append("… (+%d)" % (items.size() - MAX_SUMMARY_ELEMENTS))
 
 	var result := ", ".join(parts)
 	return "{ %s }" % result if is_dict else "[%s]" % result

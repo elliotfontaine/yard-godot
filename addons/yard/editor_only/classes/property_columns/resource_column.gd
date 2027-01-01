@@ -9,6 +9,7 @@ extends "res://addons/yard/editor_only/classes/property_columns/thumbnail_column
 ## editor's Quick Open dialog. Picking a file commits; closing the dialog cancels.
 
 const YardSettings := Namespace.YardSettings
+const CollectionColumn := Namespace.CollectionColumn
 
 
 static func matches(column: PropertyColumn) -> bool:
@@ -60,7 +61,8 @@ func _get_tooltip(row: StringName, value: Variant) -> String:
 	lines.append("%s:" % editor_tr("Properties"))
 	for prop: Dictionary in res.get_property_list():
 		if _can_display_property(prop):
-			lines.append('    "%s": %s' % [prop.name, var_to_str(res.get(prop.name))])
+			var text := CollectionColumn.get_inline_summary(res.get(prop.name))
+			lines.append('    "%s": %s' % [prop.name, text])
 	return "\n".join(lines)
 
 
