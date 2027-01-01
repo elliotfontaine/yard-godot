@@ -32,6 +32,7 @@ const THEME_OVERRIDE_PROPERTIES: Array[String] = [
 	"theme_override_styles/row_alternate",
 	"theme_override_styles/row_selected",
 	"theme_override_styles/row_selected_focus",
+	"theme_override_styles/selected_cell",
 	"theme_override_styles/active_cell",
 	"theme_override_styles/active_cell_unfocused",
 	"theme_override_styles/missing_cell",

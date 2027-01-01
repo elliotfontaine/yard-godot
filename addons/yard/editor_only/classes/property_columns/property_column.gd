@@ -125,20 +125,27 @@ static func get_text_baseline_y(
 	return cell_y + (cell_height + _baseline_offsets[key]) / 2.0
 
 
-## Returns a LineEdit that edits a cell as text, starting with [param text]. Submitting the text,
-## or leaving the field after changing it, commits what [method parse_editor_text] makes of it, or
-## cancels the edit if that is [code]null[/code]. Escape cancels the edit.
-func _create_line_edit(text: String) -> LineEdit:
+## Returns a LineEdit that edits a cell as text, starting with [param text], which stands for
+## [param value]. Submitting the text, or leaving the field after changing it, commits what
+## [method parse_editor_text] makes of it, or cancels the edit if that is [code]null[/code].
+## Submitting the same text commits [param value], which the text may round. Escape cancels the edit.
+func _create_line_edit(text: String, value: Variant) -> LineEdit:
 	var line_edit := LineEdit.new()
 	line_edit.text = text
 	line_edit.alignment = alignment
-	line_edit.text_submitted.connect(_commit_editor_text.bind(line_edit).unbind(1))
+	line_edit.text_submitted.connect(
+		func(submitted_text: String) -> void:
+			if submitted_text == text:
+				commit_edit(value)
+			else:
+				_commit_editor_text(submitted_text)
+	)
 	line_edit.focus_exited.connect(
 		func() -> void:
 			if line_edit.text == text:
 				cancel_edit()
 			else:
-				_commit_editor_text(line_edit)
+				_commit_editor_text(line_edit.text)
 	)
 	_setup_cancel_on_escape(line_edit)
 	return line_edit
@@ -159,8 +166,8 @@ static func _is_editor_in_use(editor: Node) -> bool:
 	return is_instance_valid(editor) and not editor.is_queued_for_deletion()
 
 
-func _commit_editor_text(line_edit: LineEdit) -> void:
-	var value: Variant = parse_editor_text(line_edit.text)
+func _commit_editor_text(text: String) -> void:
+	var value: Variant = parse_editor_text(text)
 	if value == null:
 		cancel_edit()
 	else:

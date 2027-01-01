@@ -12,6 +12,7 @@ const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const RegistryTableView := Namespace.RegistryTableView
 const RegistryIO := Namespace.RegistryIO
 const RegistryCacheData := Namespace.YardEditorCache.RegistryCacheData
+const EditMenuAction := RegistryTableView.EditMenuAction
 
 const REQUIRES_EDITOR := "Requires the editor: run test/tools/run_tests_in_editor.gd"
 
@@ -84,13 +85,11 @@ func test_editing_a_cell_sets_the_property_and_can_be_undone(
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
 	var sword: Resource = load(Fixtures.SWORD_UID)
-	# What the table emits once the user has edited the cell.
-	_view.data_table.cell_edited.emit(&"sword", &"price", 30, 45)
+	_edit([&"sword"], &"price", 45)
 	assert_int(sword.get(&"price")).is_equal(45)
 	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(45)
 
-	var undo_redo := EditorInterface.get_editor_undo_redo()
-	undo_redo.get_history_undo_redo(undo_redo.get_object_history_id(sword)).undo()
+	_undo()
 	assert_int(sword.get(&"price")).is_equal(30)
 	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(30)
 
@@ -100,14 +99,12 @@ func test_editing_a_cell_updates_only_its_row(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	var sword: Resource = load(Fixtures.SWORD_UID)
 	# A price that the potion doesn't have: reloading the view would show its own again.
 	_view.data_table.set_cell_value(&"potion", &"price", 99)
-	_view.data_table.cell_edited.emit(&"sword", &"price", 30, 45)
+	_edit([&"sword"], &"price", 45)
 	assert_that(_view.data_table.get_cell_value(&"potion", &"price")).is_equal(99)
 
-	var undo_redo := EditorInterface.get_editor_undo_redo()
-	undo_redo.get_history_undo_redo(undo_redo.get_object_history_id(sword)).undo()
+	_undo()
 	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(30)
 	assert_that(_view.data_table.get_cell_value(&"potion", &"price")).is_equal(99)
 
@@ -126,12 +123,152 @@ func test_editing_a_sub_resource_marks_its_entry_as_changed(
 			changes.append(stats.get(&"power")),
 	)
 	_view.show_subresource_path([&"stats"])
-	_view.data_table.cell_edited.emit(&"potion", &"power", 3, 4)
+	_edit([&"potion"], &"power", 4)
 	assert_array(changes).is_equal([4])
 
-	var undo_redo := EditorInterface.get_editor_undo_redo()
-	undo_redo.get_history_undo_redo(undo_redo.get_object_history_id(stats)).undo()
+	_undo()
 	assert_array(changes).is_equal([4, 3])
+
+
+@warning_ignore("unused_parameter")
+func test_filling_the_selected_cells_is_undone_at_once(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_active_cell(&"sword", &"price")
+	_view.data_table.select_all()
+	assert_bool(_view.data_table.edit_cell(&"sword", &"price")).is_true()
+	_view.data_table.get_column(&"price").commit_edit(50)
+	assert_array(_get_prices()).is_equal([50, 50, 50])
+	assert_that(_view.data_table.get_cell_value(&"potion", &"price")).is_equal(50)
+
+	_undo()
+	assert_array(_get_prices()).is_equal([50, 10, 30])
+	assert_that(_view.data_table.get_cell_value(&"potion", &"price")).is_equal(10)
+
+
+@warning_ignore("unused_parameter")
+func test_resetting_cells_gives_them_their_default_value(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_active_cell(&"sword", &"price")
+	_view.data_table.set_selected_rows([&"potion", &"sword"])
+	_view.data_table.reset_cells()
+	assert_array(_get_prices()).is_equal([50, 0, 0])
+	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(0)
+
+	# Nothing to undo when the cells already have it.
+	var version := _get_undo_redo().get_version()
+	_view.data_table.reset_cells()
+	assert_int(_get_undo_redo().get_version()).is_equal(version)
+	_undo()
+	assert_array(_get_prices()).is_equal([50, 10, 30])
+
+
+@warning_ignore("unused_parameter")
+func test_each_cell_gets_its_own_copy_of_a_sub_resource(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var potion: Resource = load(Fixtures.POTION_UID)
+	var sword: Resource = load(Fixtures.SWORD_UID)
+	var elixir: Resource = load(Fixtures.ELIXIR_UID)
+	var stats: Resource = potion.get(&"stats")
+	_edit([&"elixir", &"sword"], &"stats", stats)
+	for entry: Resource in [sword, elixir]:
+		assert_object(entry.get(&"stats")).is_not_same(stats)
+		assert_that(entry.get(&"stats").power).is_equal(stats.get(&"power"))
+	assert_object(sword.get(&"stats")).is_not_same(elixir.get(&"stats"))
+	_undo()
+
+
+@warning_ignore("unused_parameter")
+func test_a_value_that_a_property_refuses_leaves_its_cell_unchanged(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var version := _get_undo_redo().get_version()
+	_edit([&"potion", &"sword"], &"price", "expensive")
+	assert_array(_get_prices()).is_equal([50, 10, 30])
+	assert_that(_view.data_table.get_cell_value(&"sword", &"price")).is_equal(30)
+	assert_int(_get_undo_redo().get_version()).is_equal(version)
+
+
+@warning_ignore("unused_parameter")
+func test_a_string_id_is_only_edited_alone(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var registry := _new_registry([Fixtures.POTION_UID, Fixtures.SWORD_UID])
+	_view.current_registry = registry
+	_view.data_table.set_active_cell(&"sword", RegistryTableView.STRINGID_COLUMN)
+	_view.data_table.select_all()
+	_edit([&"potion", &"sword"], RegistryTableView.STRINGID_COLUMN, "saber")
+	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"sword"])
+	assert_array(_view.data_table.get_displayed_rows()).is_equal([&"potion", &"sword"])
+	assert_str(
+		str(_view.data_table.get_cell_value(&"sword", RegistryTableView.STRINGID_COLUMN)),
+	).is_equal("sword")
+
+	_view.data_table.set_active_cell(&"sword", RegistryTableView.STRINGID_COLUMN)
+	_edit([&"sword"], RegistryTableView.STRINGID_COLUMN, "saber")
+	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"saber"])
+
+	_view.current_registry = null
+	RegistryCacheData.erase(registry)
+
+
+@warning_ignore("unused_parameter")
+func test_a_resource_shown_in_several_rows_is_edited_once(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var dungeons: Registry = load(Fixtures.DUNGEONS_REGISTRY_PATH)
+	RegistryCacheData.erase(dungeons)
+	_view.current_registry = dungeons
+	_view.show_subresource_path([&"rooms", &"loot"])
+	# Both rooms hold the potion.
+	var rows: Array[StringName] = [&"crypt:0:0", &"crypt:1:0"]
+	_edit(rows, &"price", 12)
+	assert_int(load(Fixtures.POTION_UID).price).is_equal(12)
+	for row in rows:
+		assert_that(_view.data_table.get_cell_value(row, &"price")).is_equal(12)
+
+	_undo()
+	assert_int(load(Fixtures.POTION_UID).price).is_equal(10)
+	for row in rows:
+		assert_that(_view.data_table.get_cell_value(row, &"price")).is_equal(10)
+	_view.current_registry = null
+	RegistryCacheData.erase(dungeons)
+
+
+@warning_ignore("unused_parameter")
+func test_the_menu_edits_the_selected_cells(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var menu := _view.edit_context_menu
+	var idx := menu.get_item_index(EditMenuAction.EDIT_CELLS)
+	_view.data_table.set_active_cell(&"sword", &"price")
+	_view.toggle_edit_menu_items(menu)
+	assert_bool(menu.is_item_disabled(idx)).is_false()
+	assert_str(menu.get_item_text(idx)).is_equal(tr("Edit Cell"))
+
+	_view.data_table.select_all()
+	_view.toggle_edit_menu_items(menu)
+	assert_str(menu.get_item_text(idx)).is_equal(tr("Edit Cells (%s)") % 3)
+	_view.do_edit_menu_action(EditMenuAction.EDIT_CELLS)
+	await get_tree().process_frame
+	assert_bool(_view.data_table.is_editing()).is_true()
+	_view.data_table.cancel_edit()
+
+	# A cell without its property, and IDs that can only be changed one at a time.
+	for cell: Array in [[&"potion", &"damage"], [&"sword", RegistryTableView.STRINGID_COLUMN]]:
+		_view.data_table.set_active_cell(cell[0], cell[1])
+		_view.data_table.select_all()
+		_view.toggle_edit_menu_items(menu)
+		assert_bool(menu.is_item_disabled(idx)).is_true()
 
 
 @warning_ignore("unused_parameter")
@@ -155,12 +292,7 @@ func test_deleting_entries_removes_only_their_rows(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
 ) -> void:
-	# RegistryIO saves the registry on every change.
-	var registry := Fixtures.new_registry(
-		create_temp_dir("registry_table_view").path_join("registry.tres"),
-	)
-	for uid: StringName in [Fixtures.POTION_UID, Fixtures.ELIXIR_UID, Fixtures.SWORD_UID]:
-		RegistryIO.add_entry(registry, uid)
+	var registry := _new_registry([Fixtures.POTION_UID, Fixtures.ELIXIR_UID, Fixtures.SWORD_UID])
 	_view.current_registry = registry
 	_view.data_table.set_cell_value(&"elixir", &"price", 99)
 	_view.data_table.set_selected_rows([&"potion", &"sword"])
@@ -224,3 +356,39 @@ func test_selecting_all_rows_then_none(
 	assert_array(_view.data_table.get_selected_rows()).is_equal([&"elixir", &"potion", &"sword"])
 	_view.do_edit_menu_action(RegistryTableView.EditMenuAction.UNSELECT)
 	assert_array(_view.data_table.get_selected_rows()).is_empty()
+
+
+## Does what the table does once the user has edited the selected cells.
+func _edit(rows: Array[StringName], column: StringName, new_value: Variant) -> void:
+	var edits: Array[Dictionary] = []
+	for row in rows:
+		edits.append({ &"row": row, &"column": column, &"new_value": new_value })
+	_view.data_table._edit_cells(edits)
+
+
+## The history of the resources that have a file, and of those saved in them.
+func _get_undo_redo() -> UndoRedo:
+	var undo_redo := EditorInterface.get_editor_undo_redo()
+	return undo_redo.get_history_undo_redo(EditorUndoRedoManager.GLOBAL_HISTORY)
+
+
+func _undo() -> void:
+	_get_undo_redo().undo()
+
+
+## The prices of the elixir, the potion and the sword.
+func _get_prices() -> Array[int]:
+	var prices: Array[int] = []
+	for uid: String in [Fixtures.ELIXIR_UID, Fixtures.POTION_UID, Fixtures.SWORD_UID]:
+		prices.append(load(uid).price)
+	return prices
+
+
+## A registry that RegistryIO can change, as it saves the registry on every change.
+func _new_registry(uids: Array[StringName]) -> Registry:
+	var registry := Fixtures.new_registry(
+		create_temp_dir("registry_table_view").path_join("registry.tres"),
+	)
+	for uid in uids:
+		RegistryIO.add_entry(registry, uid)
+	return registry

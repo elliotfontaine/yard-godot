@@ -15,6 +15,16 @@ const TrinketScript := preload("res://test/fixtures/scripts/unnamed_trinket.gd")
 const NodeScript := preload("res://test/fixtures/scripts/unnamed_node.gd")
 
 
+## Chooses the default value of a property itself.
+class RevertedResource extends Resource:
+	func _property_can_revert(property: StringName) -> bool:
+		return property == &"price"
+
+
+	func _property_get_revert(_property: StringName) -> Variant:
+		return 7
+
+
 func test_get_inheritance_list_of_a_native_class() -> void:
 	assert_array(ClassUtils.get_inheritance_list("Resource")).is_equal(["RefCounted", "Object"])
 	assert_array(ClassUtils.get_inheritance_list("Resource", true)).is_equal(
@@ -203,6 +213,7 @@ func test_convert_implicitly() -> void:
 		PackedInt32Array([1, 2]),
 	)
 	assert_that(ClassUtils.convert_implicitly(3, ["Vector2"])).is_equal(3)
+	assert_that(ClassUtils.convert_implicitly(null, ["String"])).is_null()
 
 
 func test_is_assignable() -> void:
@@ -213,6 +224,77 @@ func test_is_assignable() -> void:
 	assert_bool(ClassUtils.is_assignable(load(Fixtures.SWORD_UID), ["YardTestItem"])).is_true()
 	assert_bool(ClassUtils.is_assignable(load(Fixtures.POTION_UID), ["YardTestWeapon"])).is_false()
 	assert_bool(ClassUtils.is_assignable(Gradient.new(), ["Texture2D", "Gradient"])).is_true()
+
+
+func test_get_default_value() -> void:
+	var sword: Resource = load(Fixtures.SWORD_UID)
+	# Declared by the native class, not by the script.
+	assert_that(ClassUtils.get_default_value(sword, &"resource_name")).is_equal("")
+	assert_that(ClassUtils.get_default_value(sword, &"stats")).is_null()
+	assert_that(ClassUtils.get_default_value(Gradient.new(), &"offsets")).is_equal(
+		PackedFloat32Array([0.0, 1.0]),
+	)
+	assert_that(ClassUtils.get_default_value(RevertedResource.new(), &"price")).is_equal(7)
+
+
+func test_duplicate_value_shares_only_the_resources_that_have_a_file() -> void:
+	var potion: Resource = load(Fixtures.POTION_UID)
+	assert_object(ClassUtils.duplicate_value(potion)).is_same(potion)
+	assert_object(ClassUtils.duplicate_value(ItemScript)).is_same(ItemScript)
+
+	var stats: Resource = potion.get(&"stats")
+	var copy: Resource = ClassUtils.duplicate_value(stats)
+	assert_object(copy).is_not_same(stats)
+	assert_object(copy.get_script()).is_same(stats.get_script())
+	assert_that(copy.get(&"power")).is_equal(stats.get(&"power"))
+	assert_that(ClassUtils.duplicate_value(3)).is_equal(3)
+	assert_that(ClassUtils.duplicate_value(null)).is_null()
+
+
+func test_duplicate_value_copies_what_a_value_holds() -> void:
+	var potion: Resource = load(Fixtures.POTION_UID)
+	var hall := YardTestRoom.new()
+	hall.title = "Hall"
+	hall.loot = [potion]
+	hall.side_rooms = [YardTestRoom.new()]
+	var rooms: Array[YardTestRoom] = [hall]
+	var copies: Array = ClassUtils.duplicate_value(rooms)
+	assert_bool(copies.is_same_typed(rooms)).is_true()
+
+	var copy: Resource = copies[0]
+	assert_object(copy).is_not_same(hall)
+	assert_str(copy.get(&"title")).is_equal("Hall")
+	assert_object(copy.get(&"loot")[0]).is_same(potion)
+	assert_object(copy.get(&"side_rooms")[0]).is_not_same(hall.side_rooms[0])
+	copy.get(&"loot").clear()
+	assert_array(hall.loot).is_equal([potion])
+
+
+func test_duplicate_value_copies_dictionaries_and_packed_arrays() -> void:
+	var gradient := Gradient.new()
+	var gradients: Dictionary[StringName, Gradient] = { &"fog": gradient }
+	var copied_gradients: Dictionary = ClassUtils.duplicate_value(gradients)
+	assert_bool(copied_gradients.is_same_typed(gradients)).is_true()
+	assert_object(copied_gradients[&"fog"]).is_not_same(gradient)
+
+	var numbers := PackedInt32Array([1, 2])
+	var copied_numbers: PackedInt32Array = ClassUtils.duplicate_value(numbers)
+	copied_numbers.append(3)
+	assert_that(numbers).is_equal(PackedInt32Array([1, 2]))
+
+
+func test_duplicate_value_of_resources_that_hold_each_other() -> void:
+	var hall := YardTestRoom.new()
+	var closet := YardTestRoom.new()
+	hall.side_rooms = [closet]
+	closet.side_rooms = [hall]
+	var copy: Resource = ClassUtils.duplicate_value(hall)
+	var copied_closet: Resource = copy.get(&"side_rooms")[0]
+	assert_object(copied_closet).is_not_same(closet)
+	assert_object(copied_closet.get(&"side_rooms")[0]).is_same(copy)
+	# They would keep each other in memory.
+	hall.side_rooms = []
+	copy.set(&"side_rooms", [] as Array[YardTestRoom])
 
 
 func test_get_type_builtin_default_value() -> void:

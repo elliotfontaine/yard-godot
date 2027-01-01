@@ -40,9 +40,10 @@ func _edit(column: PropertyColumn, value: Variant) -> Node:
 	_table.columns = columns
 	_table.set_rows({ &"row": { column.id: value } })
 	_edits = []
-	_table.cell_edited.connect(
-		func(_row: StringName, _column: StringName, old_value: Variant, new_value: Variant) -> void:
-			_edits.append([old_value, new_value])
+	_table.cells_edited.connect(
+		func(edits: Array[Dictionary], _refused: Array[Dictionary]) -> void:
+			for edit in edits:
+				_edits.append([edit.old_value, edit.new_value])
 	)
 	_table.edit_cell(&"row", column.id)
 	return _table._editor

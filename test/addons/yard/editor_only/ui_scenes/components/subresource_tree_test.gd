@@ -324,8 +324,7 @@ func test_editing_a_property_updates_the_counts(
 	var tower: YardTestDungeon = load(Fixtures.TOWER_UID)
 	var rooms := tower.rooms
 	var more_rooms: Array[YardTestRoom] = [rooms[0], YardTestRoom.new()]
-	# What the table emits once the user has edited the cell.
-	_view.data_table.cell_edited.emit(&"tower", &"rooms", rooms, more_rooms)
+	_edit(&"tower", &"rooms", more_rooms)
 	await get_tree().process_frame
 	assert_array(_get_child_texts([])).contains(["Rooms (4)"])
 
@@ -343,7 +342,7 @@ func test_appears_with_the_first_subresource(
 ) -> void:
 	await _open(_new_registry([Fixtures.DRAFT_POTION_UID]))
 	var stats := YardTestItem.ItemStats.new()
-	_view.data_table.cell_edited.emit(&"draft_potion", &"stats", null, stats)
+	_edit(&"draft_potion", &"stats", stats)
 	await get_tree().process_frame
 	assert_bool(_tree.visible).is_true()
 	assert_array(_get_child_texts([])).is_equal(["Stats (1)"])
@@ -360,7 +359,7 @@ func test_lists_a_property_with_its_first_subresource(
 ) -> void:
 	await _open(_new_registry([Fixtures.TOWER_UID]))
 	assert_array(_get_child_texts([])).is_equal(["Rooms (1)"])
-	_view.data_table.cell_edited.emit(&"tower", &"reward", null, load(Fixtures.POTION_UID))
+	_edit(&"tower", &"reward", load(Fixtures.POTION_UID))
 	await get_tree().process_frame
 	assert_array(_get_child_texts([])).is_equal(["Rooms (1)", "Reward (1)"])
 
@@ -377,7 +376,7 @@ func test_lists_what_a_new_subresource_holds(
 	var tower: YardTestDungeon = load(Fixtures.TOWER_UID)
 	# The only reward so far, the shield, has no stats.
 	assert_array(_get_child_texts([&"reward"])).is_empty()
-	_view.data_table.cell_edited.emit(&"tower", &"reward", null, load(Fixtures.POTION_UID))
+	_edit(&"tower", &"reward", load(Fixtures.POTION_UID))
 	await get_tree().process_frame
 	assert_array(_get_child_texts([&"reward"])).is_equal(["Stats (1)"])
 	_undo(tower)
@@ -386,7 +385,7 @@ func test_lists_what_a_new_subresource_holds(
 	var shrine := YardTestShrine.new()
 	shrine.offering = load(Fixtures.POTION_UID)
 	var rooms: Array[YardTestRoom] = [shrine]
-	_view.data_table.cell_edited.emit(&"tower", &"rooms", tower.rooms, rooms)
+	_edit(&"tower", &"rooms", rooms)
 	await get_tree().process_frame
 	assert_array(_get_child_texts([&"rooms"])).contains(["Offering (1)"])
 	_undo(tower)
@@ -562,6 +561,11 @@ func _new_registry(uids: Array[StringName]) -> Registry:
 	for uid: StringName in uids:
 		RegistryIO.add_entry(registry, uid)
 	return registry
+
+
+## Does what the table does once the user has edited a cell.
+func _edit(row: StringName, column: StringName, new_value: Variant) -> void:
+	_view.data_table._edit_cells([{ &"row": row, &"column": column, &"new_value": new_value }])
 
 
 func _undo(res: Resource) -> void:

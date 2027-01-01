@@ -153,7 +153,7 @@ static func _get_edited_value(editor: Control) -> Variant:
 
 ## Swaps the menu for a LineEdit, to type a value that isn't one of the choices.
 func _type_custom_value(editor: Control, popup_menu: PopupMenu, rect: Rect2, text: String) -> void:
-	var line_edit := _create_line_edit(text)
+	var line_edit := _create_line_edit(text, _get_edited_value(editor))
 	editor.add_child(line_edit)
 	line_edit.position = rect.position
 	line_edit.size = rect.size

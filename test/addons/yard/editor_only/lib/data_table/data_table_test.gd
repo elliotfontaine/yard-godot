@@ -84,6 +84,15 @@ class EditedColumn extends DataTableColumn:
 		return editor
 
 
+## Records the rects it is drawn in.
+class RecordedStyle extends StyleBox:
+	var rects: Array[Rect2] = []
+
+
+	func _draw(_canvas_item: RID, rect: Rect2) -> void:
+		rects.append(rect)
+
+
 ## Edited by a control that cancels the edit when it closes.
 class ClosingColumn extends DataTableColumn:
 	var editor: ClosingEditor
@@ -778,6 +787,37 @@ func test_right_click_keeps_the_selection_of_a_selected_row() -> void:
 	assert_array(_table.get_selected_rows()).is_equal([&"sword"])
 
 
+func test_ctrl_click_that_removes_a_row_moves_the_active_cell_to_a_selected_one() -> void:
+	_click(_get_cell_center(&"potion", &"name"))
+	_click(_get_cell_center(&"elixir", &"price"), MOUSE_BUTTON_LEFT, true)
+	_click(_get_cell_center(&"sword", &"price"), MOUSE_BUTTON_LEFT, true)
+	assert_str(_table.get_active_row()).is_equal("sword")
+
+	# Removing another row leaves the active cell in its row.
+	_click(_get_cell_center(&"potion", &"price"), MOUSE_BUTTON_LEFT, true)
+	assert_str(_table.get_active_row()).is_equal("sword")
+	_click(_get_cell_center(&"sword", &"price"), MOUSE_BUTTON_LEFT, true)
+	assert_str(_table.get_active_row()).is_equal("elixir")
+	assert_array(_table.get_selected_rows()).is_equal([&"elixir"])
+
+	# Without any other selected row, it stays on the clicked cell.
+	_click(_get_cell_center(&"elixir", &"price"), MOUSE_BUTTON_LEFT, true)
+	assert_str(_table.get_active_row()).is_equal("elixir")
+	assert_array(_table.get_selected_rows()).is_empty()
+
+
+func test_selected_cells_are_marked_except_the_active_one() -> void:
+	var style := RecordedStyle.new()
+	_table.add_theme_stylebox_override(&"selected_cell", style)
+	_table.set_active_cell(&"sword", &"price")
+	_table.set_selected_rows([&"potion", &"sword"])
+	assert_array(await _get_drawn_cells(style)).is_equal([[&"potion", &"price"]])
+
+	# The active cell is out of the selection, and edited alone.
+	_table.set_selected_rows([&"potion", &"elixir"])
+	assert_array(await _get_drawn_cells(style)).is_empty()
+
+
 func test_double_clicking_a_cell_that_cant_be_edited_emits_cell_activated() -> void:
 	_table.get_column(&"name").read_only = true
 	var events: Array[Array] = []
@@ -848,13 +888,32 @@ func _get_cell_center(row: StringName, column: StringName) -> Vector2:
 
 
 ## Presses then releases a mouse button over the table.
-func _click(at_position: Vector2, button_index := MOUSE_BUTTON_LEFT) -> void:
+func _click(
+	at_position: Vector2,
+	button_index := MOUSE_BUTTON_LEFT,
+	ctrl_pressed := false,
+) -> void:
 	for is_pressed: bool in [true, false]:
 		var event := InputEventMouseButton.new()
 		event.position = at_position
 		event.button_index = button_index
+		event.ctrl_pressed = ctrl_pressed
 		event.pressed = is_pressed
 		_table._gui_input(event)
+
+
+## The cells that a [RecordedStyle] is drawn in, once the table is drawn again.
+func _get_drawn_cells(style: RecordedStyle) -> Array[Array]:
+	await get_tree().process_frame
+	style.rects.clear()
+	_table.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var cells: Array[Array] = []
+	for rect in style.rects:
+		var center := rect.get_center()
+		cells.append([_table.get_row_at_position(center), _table.get_column_at_position(center)])
+	return cells
 
 
 func test_edit_cell_opens_the_editor_of_the_column_over_the_cell() -> void:
@@ -891,6 +950,89 @@ func test_an_edit_that_changes_nothing_emits_nothing() -> void:
 	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
 	column.commit_edit("Saber")
 	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
+	assert_array(edits).is_empty()
+
+
+func test_committing_an_edit_changes_the_selected_cells() -> void:
+	var column := _set_edited_column()
+	var emissions: Array[Array] = []
+	_table.cells_edited.connect(
+		func(edits: Array[Dictionary], refused: Array[Dictionary]) -> void:
+			emissions.append([edits, refused])
+	)
+	_table.set_active_cell(&"elixir", &"name")
+	_table.set_selected_rows([&"potion", &"elixir"])
+	_table.edit_cell(&"elixir", &"name")
+	# The value that the active cell already has.
+	column.commit_edit("Elixir")
+	assert_that(_table.get_cell_value(&"potion", &"name")).is_equal("Elixir")
+	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
+	var edit := {
+		&"row": &"potion",
+		&"column": &"name",
+		&"old_value": "Potion",
+		&"new_value": "Elixir",
+	}
+	assert_array(emissions).is_equal([[[edit], []]])
+
+
+func test_an_active_cell_out_of_the_selection_is_edited_alone() -> void:
+	var column := _set_edited_column()
+	var edits: Array[Array] = []
+	_record_edits(edits)
+	_table.set_active_cell(&"sword", &"name")
+	_table.set_selected_rows([&"potion", &"elixir"])
+	_table.edit_cell(&"sword", &"name")
+	column.commit_edit("Saber")
+	assert_array(edits).is_equal([[&"sword", &"name", "Sword", "Saber"]])
+
+
+func test_selected_cells_that_cant_be_edited_are_refused() -> void:
+	var column := _set_edited_column()
+	column.locked_row = &"potion"
+	_table.set_row(&"shield", { })
+	var refused_cells: Array[Array] = []
+	_table.cells_edited.connect(
+		func(_edits: Array[Dictionary], refused: Array[Dictionary]) -> void:
+			for edit in refused:
+				refused_cells.append([edit.row, edit.old_value, edit.new_value])
+	)
+	_table.set_active_cell(&"sword", &"name")
+	_table.select_all()
+	_table.edit_cell(&"sword", &"name")
+	column.commit_edit("Saber")
+	assert_array(refused_cells).is_equal([[&"potion", "Potion", "Saber"], [&"shield", null, "Saber"]])
+	assert_that(_table.get_cell_value(&"potion", &"name")).is_equal("Potion")
+	assert_bool(_table.has_cell(&"shield", &"name")).is_false()
+	assert_that(_table.get_cell_value(&"elixir", &"name")).is_equal("Saber")
+
+
+func test_delete_and_backspace_reset_the_selected_cells() -> void:
+	var column := _set_edited_column()
+	column.is_handling_input = false
+	var edits: Array[Dictionary] = []
+	_table.cells_edited.connect(
+		func(changes: Array[Dictionary], _refused: Array[Dictionary]) -> void:
+			edits.append_array(changes)
+	)
+	_table.grab_focus()
+	_table.set_active_cell(&"elixir", &"name")
+	_table.set_selected_rows([&"potion", &"elixir"])
+	for keycode: Key in [KEY_DELETE, KEY_BACKSPACE]:
+		edits.clear()
+		_press_key(keycode)
+		# The table doesn't know the default values.
+		assert_array(edits).is_equal(
+			[
+				{ &"row": &"potion", &"column": &"name", &"old_value": "Potion" },
+				{ &"row": &"elixir", &"column": &"name", &"old_value": "Elixir" },
+			],
+		)
+		assert_that(_table.get_cell_value(&"potion", &"name")).is_equal("Potion")
+
+	# A shortcut that deletes the rows, for example.
+	edits.clear()
+	_press_key(KEY_BACKSPACE, true)
 	assert_array(edits).is_empty()
 
 
@@ -986,7 +1128,13 @@ func test_a_press_the_column_handles_captures_the_mouse_until_released() -> void
 			[&"InputEventMouseButton", &"sword", motion.position.x],
 		],
 	)
-	assert_array(edits).is_equal([[&"sword", &"name", "Sword", motion.position.x]])
+	assert_array(edits).is_equal(
+		[
+			[&"potion", &"name", "Potion", motion.position.x],
+			[&"sword", &"name", "Sword", motion.position.x],
+			[&"elixir", &"name", "Elixir", motion.position.x],
+		],
+	)
 
 
 func test_escape_cancels_the_edit_that_captures_the_mouse() -> void:
@@ -1055,6 +1203,20 @@ func test_double_clicking_a_cell_opens_its_editor() -> void:
 	assert_array(events.back()).is_equal([&"cell_clicked", &"potion", &"name", position, 1])
 
 
+func test_double_clicking_a_selected_cell_edits_it_alone() -> void:
+	var column := _set_edited_column()
+	column.is_handling_input = false
+	_table.select_all()
+	var position := _get_cell_center(&"sword", &"name")
+	_click(position)
+	_click(position)
+	assert_bool(_table.is_editing()).is_true()
+	var edits: Array[Array] = []
+	_record_edits(edits)
+	column.commit_edit("Saber")
+	assert_array(edits).is_equal([[&"sword", &"name", "Sword", "Saber"]])
+
+
 ## Replaces the name column with an [EditedColumn], and returns it.
 func _set_edited_column() -> EditedColumn:
 	var column := EditedColumn.new(&"name", "Name")
@@ -1064,9 +1226,10 @@ func _set_edited_column() -> EditedColumn:
 
 
 func _record_edits(edits: Array[Array]) -> void:
-	_table.cell_edited.connect(
-		func(row: StringName, column: StringName, old_value: Variant, new_value: Variant) -> void:
-			edits.append([row, column, old_value, new_value])
+	_table.cells_edited.connect(
+		func(changes: Array[Dictionary], _refused: Array[Dictionary]) -> void:
+			for edit in changes:
+				edits.append([edit.row, edit.column, edit.old_value, edit.get(&"new_value")])
 	)
 
 
@@ -1086,9 +1249,10 @@ func _release(at_position: Vector2) -> void:
 	_table._gui_input(event)
 
 
-func _press_key(keycode: Key) -> void:
+func _press_key(keycode: Key, ctrl_pressed := false) -> void:
 	var event := InputEventKey.new()
 	event.keycode = keycode
+	event.ctrl_pressed = ctrl_pressed
 	event.pressed = true
 	_table._gui_input(event)
 

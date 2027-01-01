@@ -532,11 +532,11 @@ static func get_property_declared_types(target: Variant, property_name: String) 
 
 
 ## Converts [param value] to one of [param declared_types] (see [method get_property_declared_types])
-## when an implicit conversion is supported: any value to String, or one listed in
-## [constant _IMPLICIT_CONVERSIONS]. Unlike [method @GlobalScope.type_convert], returns [param value]
-## unchanged when no conversion applies, so that [method is_assignable] rejects it.
+## when an implicit conversion is supported: any value but [code]null[/code] to String, or one listed
+## in [constant _IMPLICIT_CONVERSIONS]. Unlike [method @GlobalScope.type_convert], returns
+## [param value] unchanged when no conversion applies, so that [method is_assignable] rejects it.
 static func convert_implicitly(value: Variant, declared_types: Array[String]) -> Variant:
-	if type_string(TYPE_STRING) in declared_types:
+	if value != null and type_string(TYPE_STRING) in declared_types:
 		return str(value)
 	for target_type: Variant.Type in _IMPLICIT_CONVERSIONS.get(typeof(value), []):
 		if type_string(target_type) in declared_types:
@@ -555,6 +555,59 @@ static func is_assignable(value: Variant, declared_types: Array[String]) -> bool
 		):
 			return true
 	return false
+
+
+## Returns the value that the revert button of the inspector gives to a property of
+## [param object], or [code]null[/code] if it has none.
+static func get_default_value(object: Object, property: StringName) -> Variant:
+	if object.property_can_revert(property):
+		return object.property_get_revert(property)
+	var script: Script = object.get_script()
+	var value: Variant = script.get_property_default_value(property) if script else null
+	if value == null: # A script only knows the properties that it declares.
+		value = ClassDB.class_get_property_default_value(object.get_class(), property)
+	return value
+
+
+## Returns a copy of [param value] that only shares the resources saved in a file of their own.
+## [method Array.duplicate] would also share the built-in ones that it holds. [param copies] has
+## the built-in resources already copied, as they may hold each other.
+static func duplicate_value(
+	value: Variant,
+	copies: Dictionary[Resource, Resource] = { },
+) -> Variant:
+	if value is Resource:
+		return _duplicate_built_in_resource(value, copies)
+	if value is Array:
+		var array := (value as Array).duplicate()
+		for idx in array.size():
+			array[idx] = duplicate_value(array[idx], copies)
+		return array
+	if value is Dictionary:
+		var original: Dictionary = value
+		var dictionary := original.duplicate() # Keeps the types of the keys and values.
+		dictionary.clear()
+		for key: Variant in original:
+			dictionary[duplicate_value(key, copies)] = duplicate_value(original[key], copies)
+		return dictionary
+	if typeof(value) >= TYPE_PACKED_BYTE_ARRAY: # The last types are the packed arrays.
+		return value.duplicate()
+	return value
+
+
+static func _duplicate_built_in_resource(
+	resource: Resource,
+	copies: Dictionary[Resource, Resource],
+) -> Resource:
+	if not resource.is_built_in() or resource is Script:
+		return resource
+	if not copies.has(resource):
+		var copy := resource.duplicate()
+		copies[resource] = copy
+		for property: Dictionary in resource.get_property_list():
+			if property.usage & PROPERTY_USAGE_STORAGE:
+				copy.set(property.name, duplicate_value(resource.get(property.name), copies))
+	return copies[resource]
 
 
 ## Returns the default (zero/empty) value for a given built-in Variant type.

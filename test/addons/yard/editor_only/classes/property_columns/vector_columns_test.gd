@@ -148,12 +148,13 @@ func test_only_vector_like_types_have_an_editor() -> void:
 
 #region Editor
 
-func test_vector_editor_rounds_components_to_the_hint_step() -> void:
+func test_vector_editor_rounds_the_edited_components_to_the_hint_step() -> void:
 	var column := _vector_column(TYPE_VECTOR3, PROPERTY_HINT_RANGE, "-100,100,0.01")
 	var editor := _edit(column, Vector3(4.2, 3, 12.3456))
 	assert_array(_field_texts(editor)).is_equal(["4.2", "3.0", "12.35"])
 	_field(editor, 0).text = "1.006"
-	assert_that(column.read_editor_value(editor)).is_equal(Vector3(1.01, 3, 12.35))
+	# The others keep the decimals that their text hides.
+	assert_that(column.read_editor_value(editor)).is_equal(Vector3(1.01, 3, 12.3456))
 
 
 func test_int_vector_editor_rounds_decimal_input_like_the_inspector() -> void:
