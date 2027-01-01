@@ -290,9 +290,10 @@ func test_dragging_a_range_previews_the_value_then_commits_it_on_release(
 	)
 	_show(column, 10)
 	var edits: Array = []
-	_table.cell_edited.connect(
-		func(_row: StringName, _column: StringName, old_value: Variant, new_value: Variant) -> void:
-			edits.append([old_value, new_value])
+	_table.cells_edited.connect(
+		func(changes: Array[Dictionary], _refused: Array[Dictionary]) -> void:
+			for edit in changes:
+				edits.append([edit.old_value, edit.new_value])
 	)
 	var rect := _table.get_cell_rect(&"row", &"column")
 	var start := rect.position + Vector2(rect.size.x * 0.25, rect.size.y / 2.0)

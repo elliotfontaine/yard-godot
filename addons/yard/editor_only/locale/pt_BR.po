@@ -50,6 +50,10 @@ msgid "Resource saved to %s"
 msgstr "Recurso salvo em %s"
 
 #: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Cells set: %d, refused: %d"
+msgstr "Células alteradas: %d, recusadas: %d"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 msgid "Show Sub-resources"
 msgstr "Exibir sub-recursos"
 
@@ -62,6 +66,16 @@ msgstr "Copiar ID textual"
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy UID"
 msgstr "Copiar UID"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+#: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Edit Cell"
+msgstr "Editar célula"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Edit Cells (%s)"
+msgstr "Editar células (%s)"
 
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn

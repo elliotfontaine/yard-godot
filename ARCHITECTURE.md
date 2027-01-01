@@ -125,7 +125,8 @@ the property. More specific columns come first in the list. Without a match, a p
 
 Derived data (parsed hint strings, enum maps) is memoized with `PropertyColumn.get_cached()`,
 until the table updates the caches of its columns. A column only produces a value: it calls
-`commit_edit()`, `DataTable` emits `cell_edited`, and `RegistryTableView` writes it.
+`commit_edit()`, `DataTable` gives it to the selected cells and emits `cells_edited`, and
+`RegistryTableView` writes them as one undo action.
 
 `DataTable` itself knows nothing about YARD, but property columns may.
 `RegistryEntryColumn` reads the target registry through the runtime

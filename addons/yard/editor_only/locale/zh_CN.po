@@ -50,6 +50,10 @@ msgid "Resource saved to %s"
 msgstr "资源已保存至 %s"
 
 #: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Cells set: %d, refused: %d"
+msgstr "已修改单元格：%d，已拒绝：%d"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 msgid "Show Sub-resources"
 msgstr "显示子资源"
 
@@ -62,6 +66,16 @@ msgstr "复制字符串 ID"
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy UID"
 msgstr "复制 UID"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+#: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Edit Cell"
+msgstr "编辑单元格"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Edit Cells (%s)"
+msgstr "编辑单元格 (%s)"
 
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn

@@ -50,6 +50,10 @@ msgid "Resource saved to %s"
 msgstr "Kaynak %s konumuna kaydedildi"
 
 #: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Cells set: %d, refused: %d"
+msgstr "Değiştirilen hücre: %d, reddedilen: %d"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 msgid "Show Sub-resources"
 msgstr "Alt kaynakları göster"
 
@@ -62,6 +66,16 @@ msgstr "Metin ID'sini kopyala"
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
 msgid "Copy UID"
 msgstr "UID'yi kopyala"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+#: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Edit Cell"
+msgstr "Hücreyi düzenle"
+
+#: addons/yard/editor_only/ui_scenes/registry_table_view.gd
+msgid "Edit Cells (%s)"
+msgstr "Hücreleri düzenle (%s)"
 
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn

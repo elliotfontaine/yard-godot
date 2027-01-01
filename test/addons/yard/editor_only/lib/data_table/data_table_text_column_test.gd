@@ -29,9 +29,10 @@ func before_test() -> void:
 	_table.columns = columns
 	_table.set_rows({ &"sword": { &"name": "Sword" }, &"price": { &"name": 5 } })
 	_edits = []
-	_table.cell_edited.connect(
-		func(row: StringName, _id: StringName, old_value: Variant, new_value: Variant) -> void:
-			_edits.append([row, old_value, new_value])
+	_table.cells_edited.connect(
+		func(edits: Array[Dictionary], _refused: Array[Dictionary]) -> void:
+			for edit in edits:
+				_edits.append([edit.row, edit.old_value, edit.new_value])
 	)
 
 

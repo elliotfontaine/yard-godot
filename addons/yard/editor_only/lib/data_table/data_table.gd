@@ -25,6 +25,10 @@ extends Control
 ## Rows and columns are always referred to by ID, so sorting and filtering never invalidate a
 ## reference. An empty ID ([code]&""[/code]) means "none".
 ## [br][br]
+## [b]Editing:[/b] The user edits the [i]selected cells[/i] together: those of the selected rows, in
+## the column of the active cell. If the row of the active cell isn't selected, only the active cell
+## is edited. See [signal cells_edited].
+## [br][br]
 ## [b]Theme:[/b] Each theme item below is taken from the theme overrides of the table, or else from
 ## the [code]DataTable[/code] type of its [Theme], or else from the default value in parentheses
 ## (hardcoded or coming from [Tree]). So without overrides, the table follows the theme of the UI
@@ -67,6 +71,7 @@ extends Control
 ## - [code]row_alternate[/code] ([code]row[/code]): background of every other row.[br]
 ## - [code]row_selected[/code] ([theme_item Tree.selected]): drawn over the background of the selected rows, while the table doesn't have focus.[br]
 ## - [code]row_selected_focus[/code] ([theme_item Tree.selected_focus]): drawn over the background of the selected rows, while the table has focus.[br]
+## - [code]selected_cell[/code] ([theme_item Tree.selected]): drawn over the background of the selected cells, except the active one.[br]
 ## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn over the active cell, while the table has focus.[br]
 ## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn over the active cell, while the table doesn't have focus.[br]
 ## - [code]missing_cell[/code] (none): background of the cells for which the row has no value.
@@ -88,9 +93,20 @@ signal cell_clicked(
 ## Emitted when the user double-clicks a cell, or presses [code]ui_accept[/code] while it is active,
 ## without starting an edit: the cell can't be edited, or its column has no editor.
 signal cell_activated(row: StringName, column: StringName)
-## Emitted when the user changes the value of a cell, once the edit has ended, so that a handler can
-## replace the rows and the columns. Not emitted by [method set_cell_value].
-signal cell_edited(row: StringName, column: StringName, old_value: Variant, new_value: Variant)
+## Emitted once for all the cells that the user changes together, by editing or resetting them. The
+## edit has then ended, so that a handler can replace the rows and the columns. Not emitted by
+## [method set_cell_value].
+## [br][br]
+## [param edits] has a [Dictionary] for each cell whose value changes:[br]
+## - [code]row[/code] and [code]column[/code]: IDs of the cell.[br]
+## - [code]old_value[/code]: its previous value.[br]
+## - [code]new_value[/code]: its new value, which the table already shows. Missing if the cell goes
+## back to its default value: the table doesn't know it, and shows the previous one until
+## [method set_cell_value] is called.
+## [br][br]
+## [param refused] has one for each cell that can't be edited, with the same keys. See
+## [method DataTableColumn.is_cell_editable].
+signal cells_edited(edits: Array[Dictionary], refused: Array[Dictionary])
 ## Emitted when a column header is clicked with any mouse button. [param at_position] is local to
 ## the table.
 signal header_clicked(column: StringName, at_position: Vector2, mouse_button_index: int)
@@ -146,6 +162,7 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 	&"row_alternate": &"",
 	&"row_selected": &"selected",
 	&"row_selected_focus": &"selected_focus",
+	&"selected_cell": &"selected",
 	&"active_cell": &"cursor",
 	&"active_cell_unfocused": &"cursor_unfocused",
 	&"missing_cell": &"",
@@ -398,6 +415,7 @@ var _row_style: StyleBox
 var _row_alternate_style: StyleBox
 var _row_selected_style: StyleBox
 var _row_selected_focus_style: StyleBox
+var _selected_cell_style: StyleBox
 var _active_cell_style: StyleBox
 var _active_cell_unfocused_style: StyleBox
 var _missing_cell_style: StyleBox
@@ -604,7 +622,7 @@ func get_column_width(column: StringName) -> float:
 ## the selection and the scroll position are kept as long as their rows are still displayed.
 ## [br][br]
 ## [b]Note:[/b] The table works on a shallow copy of each row, so editing a cell doesn't change
-## [param rows]. Use [signal cell_edited] to update your data. Values such as [Array],
+## [param rows]. Use [signal cells_edited] to update your data. Values such as [Array],
 ## [Dictionary] and [Resource] are still shared with [param rows].
 func set_rows(rows: Dictionary) -> void:
 	_rows.clear()
@@ -710,7 +728,7 @@ func get_cell_value(row: StringName, column: StringName) -> Variant:
 	return _rows[row][column]
 
 
-## Sets the value of a cell. Does not emit [signal cell_edited].
+## Sets the value of a cell. Does not emit [signal cells_edited].
 func set_cell_value(row: StringName, column: StringName, value: Variant) -> void:
 	if not _rows.has(row):
 		return
@@ -720,9 +738,10 @@ func set_cell_value(row: StringName, column: StringName, value: Variant) -> void
 	queue_redraw()
 
 
-## Starts editing a cell, as if the user double-clicked it, but without emitting
-## [signal cell_activated]. Returns [code]false[/code] if the cell can't be edited or its column has
-## no editor. See [method DataTableColumn.is_cell_editable].
+## Starts editing the selected cells from the active one, or only the given cell if it isn't active
+## yet: it then becomes active, and its row the only selected one. Returns [code]false[/code] if the
+## cell can't be edited or its column has no editor, without emitting [signal cell_activated]. See
+## [method DataTableColumn.is_cell_editable].
 func edit_cell(row: StringName, column: StringName) -> bool:
 	if (row != _active_row or column != _active_column) and _order.has(row) and get_column(column):
 		set_active_cell(row, column)
@@ -741,6 +760,19 @@ func is_editing() -> bool:
 func cancel_edit() -> void:
 	_end_edit()
 	_emit_state_signals()
+
+
+## Puts the selected cells back to their default value, as the user does with
+## [code]ui_text_delete[/code] or [code]ui_text_backspace[/code]. The table doesn't know this value:
+## it only emits [signal cells_edited].
+func reset_cells() -> void:
+	_end_edit()
+	if _active_row == &"" or _active_column == &"":
+		return
+	var edits: Array[Dictionary] = []
+	for row in _get_rows_edited_with(_active_row):
+		edits.append({ &"row": row, &"column": _active_column })
+	_edit_cells(edits)
 
 
 ## Moves the active cell, selects its row and scrolls to it. The active cell is the one that
@@ -1016,6 +1048,7 @@ func _update_theme_cache() -> void:
 		_row_alternate_style = _row_style
 	_row_selected_style = _get_style_item(&"row_selected")
 	_row_selected_focus_style = _get_style_item(&"row_selected_focus")
+	_selected_cell_style = _get_style_item(&"selected_cell")
 	_active_cell_style = _get_style_item(&"active_cell")
 	_active_cell_unfocused_style = _get_style_item(&"active_cell_unfocused")
 	_missing_cell_style = _get_style_item(&"missing_cell")
@@ -1433,14 +1466,37 @@ func _preview_edit(column: DataTableColumn, value: Variant) -> void:
 func _commit_edit(column: DataTableColumn, value: Variant) -> void:
 	if not _is_edited_column(column):
 		return
-	var row := _edited_row
-	var col := _edited_column
-	var old_value: Variant = get_cell_value(row, col)
+	var edits: Array[Dictionary] = []
+	for row in _get_rows_edited_with(_edited_row):
+		edits.append({ &"row": row, &"column": _edited_column, &"new_value": value })
 	_end_edit()
-	if typeof(old_value) == typeof(value) and old_value == value:
-		return
-	set_cell_value(row, col, value)
-	cell_edited.emit(row, col, old_value, value)
+	_edit_cells(edits)
+
+
+func _get_rows_edited_with(row: StringName) -> Array[StringName]:
+	if _selected_rows.has(row):
+		return get_selected_rows()
+	return [row]
+
+
+# Edits the cells that can be, and emits cells_edited. The edits have its keys, except old_value.
+func _edit_cells(edits: Array[Dictionary]) -> void:
+	var changes: Array[Dictionary] = []
+	var refused: Array[Dictionary] = []
+	for edit in edits:
+		var row: StringName = edit.row
+		var column: StringName = edit.column
+		var old_value: Variant = get_cell_value(row, column)
+		edit[&"old_value"] = old_value
+		if not has_cell(row, column) or not get_column(column).is_cell_editable(row):
+			refused.append(edit)
+		elif not edit.has(&"new_value"):
+			changes.append(edit)
+		elif typeof(old_value) != typeof(edit.new_value) or old_value != edit.new_value:
+			set_cell_value(row, column, edit.new_value)
+			changes.append(edit)
+	if not changes.is_empty() or not refused.is_empty():
+		cells_edited.emit(changes, refused)
 
 
 # Called by DataTableColumn.cancel_edit().
@@ -1502,11 +1558,16 @@ func _draw_column_cells(col_idx: int) -> void:
 		var row := _order[row_idx]
 		var cell_rect := Rect2(column_x, _get_row_y(row_idx), _column_widths[col_idx], _row_height)
 		var profiling_start := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
+		var is_active := row == _active_row and column.id == _active_column
+		if _selected_cell_style and not is_active and _is_cell_selected(row, column.id):
+			# The grid lines stay visible.
+			var selected_rect := cell_rect.grow_individual(0.0, 0.0, -1.0, -1.0)
+			canvas.draw_style_box(_selected_cell_style, selected_rect)
 		_dispatch_cell_draw(canvas, cell_rect, row, column)
 		if _DEBUG_show_cell_draw_profiling:
 			var ms: float = (Time.get_ticks_msec() - profiling_start) / 1000.0
 			canvas.draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
-		if row == _active_row and column.id == _active_column:
+		if is_active:
 			var active_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
 			if active_style:
 				canvas.draw_style_box(active_style, cell_rect)
@@ -2144,6 +2205,7 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 
 	var clicked_row := _order[clicked_idx]
 	var clicked_col := _columns[clicked_col_idx].id
+	var previous_row := _active_row
 	_active_row = clicked_row
 	_active_column = clicked_col
 	_ensure_row_visible(clicked_row)
@@ -2155,6 +2217,10 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 		_select_range(_anchor_row, clicked_row)
 	elif is_multi_select and (event.is_ctrl_pressed() or event.is_meta_pressed()):
 		_toggle_row_selection(clicked_row)
+		if not _selected_rows.has(clicked_row) and not _selected_rows.is_empty():
+			# The active cell stays in the selection, or goes back to the last row added to it.
+			var is_still_selected := _selected_rows.has(previous_row)
+			_active_row = previous_row if is_still_selected else _selected_rows.keys().back()
 	elif is_select_modifier:
 		_select_only(clicked_row)
 	else:
@@ -2270,6 +2336,15 @@ func _handle_key_input(event: InputEventKey) -> void:
 			return
 		if not edit_cell(_active_row, _active_column):
 			cell_activated.emit(_active_row, _active_column)
+
+	# RESET THE SELECTED CELLS
+	elif (
+		event.is_action_pressed(&"ui_text_delete", false, true)
+		or event.is_action_pressed(&"ui_text_backspace", false, true)
+	):
+		if not is_any_cell_active:
+			return
+		reset_cells()
 
 	# SELECT ALL ROWS
 	elif event.is_action_pressed(&"ui_text_select_all"):
@@ -2406,6 +2481,10 @@ func _select_range(from_row: StringName, to_row: StringName) -> void:
 	for i in range(maxi(mini(from_idx, to_idx), 0), maxi(from_idx, to_idx) + 1):
 		selection[_order[i]] = true
 	_replace_selection(selection)
+
+
+func _is_cell_selected(row: StringName, column: StringName) -> bool:
+	return column == _active_column and _selected_rows.has(row) and _selected_rows.has(_active_row)
 
 
 func _toggle_row_selection(row: StringName) -> void:

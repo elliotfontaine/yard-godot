@@ -23,6 +23,7 @@ enum EditMenuAction {
 	SELECT_ALL = 9,
 	INVERT_SELECTION = 10,
 	UNSELECT = 11,
+	EDIT_CELLS = 12,
 	SUBRESOURCES_TABLE = ColumnMenuAction.SUBRESOURCES_TABLE,
 }
 enum ColumnMenuAction {
@@ -131,7 +132,7 @@ func _ready() -> void:
 	data_table.cell_clicked.connect(_on_cell_clicked)
 	data_table.cell_activated.connect(_on_cell_activated)
 	data_table.header_clicked.connect(_on_header_clicked)
-	data_table.cell_edited.connect(_on_cell_edited)
+	data_table.cells_edited.connect(_on_cells_edited)
 	data_table.column_resized.connect(_on_column_resized)
 	footer.add_entry_requested.connect(_on_footer_add_entry_requested)
 
@@ -321,16 +322,16 @@ func do_edit_menu_action(action_id: int) -> void:
 			_duplicate_selected_entries()
 		EditMenuAction.SUBRESOURCES_TABLE:
 			_enter_subresource_view(active_column)
+		EditMenuAction.EDIT_CELLS:
+			# Once this menu is closed: closing it would also close the one that edits an enum.
+			data_table.edit_cell.call_deferred(active_row, active_column)
 		EditMenuAction.CUT_CELL_VALUE:
-			var value: Variant = data_table.get_cell_value(active_row, active_column)
-			clipboard = value
-			_on_cell_edited(active_row, active_column, value, null)
+			clipboard = data_table.get_cell_value(active_row, active_column)
+			_edit_active_cell({ })
 		EditMenuAction.COPY_CELL_VALUE:
-			var value: Variant = data_table.get_cell_value(active_row, active_column)
-			clipboard = value
+			clipboard = data_table.get_cell_value(active_row, active_column)
 		EditMenuAction.PASTE_TO_CELL:
-			var value: Variant = data_table.get_cell_value(active_row, active_column)
-			_on_cell_edited(active_row, active_column, value, clipboard)
+			_edit_active_cell({ &"new_value": clipboard })
 		EditMenuAction.SELECT_ALL:
 			_select_all()
 		EditMenuAction.INVERT_SELECTION:
@@ -404,9 +405,10 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	var has_selected_cell := row != &"" and col != &""
 	var has_selected_row := row != &""
 	var in_subresource := is_in_subresource_view()
-	var cant_be_cut := col in [UID_COLUMN, STRINGID_COLUMN]
+	var edited_count := _get_edited_cell_count()
+	var is_id_column := col in [UID_COLUMN, STRINGID_COLUMN]
 	var is_cell_invalid: bool = not data_table.has_cell(row, col)
-	var column := data_table.get_column(col)
+	var column := data_table.get_column(col) as PropertyColumn
 	var is_read_only := column != null and column.read_only
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.DELETE_ENTRIES),
@@ -429,8 +431,15 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 		!has_selected_row or in_subresource,
 	)
 	edit_menu.set_item_disabled(
+		edit_menu.get_item_index(EditMenuAction.EDIT_CELLS),
+		(
+			!has_selected_cell or is_cell_invalid or is_read_only or not column.has_editor()
+			or (is_id_column and (edited_count > 1 or in_subresource))
+		),
+	)
+	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.CUT_CELL_VALUE),
-		!has_selected_cell or cant_be_cut or is_cell_invalid or is_read_only,
+		!has_selected_cell or is_id_column or is_cell_invalid or is_read_only,
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.COPY_CELL_VALUE),
@@ -448,6 +457,10 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	]:
 		edit_menu.set_item_disabled(edit_menu.get_item_index(select_action), false)
 
+	edit_menu.set_item_text(
+		edit_menu.get_item_index(EditMenuAction.EDIT_CELLS),
+		tr("Edit Cells (%s)") % edited_count if edited_count > 1 else tr("Edit Cell"),
+	)
 	var selected_count := data_table.get_selected_rows().size()
 	if selected_count > 1:
 		edit_menu.set_item_text(
@@ -532,6 +545,10 @@ func _apply_editor_theme_to_table() -> void:
 	data_table.add_theme_stylebox_override(&"row_alternate", _new_flat_style(alternate_row_color))
 	data_table.add_theme_stylebox_override(&"row_selected", row_selected_style)
 	data_table.add_theme_stylebox_override(&"row_selected_focus", row_selected_style)
+	data_table.add_theme_stylebox_override(
+		&"selected_cell",
+		_new_flat_style(Color(accent_color, 0.25)),
+	)
 	data_table.add_theme_stylebox_override(&"active_cell", active_cell_style)
 	data_table.add_theme_stylebox_override(&"active_cell_unfocused", active_cell_style)
 	data_table.add_theme_stylebox_override(
@@ -863,29 +880,42 @@ func _get_rows_of(res: Resource) -> Array[StringName]:
 	return rows
 
 
-# Unlike reload_view(), doesn't load the other entries. The rows stay in place until the table
-# sorts or filters again.
-func _update_rows_of(res: Resource) -> void:
-	for row_id: StringName in _get_rows_of(res):
-		data_table.set_row(row_id, _get_row(row_id))
-
-
-func _update_after_edit(res: Resource, property: StringName) -> void:
+# Each change has the resource and the property that were edited. Unlike reload_view(), doesn't load
+# the other entries. The rows stay in place until the table sorts or filters again.
+func _update_after_edits(changes: Array[Dictionary]) -> void:
 	if not current_registry:
 		return
-	_look_again_into(property)
-	if property in get_subresource_path():
-		# The level shown may have more rows, or fewer.
-		_rebuild_view()
-		return
+	var resources: Dictionary[Resource, bool] = { }
+	var properties: Dictionary[StringName, bool] = { }
+	var may_hold_subresources := false
+	for change in changes:
+		var res: Resource = change.resource
+		resources[res] = true
+		properties[change.property] = true
+		var value: Variant = res.get(change.property)
+		if value == null or value is Resource or value is Array:
+			may_hold_subresources = true
 
-	_update_rows_of(res)
-	var value: Variant = res.get(property)
-	if value != null and value is not Resource and value is not Array:
+	for property: StringName in properties:
+		_look_again_into(property)
+	for property: StringName in get_subresource_path():
+		if properties.has(property):
+			# The level shown may have more rows, or fewer.
+			_rebuild_view()
+			return
+
+	var shown_resources: Array[Resource] = []
+	for res: Resource in resources:
+		var rows := _get_rows_of(res)
+		for row_id: StringName in rows:
+			data_table.set_row(row_id, _get_row(row_id))
+		if not rows.is_empty():
+			shown_resources.append(res)
+	if not may_hold_subresources:
 		return
 	if not _loaded_entries.is_empty():
 		_update_subresource_tree(_loaded_entries)
-	elif not _get_rows_of(res).is_empty() and not _list_subresources([res], [], { }).is_empty():
+	elif not _list_subresources(shown_resources, [], { }).is_empty():
 		# The first sub-resource to list.
 		_update_subresource_tree(current_registry.load_all_blocking())
 
@@ -1181,68 +1211,117 @@ func _add_breadcrumb_crumb(label: String, depth: int, is_current: bool) -> void:
 		subresource_bar_breadcrumb.add_child(crumb)
 
 
-## Sets a property of the resource shown in [param row_id], as an undo-able action.
-## Returns [code]true[/code] if the action was committed: it has then updated the rows itself.
-func _apply_property_edit(
-	row_id: StringName,
-	property: StringName,
-	old_value: Variant,
-	new_value: Variant,
-) -> bool:
-	var res: Resource
-	var display_id: String
-	var file_resource: Resource
+# The resource shown in a row, and the file_resource that saves it, as in _subresource_rows.
+func _get_row_source(row_id: StringName) -> Dictionary:
 	if is_in_subresource_view():
-		var row_data: Dictionary = _subresource_rows.get(row_id, { })
-		res = row_data.get(&"resource")
-		display_id = row_data.get(&"display_id", "")
-		file_resource = row_data.get(&"file_resource")
-	else:
-		var uid := current_registry.get_uid(row_id)
-		if RegistryIO.is_uid_valid(uid):
-			res = load(uid)
-		display_id = row_id
+		return _subresource_rows[row_id]
+	var uid := current_registry.get_uid(row_id)
+	var entry: Resource = load(uid) if RegistryIO.is_uid_valid(uid) else null
+	return { &"resource": entry, &"file_resource": entry }
 
-	if not res:
-		return false
-	if not property in res:
-		YardLogger.error("Property %s not in resource" % property)
-		return false
 
-	if new_value == null:
-		if res.get_script():
-			new_value = res.get_script().get_property_default_value(property)
-		else:
-			new_value = ClassDB.class_get_property_default_value(
-				ClassUtils.get_type_name(res),
-				property,
-			)
+## Sets the properties edited in the table (see [signal DataTable.cells_edited]), as one undo-able
+## action that also updates the rows. Returns the edits that their resource refuses.
+func _apply_property_edits(edits: Array[Dictionary]) -> Array[Dictionary]:
+	var refused: Array[Dictionary] = []
+	# Several rows may show the same resource: the last one wins.
+	var changes: Dictionary[Array, Dictionary] = { }
+	var action_name := ""
+	for edit in edits:
+		var property: StringName = edit.column
+		var source := _get_row_source(edit.row)
+		var res: Resource = source.resource
+		# The column only knows one type, but each resource may declare its own.
+		var types := ClassUtils.get_property_declared_types(res, property)
+		var new_value: Variant = edit.get(&"new_value")
+		if res and not edit.has(&"new_value"):
+			new_value = ClassUtils.get_default_value(res, property)
+		new_value = ClassUtils.convert_implicitly(new_value, types)
+		var old_value: Variant = res.get(property) if res else null
+		var is_refused := not ClassUtils.is_assignable(new_value, types)
+		if is_refused:
+			refused.append(edit)
+		if is_refused or (typeof(old_value) == typeof(new_value) and old_value == new_value):
+			# The table already shows the new value: put the previous one back.
+			data_table.set_cell_value(edit.row, property, edit.old_value)
+			continue
+		action_name = "Set %s" % _get_cell_name(edit)
+		changes[[res, property]] = {
+			&"resource": res,
+			&"file_resource": source.file_resource,
+			&"property": property,
+			&"old_value": old_value,
+			&"new_value": ClassUtils.duplicate_value(new_value),
+		}
+	if changes.is_empty():
+		return refused
 
-	var prop_types := ClassUtils.get_property_declared_types(res, property)
-	new_value = ClassUtils.convert_implicitly(new_value, prop_types)
-
-	var new_value_type_name := ClassUtils.get_type_name(new_value)
-	if not ClassUtils.is_assignable(new_value, prop_types):
-		YardLogger.error(
-			"Invalid type. Couldn't set %s (%s) to %s (%s)"
-			% [property, ", ".join(prop_types), var_to_str(new_value), new_value_type_name],
-		)
-		return false
-
+	if changes.size() > 1:
+		action_name = "Set %d cells" % changes.size()
+	var file_resources: Dictionary[Resource, bool] = { }
 	var undo_redo := EditorInterface.get_editor_undo_redo()
-	undo_redo.create_action("Set %s—>%s" % [display_id, property])
-	undo_redo.add_do_property(res, property, new_value)
-	undo_redo.add_undo_property(res, property, old_value)
-	if file_resource and file_resource != res:
+	undo_redo.create_action(action_name, UndoRedo.MERGE_DISABLE, current_registry)
+	for change: Dictionary in changes.values():
+		# A sub-resource that was never saved would use the history of the open scene, and an action
+		# only has one.
+		undo_redo.force_fixed_history()
+		undo_redo.add_do_property(change.resource, change.property, change.new_value)
+		undo_redo.force_fixed_history()
+		undo_redo.add_undo_property(change.resource, change.property, change.old_value)
+		if change.file_resource != change.resource:
+			file_resources[change.file_resource] = true
+	for file_resource: Resource in file_resources:
 		# A built-in resource is only saved with its file, and the editor only saves edited files.
 		# Calling file_resource in the action marks it as edited, and keeps it loaded.
 		undo_redo.add_do_method(file_resource, &"emit_changed")
 		undo_redo.add_undo_method(file_resource, &"emit_changed")
 	# The table shows a copy of the values (DataTable._rows): update it on redo as well as undo.
-	undo_redo.add_do_method(self, &"_update_after_edit", res, property)
-	undo_redo.add_undo_method(self, &"_update_after_edit", res, property)
+	undo_redo.add_do_method(self, &"_update_after_edits", changes.values())
+	undo_redo.add_undo_method(self, &"_update_after_edits", changes.values())
 	undo_redo.commit_action()
-	return true
+	return refused
+
+
+# An edit changes the active cell, and those of the other selected rows along with it.
+func _get_edited_cell_count() -> int:
+	if data_table.is_row_selected(data_table.get_active_row()):
+		return data_table.get_selected_rows().size()
+	return 1
+
+
+# Cut and paste only edit the active cell, even with several rows selected.
+func _edit_active_cell(edit: Dictionary) -> void:
+	edit[&"row"] = data_table.get_active_row()
+	edit[&"column"] = data_table.get_active_column()
+	edit[&"old_value"] = data_table.get_cell_value(edit.row, edit.column)
+	_on_cells_edited([edit], [])
+
+
+func _edit_id(row_id: StringName, column: StringName, new_value: String) -> void:
+	if is_in_subresource_view():
+		YardLogger.warn(
+			"String ID is read-only in sub-resource view. Go back to the main view to rename entries."
+		)
+	elif column == STRINGID_COLUMN and new_value:
+		RegistryIO.rename_entry(current_registry, row_id, new_value)
+	elif column == UID_COLUMN and new_value:
+		var uid := current_registry.get_uid(row_id)
+		RegistryIO.change_entry_uid(current_registry, uid, new_value)
+	reload_view()
+
+
+func _report_refused(refused: Array[Dictionary], set_count: int) -> void:
+	YardLogger.warn(
+		"Cells that can't hold the new value: %s" % ", ".join(refused.map(_get_cell_name)),
+	)
+	EditorInterface.get_editor_toaster().push_toast(
+		tr("Cells set: %d, refused: %d") % [set_count, refused.size()],
+		EditorToaster.SEVERITY_WARNING,
+	)
+
+
+func _get_cell_name(edit: Dictionary) -> String:
+	return "%s—>%s" % [data_table.get_cell_value(edit.row, STRINGID_COLUMN), edit.column]
 
 
 func _ask_confirm_delete_entries() -> void:
@@ -1408,15 +1487,16 @@ func _inspect_cell(row_id: StringName, col: StringName) -> void:
 
 
 func _on_cell_clicked(
-	row_id: StringName,
-	col: StringName,
+	_row_id: StringName,
+	_col: StringName,
 	_at_position: Vector2,
 	mouse_button_index: int,
 ) -> void:
 	match mouse_button_index:
 		MOUSE_BUTTON_LEFT:
-			# Inspects the entry again, even when the click doesn't move the active cell.
-			_inspect_cell(row_id, col)
+			# Inspects the entry again, even when the click doesn't move the active cell. Removing a
+			# row from the selection leaves it in another row.
+			_inspect_cell(data_table.get_active_row(), data_table.get_active_column())
 		MOUSE_BUTTON_RIGHT:
 			edit_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
 
@@ -1437,35 +1517,22 @@ func _on_header_clicked(column: StringName, _at_position: Vector2, mouse_button_
 		column_context_menu.popup(Rect2(DisplayServer.mouse_get_position(), Vector2.ZERO))
 
 
-func _on_cell_edited(
-	row_id: StringName,
-	column: StringName,
-	old_value: Variant,
-	new_value: Variant,
-) -> void:
-	if is_in_subresource_view():
-		if column == STRINGID_COLUMN:
-			YardLogger.warn(
-				"String ID is read-only in sub-resource view. Go back to the main view to rename entries."
-			)
-			reload_view()
-		elif not _apply_property_edit(row_id, column, old_value, new_value):
-			# The table already shows new_value: put the previous one back.
-			data_table.set_cell_value(row_id, column, old_value)
-		return
-
-	if column not in [UID_COLUMN, STRINGID_COLUMN]:
-		if not _apply_property_edit(row_id, column, old_value, new_value):
-			# The table already shows new_value: put the previous one back.
-			data_table.set_cell_value(row_id, column, old_value)
-		return
-
-	if column == STRINGID_COLUMN and new_value:
-		RegistryIO.rename_entry(current_registry, row_id, new_value)
-	elif column == UID_COLUMN and new_value:
-		var uid := current_registry.get_uid(row_id)
-		RegistryIO.change_entry_uid(current_registry, uid, new_value)
-	reload_view()
+func _on_cells_edited(edits: Array[Dictionary], refused: Array[Dictionary]) -> void:
+	var is_one_cell := _get_edited_cell_count() == 1
+	var all_refused := refused.duplicate()
+	var property_edits: Array[Dictionary] = []
+	for edit in edits:
+		if edit.column not in [UID_COLUMN, STRINGID_COLUMN]:
+			property_edits.append(edit)
+		elif is_one_cell and edit.has(&"new_value"):
+			_edit_id(edit.row, edit.column, edit.new_value)
+		else:
+			# Changing an ID saves the registry at once, and can't be undone.
+			data_table.set_cell_value(edit.row, edit.column, edit.old_value)
+			all_refused.append(edit)
+	all_refused.append_array(_apply_property_edits(property_edits))
+	if not all_refused.is_empty():
+		_report_refused(all_refused, edits.size() + refused.size() - all_refused.size())
 
 
 func _on_column_resized(column: StringName, new_width: float) -> void:
@@ -1488,7 +1555,7 @@ func _on_inspector_property_edited(property: StringName) -> void:
 		# The properties of the resource, and so the columns, may have changed.
 		reload_view()
 	else:
-		_update_after_edit(res, property)
+		_update_after_edits([{ &"resource": res, &"property": property }])
 
 
 func _on_project_settings_changed() -> void:
