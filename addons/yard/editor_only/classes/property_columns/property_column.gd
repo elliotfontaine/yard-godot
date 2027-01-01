@@ -188,6 +188,28 @@ static func _is_editor_in_use(editor: Node) -> bool:
 	return is_instance_valid(editor) and not editor.is_queued_for_deletion()
 
 
+# Godot misses the mouse release when a dialog closes on the press, as its window no longer exists.
+# The editor then refuses to undo, as if the button were still held.
+# See https://github.com/godotengine/godot/issues/115341.
+static func _send_missed_mouse_release() -> void:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	while DisplayServer.mouse_get_button_state() & MOUSE_BUTTON_MASK_LEFT:
+		await tree.process_frame
+	await tree.process_frame # The actual release, if there is one, comes first.
+	if (
+		not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+		or DisplayServer.mouse_get_button_state() & MOUSE_BUTTON_MASK_LEFT
+	):
+		return
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = tree.root.get_mouse_position()
+	release.global_position = release.position
+	Input.parse_input_event(release)
+
+
 func _commit_editor_text(text: String) -> void:
 	var value: Variant = _parse_text(text)
 	if value == null:

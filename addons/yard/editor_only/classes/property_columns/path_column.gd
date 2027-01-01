@@ -95,6 +95,7 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 		dialog.current_path = current_path
 
 	var on_path_selected := func(path: String) -> void:
+		_send_missed_mouse_release()
 		if _is_editor_in_use(dialog):
 			commit_edit(get_cell_path(path))
 	dialog.dir_selected.connect(on_path_selected)

@@ -55,3 +55,16 @@ func test_has_editor_unless_the_cells_are_only_clicked_or_dragged() -> void:
 	assert_bool(_column(TYPE_BOOL).has_editor()).is_false()
 	# Matrices have no text editor to fall back on: the inspector edits them.
 	assert_bool(_column(TYPE_TRANSFORM3D).has_editor()).is_false()
+
+
+func test_send_the_mouse_release_missed_when_a_dialog_closes() -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	Input.parse_input_event(press)
+	Input.flush_buffered_events()
+	assert_bool(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)).is_true()
+
+	await PropertyColumn._send_missed_mouse_release()
+	Input.flush_buffered_events()
+	assert_bool(Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)).is_false()

@@ -96,6 +96,7 @@ func _open_editor(editor: Node, _rect: Rect2) -> void:
 	# also calls back when the dialog is closed, with an empty path.
 	EditorInterface.popup_quick_open(
 		func(path: String) -> void:
+			_send_missed_mouse_release()
 			if not _is_editor_in_use(editor):
 				return # The edit already ended some other way.
 			if path.is_empty():
