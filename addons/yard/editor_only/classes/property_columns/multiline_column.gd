@@ -41,6 +41,15 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 				text_edit.accept_event()
 				if not event.is_echo(): # The Enter that opened the editor may still be held down.
 					_commit_text(text_edit)
+				return
+			# Before Godot 4.7, a TextEdit ignores Shift+Enter.
+			var key_event := event as InputEventKey
+			if (
+				key_event and key_event.is_action_pressed(&"ui_text_submit", true)
+				and key_event.get_modifiers_mask() == KEY_MASK_SHIFT
+			):
+				text_edit.accept_event()
+				text_edit.insert_text_at_caret("\n")
 	)
 	_setup_cancel_on_escape(text_edit)
 	return text_edit
