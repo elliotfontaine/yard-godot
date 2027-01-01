@@ -138,6 +138,29 @@ func test_cell_paths_are_uids_for_files_only() -> void:
 	assert_str(file_path_column.get_cell_path(potion_path)).is_equal(potion_path)
 
 
+func test_path_tooltip_shows_the_path_and_the_type() -> void:
+	var column := _path_column(PROPERTY_HINT_FILE)
+	var potion: Resource = load(Fixtures.POTION_UID)
+	assert_str(column._get_tooltip(&"row", String(Fixtures.POTION_UID))).is_equal(
+		"%s\nType: YardTestItem" % potion.resource_path,
+	)
+	assert_str(column._get_tooltip(&"row", PathColumn.INVALID_UID)).is_equal(
+		'"%s"' % PathColumn.INVALID_UID,
+	)
+
+
+@warning_ignore("unused_parameter")
+func test_path_tooltip_does_not_load_the_file(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var path := "res://test/fixtures/registries/dungeons.tres"
+	var was_cached := ResourceLoader.has_cached(path)
+	var tooltip := _path_column(PROPERTY_HINT_FILE)._get_tooltip(&"row", path)
+	assert_str(tooltip).starts_with(path + "\n")
+	assert_bool(ResourceLoader.has_cached(path)).is_equal(was_cached)
+
+
 @warning_ignore("unused_parameter")
 func test_closing_the_file_dialog_cancels_the_edit(
 	do_skip := not Engine.is_editor_hint(),

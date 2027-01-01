@@ -39,6 +39,18 @@ func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varia
 	draw_thumbnail_and_text(rect, texture, text, color, font)
 
 
+func _get_tooltip(row: StringName, value: Variant) -> String:
+	var path := resolve_path(str(value))
+	if path.is_empty():
+		return super(row, value)
+
+	var lines: Array[String] = [path]
+	var type_name := _get_file_type(path)
+	if type_name:
+		lines.append(editor_tr("Type: %s") % type_name)
+	return "\n".join(lines)
+
+
 func _can_hold(value: Variant) -> bool:
 	if not super(value):
 		return false
@@ -132,3 +144,12 @@ func get_file_filters() -> PackedStringArray:
 		if filter:
 			filters.append(filter)
 	return filters
+
+
+# Only a resource in the cache tells its script class: loading a file on hover could be slow.
+static func _get_file_type(path: String) -> String:
+	if ResourceLoader.has_cached(path):
+		return ClassUtils.get_type_name(load(path))
+	if Engine.is_editor_hint():
+		return EditorInterface.get_resource_filesystem().get_file_type(path)
+	return ""
