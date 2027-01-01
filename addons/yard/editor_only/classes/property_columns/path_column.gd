@@ -40,7 +40,10 @@ func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varia
 
 
 func _can_hold(value: Variant) -> bool:
-	return value is String and (value.is_empty() or _parse_text(value) == value)
+	if not super(value):
+		return false
+	var text := str(value)
+	return text.is_empty() or _parse_text(text) == text
 
 
 # The path of a file, which other programs know, rather than its UID.

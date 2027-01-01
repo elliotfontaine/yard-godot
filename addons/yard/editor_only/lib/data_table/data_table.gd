@@ -31,9 +31,9 @@ extends Control
 ## [kbd]Ctrl[/kbd] only adds or removes a row. See [method get_selected_rows] and
 ## [method get_selected_columns].
 ## [br][br]
-## [b]Editing:[/b] The user edits the selected cells together. If the active cell isn't one of them, it
-## is edited alone. Typing a value only edits the column of the active cell, and deselects the others.
-## See [signal cells_edited].
+## [b]Editing:[/b] The user edits the selected cells together: the value given to the active cell
+## goes in all those whose column can hold it. If the active cell isn't one of them, it is edited
+## alone. See [signal cells_edited] and [method DataTableColumn._can_hold].
 ## [br][br]
 ## [b]Clipboard:[/b] The selected cells are copied as text, in the format of the spreadsheets, and
 ## pasted as far as their column accepts it. See [method copy] and [method paste].
@@ -113,9 +113,10 @@ signal cell_activated(row: StringName, column: StringName)
 ## back to its default value: the table doesn't know it, and shows the previous one until
 ## [method set_cell_value] is called.
 ## [br][br]
-## [param refused] has one for each cell that can't be edited, or can't have its pasted value, with the
-## same keys. See [method DataTableColumn.is_cell_editable] and [method paste]. The [code]row[/code]
-## or the [code]column[/code] is empty for what is pasted past the end of the table.
+## [param refused] has one for each cell that can't be edited, or can't have its new value, with the
+## same keys. See [method DataTableColumn.is_cell_editable], [method DataTableColumn.commit_edit]
+## and [method paste]. The [code]row[/code] or the [code]column[/code] is empty for what is pasted
+## past the end of the table.
 signal cells_edited(edits: Array[Dictionary], refused: Array[Dictionary])
 ## Emitted when a column header is clicked with any mouse button. [param at_position] is local to
 ## the table.
@@ -772,9 +773,9 @@ func set_cell_value(row: StringName, column: StringName, value: Variant) -> void
 
 
 ## Starts editing the selected cells from the active one, or only the given cell if it isn't active
-## yet: it then becomes the only selected one. The other columns are deselected. Returns
-## [code]false[/code] if the cell can't be edited or its column has no editor, without emitting
-## [signal cell_activated]. See [method DataTableColumn.is_cell_editable].
+## yet: it then becomes the only selected one. Returns [code]false[/code] if the cell can't be
+## edited or its column has no editor, without emitting [signal cell_activated]. See
+## [method DataTableColumn.is_cell_editable].
 func edit_cell(row: StringName, column: StringName) -> bool:
 	if (row != _active_row or column != _active_column) and _order.has(row) and get_column(column):
 		set_active_cell(row, column)
@@ -1542,7 +1543,6 @@ func _start_editing(row: StringName, col: StringName) -> bool:
 	_ensure_col_visible(col)
 	_edited_row = row
 	_edited_column = col
-	_select_edited_column()
 	_editor = editor
 	add_child(editor)
 	editor.tree_exiting.connect(_on_editor_tree_exiting.bind(editor))
@@ -1605,21 +1605,22 @@ func _preview_edit(column: DataTableColumn, value: Variant) -> void:
 func _commit_edit(column: DataTableColumn, value: Variant) -> void:
 	if not _is_edited_column(column):
 		return
-	_select_edited_column()
 	var edits: Array[Dictionary] = []
-	for row in _get_rows_edited_with(_edited_row, _edited_column):
-		var edit := _new_edit(row, _edited_column)
-		edit[&"new_value"] = value
-		edits.append(edit)
+	var refused: Array[Dictionary] = []
+	var is_shared := column._can_hold(value)
+	for column_id in _get_columns_edited_with(_edited_row, _edited_column):
+		var can_hold := (
+			column_id == _edited_column or (is_shared and get_column(column_id)._can_hold(value))
+		)
+		for row in _get_rows_edited_with(_edited_row, _edited_column):
+			var edit := _new_edit(row, column_id)
+			edit[&"new_value"] = value
+			if can_hold:
+				edits.append(edit)
+			else:
+				refused.append(edit)
 	_end_edit()
-	_emit_state_signals()
-	_edit_cells(edits)
-
-
-# A typed value only suits one column.
-func _select_edited_column() -> void:
-	if _is_in_selection(_edited_row, _edited_column):
-		_select_column(_edited_column)
+	_edit_cells(edits, refused)
 
 
 # The selected cells are edited together, and the others alone.
@@ -2493,7 +2494,7 @@ func _handle_left_release() -> void:
 
 
 # Without a selection modifier, the press goes to the column first, once the cell is active and
-# selected: if the column handles it, the other selected rows stay selected. Otherwise, the press
+# selected: if the column handles it, the other selected cells stay selected. Otherwise, the press
 # may start to drag the selection.
 func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> void:
 	_end_edit()
@@ -2528,10 +2529,10 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 	elif is_select_modifier:
 		_select_only(clicked_row, clicked_col)
 	else:
-		if _selected_rows.has(clicked_row):
-			_select_column(clicked_col)
-		else:
+		if not _selected_rows.has(clicked_row):
 			_select_only(clicked_row, clicked_col)
+		elif not _selected_columns.has(clicked_col):
+			_select_column(clicked_col)
 		if not _send_cell_input(event, clicked_row, clicked_col):
 			_select_only(clicked_row, clicked_col)
 			if is_multi_select:
@@ -2620,11 +2621,7 @@ func _handle_double_click(mouse_pos: Vector2) -> void:
 		var col_idx := _get_col_at_x(mouse_pos.x)
 		if col_idx != -1:
 			var col := _columns[col_idx].id
-			if not (
-				_selected_rows.size() == 1 and _selected_rows.has(row)
-				and _active_row == row and _active_column == col
-			):
-				set_active_cell(row, col)
+			set_active_cell(row, col)
 			if not edit_cell(row, col):
 				cell_activated.emit(row, col)
 

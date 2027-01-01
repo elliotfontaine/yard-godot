@@ -403,11 +403,10 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	var has_selected_cell := row != &"" and col != &""
 	var has_selected_row := row != &""
 	var in_subresource := is_in_subresource_view()
-	var row_count := _get_edited_row_count()
-	var edited_columns := _get_edited_columns()
-	var cell_count := row_count * edited_columns.size()
-	var has_editable_property := edited_columns.any(_is_editable_property)
+	var cell_count := _get_edited_cell_count()
+	var has_editable_property := _get_edited_columns().any(_is_editable_property)
 	var is_id_column := col in [UID_COLUMN, STRINGID_COLUMN]
+	var can_edit_id := is_id_column and cell_count == 1 and not in_subresource
 	var is_cell_invalid: bool = not data_table.has_cell(row, col)
 	var is_block_invalid := is_cell_invalid and cell_count == 1
 	var column := data_table.get_column(col) as PropertyColumn
@@ -435,8 +434,8 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.EDIT_CELLS),
 		(
-			!has_selected_cell or is_cell_invalid or is_read_only or not column.has_editor()
-			or (is_id_column and (row_count > 1 or in_subresource))
+			!has_selected_cell or is_cell_invalid or is_read_only
+			or not column.has_editor() or (is_id_column and not can_edit_id)
 		),
 	)
 	edit_menu.set_item_disabled(
@@ -447,10 +446,9 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 		edit_menu.get_item_index(EditMenuAction.COPY_CELL_VALUE),
 		!has_selected_cell or is_block_invalid,
 	)
-	var can_paste_id := is_id_column and cell_count == 1 and not in_subresource
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.PASTE_TO_CELL),
-		!has_selected_cell or is_block_invalid or not (has_editable_property or can_paste_id),
+		!has_selected_cell or is_block_invalid or not (has_editable_property or can_edit_id),
 	)
 
 	for select_action: int in [
@@ -462,8 +460,7 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 
 	edit_menu.set_item_text(
 		edit_menu.get_item_index(EditMenuAction.EDIT_CELLS),
-		# A typed value only goes in the active column.
-		tr("Edit Cells (%s)") % row_count if row_count > 1 else tr("Edit Cell"),
+		tr("Edit Cells (%s)") % cell_count if cell_count > 1 else tr("Edit Cell"),
 	)
 	edit_menu.set_item_text(
 		edit_menu.get_item_index(EditMenuAction.CUT_CELL_VALUE),
@@ -609,6 +606,7 @@ func _build_columns(
 		string_id_column.title = "String ID"
 		string_id_column.custom_font_color = get_theme_color(&"accent_color", &"Editor")
 		string_id_column.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		string_id_column.has_unique_values = true
 		string_id_column.frozen = is_column_frozen(STRINGID_COLUMN)
 		columns.append(string_id_column)
 
@@ -618,6 +616,7 @@ func _build_columns(
 		)
 		uid_column.title = "UID"
 		uid_column.custom_font_color = get_theme_color(&"disabled_font_color", &"Editor")
+		uid_column.has_unique_values = true
 		uid_column.frozen = is_column_frozen(UID_COLUMN)
 		columns.append(uid_column)
 
@@ -1306,14 +1305,16 @@ func _is_active_cell_selected() -> bool:
 	)
 
 
-func _get_edited_row_count() -> int:
-	return data_table.get_selected_rows().size() if _is_active_cell_selected() else 1
-
-
 func _get_edited_columns() -> Array[StringName]:
 	if _is_active_cell_selected():
 		return data_table.get_selected_columns()
 	return [data_table.get_active_column()]
+
+
+func _get_edited_cell_count() -> int:
+	if _is_active_cell_selected():
+		return data_table.get_selected_rows().size() * data_table.get_selected_columns().size()
+	return 1
 
 
 func _is_editable_property(column_id: StringName) -> bool:
@@ -1551,10 +1552,7 @@ func _on_header_clicked(column: StringName, _at_position: Vector2, mouse_button_
 
 
 func _on_cells_edited(edits: Array[Dictionary], refused: Array[Dictionary]) -> void:
-	var is_one_cell := (
-		_get_edited_row_count() == 1 and _get_edited_columns().size() == 1
-		and edits.size() + refused.size() == 1
-	)
+	var is_one_cell := _get_edited_cell_count() == 1 and edits.size() + refused.size() == 1
 	var all_refused := refused.duplicate()
 	var property_edits: Array[Dictionary] = []
 	for edit in edits:

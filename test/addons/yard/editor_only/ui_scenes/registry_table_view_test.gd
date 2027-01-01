@@ -185,6 +185,53 @@ func test_each_cell_gets_its_own_copy_of_a_sub_resource(
 
 
 @warning_ignore("unused_parameter")
+func test_a_value_fills_the_selected_columns_that_can_hold_it(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var potion: YardTestItem = load(Fixtures.POTION_UID)
+	var sword: YardTestItem = load(Fixtures.SWORD_UID)
+	# The columns between the price and the weight don't hold numbers.
+	_select_block([&"potion", &"sword"], &"price", &"weight")
+	_commit_in_active_cell(7)
+	assert_array(_get_prices()).is_equal([50, 7, 7])
+	assert_array([potion.weight, sword.weight]).is_equal([7.0, 7.0])
+	assert_array([potion.kind, sword.kind]).is_equal([&"consumable", &"weapon"])
+	await get_tree().process_frame
+	assert_array(_get_toasts()).contains([tr("Cells set: %d, refused: %d") % [4, 4]])
+
+	# The weights already are 7.0, which an int doesn't change.
+	var version := _get_undo_redo().get_version()
+	_commit_in_active_cell(7)
+	assert_int(_get_undo_redo().get_version()).is_equal(version)
+	assert_str(var_to_str(_view.data_table.get_cell_value(&"sword", &"weight"))).is_equal("7.0")
+
+	_undo()
+	assert_array(_get_prices()).is_equal([50, 10, 30])
+	assert_array([potion.weight, sword.weight]).is_equal([0.0, 0.0])
+
+
+@warning_ignore("unused_parameter")
+func test_a_check_box_changes_the_selected_ones(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var potion: YardTestItem = load(Fixtures.POTION_UID)
+	var sword: YardTestItem = load(Fixtures.SWORD_UID)
+	_view.size = Vector2(1600.0, 400.0)
+	await get_tree().process_frame
+	_select_block([&"potion", &"sword"], &"is_stackable", &"is_cursed")
+	_click(&"sword", &"is_stackable")
+	assert_array([potion.is_stackable, potion.is_cursed]).is_equal([true, true])
+	assert_array([sword.is_stackable, sword.is_cursed]).is_equal([true, true])
+	assert_array(_view.data_table.get_selected_columns()).is_equal([&"is_stackable", &"is_cursed"])
+
+	_undo()
+	assert_array([potion.is_stackable, potion.is_cursed]).is_equal([false, false])
+	assert_array([sword.is_stackable, sword.is_cursed]).is_equal([false, false])
+
+
+@warning_ignore("unused_parameter")
 func test_a_value_that_a_property_refuses_leaves_its_cell_unchanged(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
@@ -279,6 +326,20 @@ func test_a_copied_value_fills_the_selected_cells(
 
 
 @warning_ignore("unused_parameter")
+func test_a_pasted_value_takes_the_type_of_its_property(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_view.data_table.set_active_cell(&"sword", &"price")
+	_view.data_table.copy()
+	_view.data_table.set_active_cell(&"sword", &"weight")
+	_view.data_table.paste()
+	assert_float(load(Fixtures.SWORD_UID).weight).is_equal(30.0)
+	assert_str(var_to_str(_view.data_table.get_cell_value(&"sword", &"weight"))).is_equal("30.0")
+	_undo()
+
+
+@warning_ignore("unused_parameter")
 func test_a_pasted_text_fills_several_properties(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
@@ -361,12 +422,11 @@ func test_the_ids_selected_with_other_cells_are_refused(
 	assert_int(load(Fixtures.SWORD_UID).damage).is_equal(45)
 	_undo()
 
-	# Typing an ID only edits its cell.
-	_select_block([&"sword"], RegistryTableView.STRINGID_COLUMN, &"damage")
-	_view.do_edit_menu_action(EditMenuAction.EDIT_CELLS)
-	await get_tree().process_frame
-	_view.data_table.get_column(RegistryTableView.STRINGID_COLUMN).commit_edit("saber")
-	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"saber"])
+	# A typed ID doesn't go in the texts.
+	_select_block([&"sword"], RegistryTableView.STRINGID_COLUMN, &"kind")
+	_commit_in_active_cell("saber")
+	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"sword"])
+	assert_str(load(Fixtures.SWORD_UID).kind).is_equal("weapon")
 
 	_view.current_registry = null
 	RegistryCacheData.erase(registry)
@@ -423,14 +483,14 @@ func test_the_menu_counts_the_cells_of_every_selected_column(
 ) -> void:
 	_select_block([&"potion", &"sword"], &"price", &"stats")
 	_assert_clipboard_items(_get_clipboard_texts(6), [true, true, true])
-	# A typed value only goes in the active column.
 	var menu := _view.edit_context_menu
 	var edit_idx := menu.get_item_index(EditMenuAction.EDIT_CELLS)
-	assert_str(menu.get_item_text(edit_idx)).is_equal(tr("Edit Cells (%s)") % 2)
+	assert_str(menu.get_item_text(edit_idx)).is_equal(tr("Edit Cells (%s)") % 6)
 
 	# The IDs can only be copied.
 	_select_block([&"potion"], RegistryTableView.STRINGID_COLUMN, RegistryTableView.UID_COLUMN)
 	_assert_clipboard_items(_get_clipboard_texts(2), [false, true, false])
+	assert_bool(menu.is_item_disabled(edit_idx)).is_true()
 
 
 @warning_ignore("unused_parameter")
@@ -528,6 +588,29 @@ func _edit(rows: Array[StringName], column: StringName, new_value: Variant) -> v
 		edit[&"new_value"] = new_value
 		edits.append(edit)
 	_view.data_table._edit_cells(edits)
+
+
+## Does what the user does to give a value to the selected cells.
+func _commit_in_active_cell(value: Variant) -> void:
+	var table := _view.data_table
+	assert_bool(table.edit_cell(table.get_active_row(), table.get_active_column())).is_true()
+	table.get_column(table.get_active_column()).commit_edit(value)
+
+
+func _click(row: StringName, column: StringName) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = _view.data_table.get_cell_rect(row, column).get_center()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = true
+	_view.data_table._gui_input(event)
+
+
+func _get_toasts() -> Array[String]:
+	var texts: Array[String] = []
+	var toaster := EditorInterface.get_editor_toaster()
+	for label: Label in toaster.find_children("*", "Label", true, false):
+		texts.append(label.text)
+	return texts
 
 
 ## Does what the user does to paste a text copied from another program in the selected cells.

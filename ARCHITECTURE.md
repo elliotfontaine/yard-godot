@@ -125,8 +125,9 @@ the property. More specific columns come first in the list. Without a match, a p
 
 Derived data (parsed hint strings, enum maps) is memoized with `PropertyColumn.get_cached()`,
 until the table updates the caches of its columns. A column only produces a value: it calls
-`commit_edit()`, `DataTable` gives it to the selected cells of the column and emits `cells_edited`,
-and `RegistryTableView` writes them as one undo action.
+`commit_edit()`, `DataTable` gives it to the selected cells whose column accepts it in `_can_hold()`
+and emits `cells_edited`, and `RegistryTableView` writes them as one undo action, with the type of
+their property: an `int` becomes a `float` in a `float` property.
 
 A pasted cell keeps the copied value if `_can_hold()` accepts it. Otherwise `_parse_text()` reads the
 copied text, as it does for text from a spreadsheet, and the cell is refused if it can't. A column

@@ -22,6 +22,8 @@ var hint_string: String
 var class_string: String
 var custom_font_color: Color
 var custom_font: Font
+## Whether the cells can't have the value of another one, as for IDs.
+var has_unique_values := false
 
 var _cache: Dictionary = { }
 
@@ -57,6 +59,10 @@ func _get_tooltip(_row: StringName, value: Variant) -> String:
 
 
 func _can_hold(value: Variant) -> bool:
+	if has_unique_values:
+		return false
+	if type in TEXT_TYPES:
+		return typeof(value) in TEXT_TYPES
 	var compute_types := ClassUtils.get_declared_types.bind(type, property_hint, hint_string)
 	return ClassUtils.is_assignable(value, get_cached(&"declared_types", compute_types))
 

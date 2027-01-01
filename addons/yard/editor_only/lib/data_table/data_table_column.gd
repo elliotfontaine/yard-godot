@@ -181,11 +181,12 @@ func _is_cell_editable(_row: StringName) -> bool:
 ## of mouse events and [param rect] are local to the table. [param value] can be a preview of the
 ## current edit, as in [method _draw_cell].
 ## [br][br]
-## Before passing a press, the table makes the cell active, and selects only its column, and only its
-## row unless the row is already selected. If the method returns [code]true[/code], the selection
-## stays as it is, and the edit changes all the selected cells. If it returns [code]false[/code], the
-## press is a normal click, which selects only this cell. Presses with [kbd]Shift[/kbd],
-## [kbd]Ctrl[/kbd] or [kbd]Meta[/kbd] and double-clicks are not passed.
+## Before passing a press, the table makes the cell active. If the cell isn't selected yet, the
+## table selects only its column, and only its row unless the row is already selected. If the method
+## returns [code]true[/code], the selection stays as it is, and the edit changes all the selected
+## cells that can hold the value. If it returns [code]false[/code], the press is a normal click,
+## which selects only this cell. Presses with [kbd]Shift[/kbd], [kbd]Ctrl[/kbd] or [kbd]Meta[/kbd]
+## and double-clicks are not passed.
 ## [br][br]
 ## Returning [code]true[/code] for a press also starts an edit: the cell receives all mouse events
 ## until the button is released, even from outside of [param rect]. Call [method preview_edit] and
@@ -246,8 +247,9 @@ func _get_copied_text(value: Variant) -> String:
 
 
 ## Virtual method which can be overridden to return whether the cells can have [param value], which
-## was copied from the same table. If so, [method DataTable.paste] gives it to them as is. If not,
-## its text goes through [method _parse_text]. By default, returns [code]false[/code].
+## comes from another cell of the table. If so, [method commit_edit] and [method DataTable.paste]
+## give it to them as is. If not, an edit leaves them unchanged, and a paste gives the copied text
+## to [method _parse_text]. By default, returns [code]false[/code].
 func _can_hold(_value: Variant) -> bool:
 	return false
 
@@ -277,10 +279,11 @@ func preview_edit(value: Variant) -> void:
 		table._preview_edit(self, value)
 
 
-## Ends the edit and saves [param value] in the cell being edited, and in the selected cells of this
-## column if it is one of them. Emits [signal DataTable.cells_edited] if a value changed. Does nothing
-## if no cell of this column is being edited. During [method _cell_input], the cell that receives the
-## event counts as edited.
+## Ends the edit and saves [param value] in the cell being edited. If it is selected, the other
+## selected cells of this column get the value too, and so do those of another column if
+## [method _can_hold] accepts it in both. Emits [signal DataTable.cells_edited] if a value changed
+## or was refused. Does nothing if no cell of this column is being edited. During
+## [method _cell_input], the cell that receives the event counts as edited.
 ## [br][br]
 ## [b]Note:[/b] [param value] is saved as is. Convert it first to the type your rows hold, such as
 ## an [int] for a number typed in a [LineEdit].

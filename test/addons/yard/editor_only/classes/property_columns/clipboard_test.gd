@@ -132,10 +132,12 @@ func test_numbers_without_a_step_read_their_own_text(
 
 func test_values_of_another_type_cant_be_held() -> void:
 	assert_bool(_column(TYPE_INT)._can_hold(1.0)).is_false()
-	assert_bool(_column(TYPE_STRING)._can_hold(&"axe")).is_false()
+	assert_bool(_column(TYPE_STRING)._can_hold(1)).is_false()
+	assert_bool(_column(TYPE_STRING_NAME)._can_hold(null)).is_false()
 	assert_bool(_column(TYPE_BOOL)._can_hold(1)).is_false()
 	assert_bool(_column(TYPE_VECTOR2)._can_hold(Vector2i.ONE)).is_false()
 	assert_bool(_column(TYPE_INT, PROPERTY_HINT_ENUM, "A,B")._can_hold("A")).is_false()
+	assert_bool(_column(TYPE_INT, PROPERTY_HINT_ENUM, "A,B")._can_hold(1.0)).is_false()
 	var names: Array[String] = ["hall"]
 	assert_bool(_array_column("24/17:YardTestRoom")._can_hold(names)).is_false()
 	assert_bool(_array_column("4:")._can_hold(names)).is_true()
@@ -145,6 +147,36 @@ func test_values_of_another_type_cant_be_held() -> void:
 	assert_bool(weapon_column._can_hold(potion)).is_false()
 	assert_bool(weapon_column._can_hold(null)).is_true()
 	assert_that(weapon_column._parse_text(POTION_PATH)).is_null()
+
+
+func test_values_converted_without_loss_can_be_held() -> void:
+	assert_bool(_column(TYPE_FLOAT)._can_hold(250)).is_true()
+	var percent := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,100,0.5")
+	assert_bool(percent._can_hold(100)).is_true()
+	assert_bool(percent._can_hold(250)).is_false()
+	for text: Variant in ["Axe", &"Axe"]:
+		for type: Variant.Type in [TYPE_STRING, TYPE_STRING_NAME]:
+			assert_bool(_column(type)._can_hold(text)).is_true()
+			assert_bool(_column(type, PROPERTY_HINT_ENUM, "Axe,Bow")._can_hold(text)).is_true()
+			assert_bool(_column(type, PROPERTY_HINT_ENUM, "Bow")._can_hold(text)).is_false()
+	var file_column := _column(TYPE_STRING, PROPERTY_HINT_FILE, "*.tres")
+	assert_bool(file_column._can_hold(&"")).is_true()
+	assert_bool(file_column._can_hold(StringName(file_column._parse_text(POTION_PATH)))).is_true()
+	assert_bool(file_column._can_hold(&"Axe")).is_false()
+
+
+func test_unique_values_cant_come_from_another_cell() -> void:
+	for hint: PropertyHint in [PROPERTY_HINT_NONE, PROPERTY_HINT_FILE]:
+		var column := _column(TYPE_STRING, hint)
+		column.has_unique_values = true
+		assert_bool(column._can_hold("")).is_false()
+		assert_that(column._parse_text(POTION_PATH)).is_not_null()
+
+
+func test_an_int_pasted_in_a_column_in_degrees_is_an_angle_in_degrees() -> void:
+	var angle := _column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-180,180,0.1,radians_as_degrees")
+	assert_bool(angle._can_hold(3)).is_false()
+	assert_float(angle._parse_text("3")).is_equal_approx(deg_to_rad(3.0), 0.0001)
 
 
 func test_values_out_of_the_hint_cant_be_held() -> void:

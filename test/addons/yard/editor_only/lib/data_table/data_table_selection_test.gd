@@ -15,8 +15,9 @@ const DataTableTextColumn := preload(
 )
 
 var _table: DataTable
-## The cells edited since the start of the test.
+## The cells edited since the start of the test, and those that were refused.
 var _edited_cells: Array[String] = []
+var _refused_cells: Array[String] = []
 
 
 ## Changes its cells on a click or on Enter.
@@ -26,6 +27,16 @@ class ToggleColumn extends DataTableColumn:
 		if event.is_action_pressed(&"ui_accept") or (mouse_button and mouse_button.pressed):
 			commit_edit(not value)
 			return true
+		return false
+
+
+## Handles the presses, as a slider does. Its cells only have their own values.
+class SliderColumn extends DataTableTextColumn:
+	func _cell_input(event: InputEvent, _rect: Rect2, _row: StringName, _value: Variant) -> bool:
+		return event is InputEventMouseButton
+
+
+	func _can_hold(_value: Variant) -> bool:
 		return false
 
 
@@ -40,6 +51,7 @@ class RecordedStyle extends StyleBox:
 
 func before_test() -> void:
 	_edited_cells = []
+	_refused_cells = []
 	_table = auto_free(DataTable.new())
 	add_child(_table)
 	_table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
@@ -59,9 +71,11 @@ func before_test() -> void:
 		rows[StringName(str(number))] = { &"a": "", &"b": "", &"c": "", &"d": "", &"e": false }
 	_table.set_rows(rows)
 	_table.cells_edited.connect(
-		func(edits: Array[Dictionary], _refused: Array[Dictionary]) -> void:
+		func(edits: Array[Dictionary], refused: Array[Dictionary]) -> void:
 			for edit in edits:
-				_edited_cells.append("%s%s" % [edit.column, edit.row]),
+				_edited_cells.append("%s%s" % [edit.column, edit.row])
+			for edit in refused:
+				_refused_cells.append("%s%s" % [edit.column, edit.row]),
 	)
 
 
@@ -439,12 +453,48 @@ func test_reset_changes_every_selected_cell() -> void:
 	_assert_selected("2 3", "b c", "b2")
 
 
-func test_an_edit_only_changes_the_active_column() -> void:
-	_select("c3", "b2")
-	assert_bool(_table.edit_cell(&"3", &"c")).is_true()
-	_assert_selected("2 3", "c", "c3")
-	_table.get_column(&"c").commit_edit("text")
-	assert_array(_edited_cells).is_equal(["c2", "c3"])
+func test_an_edit_changes_the_selected_columns_that_can_hold_its_value() -> void:
+	# The column e holds no text, and is now between the columns a and b.
+	_table.get_column(&"a").frozen = true
+	_table.get_column(&"e").frozen = true
+	_select("a2", "b3")
+	assert_bool(_table.edit_cell(&"2", &"a")).is_true()
+	_assert_selected("2 3", "a e b", "a2")
+	_table.get_column(&"a").commit_edit("text")
+	assert_array(_edited_cells).is_equal(["a2", "a3", "b2", "b3"])
+	assert_array(_refused_cells).is_equal(["e2", "e3"])
+	assert_that(_table.get_cell_value(&"3", &"e")).is_equal(false)
+	_assert_selected("2 3", "a e b", "a2")
+
+
+func _add_slider_column() -> void:
+	_table.add_column(SliderColumn.new(&"f"))
+	for row in _table.get_displayed_rows():
+		_table.set_cell_value(row, &"f", "")
+
+
+func test_a_value_that_its_own_column_cant_hold_only_goes_in_this_column() -> void:
+	_add_slider_column()
+	_select("f3", "d2")
+	assert_bool(_table.edit_cell(&"3", &"f")).is_true()
+	_table.get_column(&"f").commit_edit("text")
+	assert_array(_edited_cells).is_equal(["f2", "f3"])
+	assert_array(_refused_cells).is_equal(["d2", "d3", "e2", "e3"])
+
+
+func test_double_clicking_a_cell_of_a_block_edits_it_alone() -> void:
+	_add_slider_column()
+	_table.set_active_cell(&"2", &"d")
+	for _step in 2:
+		_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
+	_assert_selected("2", "d e f", "d2")
+	_click("f2")
+	_assert_selected("2", "d e f", "f2")
+	_click("f2")
+	_assert_selected("2", "f", "f2")
+	_table.get_column(&"f").commit_edit("text")
+	assert_array(_edited_cells).is_equal(["f2"])
+	assert_array(_refused_cells).is_empty()
 
 
 func test_a_cell_out_of_the_selected_columns_is_edited_alone() -> void:
@@ -457,15 +507,28 @@ func test_a_cell_out_of_the_selected_columns_is_edited_alone() -> void:
 	_assert_selected("2 3", "b c", "d3")
 
 
-func test_a_column_that_handles_its_input_edits_the_selected_rows() -> void:
-	_select("e3", "d2")
+func test_a_column_that_handles_its_input_edits_the_selected_cells() -> void:
+	_select("e3", "e2")
 	_press_key(KEY_ENTER)
 	assert_array(_edited_cells).is_equal(["e2", "e3"])
-	_assert_selected("2 3", "e", "e3")
 
-	# A click also edits the rows selected in another column.
 	_edited_cells.clear()
+	_select("d2", "e3")
+	_click("e2")
+	assert_array(_edited_cells).is_equal(["e2", "e3"])
+	assert_array(_refused_cells).is_equal(["d2", "d3"])
+	_assert_selected("2 3", "d e", "e2")
+
+	# A click out of the selected columns edits the same rows.
+	_edited_cells.clear()
+	_refused_cells.clear()
 	_select("a2", "b3")
 	_click("e2")
 	assert_array(_edited_cells).is_equal(["e2", "e3"])
+	assert_array(_refused_cells).is_empty()
 	_assert_selected("2 3", "e", "e2")
+
+	_edited_cells.clear()
+	_click("e5")
+	assert_array(_edited_cells).is_equal(["e5"])
+	_assert_selected("5", "e", "e5")
