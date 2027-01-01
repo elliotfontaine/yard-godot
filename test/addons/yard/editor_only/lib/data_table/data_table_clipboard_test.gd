@@ -79,10 +79,10 @@ func _select(rows: Array, column: StringName) -> void:
 
 ## Selects the rows in the columns from one to the other. The first cell is active.
 func _select_block(rows: Array, first_column: StringName, last_column: StringName) -> void:
-	_table.set_active_cell(rows[0], last_column)
+	_table.set_active_cell(rows[0], first_column)
 	var displayed_columns := _table.get_displayed_columns()
 	for _step in displayed_columns.find(last_column) - displayed_columns.find(first_column):
-		_press_shift_and(KEY_LEFT)
+		_press_shift_and(KEY_RIGHT)
 	_table.set_selected_rows(rows)
 
 
@@ -398,14 +398,33 @@ func test_pasted_columns_follow_the_selected_ones() -> void:
 
 func test_the_active_cell_stays_in_the_pasted_columns() -> void:
 	DataTable._set_clipboard("5\t6")
-	_select_block([&"1"], &"name", &"stock")
-	_table.set_active_cell(&"1", &"name")
+	_table.set_active_cell(&"1", &"stock")
 	for _step in 2:
-		_press_shift_and(KEY_RIGHT)
-	assert_str(_table.get_active_column()).is_equal("stock")
+		_press_shift_and(KEY_LEFT)
+	assert_array(_table.get_selected_columns()).is_equal([&"name", &"weight", &"stock"])
 	_table.paste()
 	assert_str(_table.get_active_column()).is_equal("name")
 	assert_array(_table.get_selected_columns()).is_equal([&"name", &"weight"])
+
+
+func test_shift_extends_what_is_pasted_from_the_active_cell() -> void:
+	DataTable._set_clipboard("5\t6\n7\t8")
+	_select([&"3"], &"name")
+	_table.paste()
+	_press_shift_and(KEY_DOWN)
+	assert_array(_table.get_selected_rows()).is_equal([&"3", &"4", &"5"])
+	assert_array(_table.get_selected_columns()).is_equal([&"name", &"weight"])
+	_press_shift_and(KEY_RIGHT)
+	assert_array(_table.get_selected_columns()).is_equal([&"name", &"weight", &"stock"])
+	assert_str(_table.get_active_row()).is_equal("3")
+	assert_str(_table.get_active_column()).is_equal("name")
+
+	# The active cell is between two pasted cells.
+	DataTable._set_clipboard("7")
+	_select([&"5", &"4", &"6"], &"weight")
+	_table.paste()
+	_press_shift_and(KEY_DOWN)
+	assert_array(_table.get_selected_rows()).is_equal([&"5", &"6"])
 
 
 func test_cells_that_cant_be_edited_are_refused() -> void:

@@ -27,8 +27,9 @@ extends Control
 ## [br][br]
 ## [b]Selection:[/b] The [i]selected cells[/i] are those of the selected rows, in the selected
 ## columns. The user selects them by dragging the mouse, or with the click and the arrow keys while
-## holding [kbd]Shift[/kbd]. A click while holding [kbd]Ctrl[/kbd] only adds or removes a row. See
-## [method get_selected_rows] and [method get_selected_columns].
+## holding [kbd]Shift[/kbd]: the active cell stays where the selection starts. A click while holding
+## [kbd]Ctrl[/kbd] only adds or removes a row. See [method get_selected_rows] and
+## [method get_selected_columns].
 ## [br][br]
 ## [b]Editing:[/b] The user edits the selected cells together. If the active cell isn't one of them, it
 ## is edited alone. Typing a value only edits the column of the active cell, and deselects the others.
@@ -90,9 +91,9 @@ signal active_cell_changed(row: StringName, column: StringName)
 ## [method get_selected_columns].
 signal selection_changed
 ## Emitted when a cell is clicked with any mouse button, once the active cell and the selection
-## have been updated. A right click also moves the active cell, and selects its row and its column
-## unless they already are, so that a context menu can act on the selection. [param at_position] is
-## local to the table.
+## have been updated. A click that extends the selection doesn't move the active cell. A right click
+## moves it, and selects its row and its column unless they already are, so that a context menu can
+## act on the selection. [param at_position] is local to the table.
 signal cell_clicked(
 	row: StringName,
 	column: StringName,
@@ -310,14 +311,12 @@ var _is_sorted_order_outdated := true
 # Current visible filtered / sorted order
 var _order: Array[StringName] = []
 
-# Active cell and selection. Shift and the drags extend the selection from the anchor cell. The
+# Active cell and selection. Shift and the drags extend the selection from the active cell. The
 # selected columns are in display order.
 var _active_row: StringName = &""
 var _active_column: StringName = &""
 var _selected_rows: Dictionary[StringName, bool] = { }
 var _selected_columns: Array[StringName] = []
-var _anchor_row: StringName = &""
-var _anchor_column: StringName = &""
 var _is_dragging_selection := false
 var _drag_position := Vector2.ZERO
 var _drag_scroll_timer: Timer
@@ -712,8 +711,6 @@ func remove_row(row: StringName) -> void:
 	if _active_row == row:
 		_active_row = &""
 		_active_column = &""
-	if _anchor_row == row:
-		_anchor_row = &""
 	_update_content_size()
 	queue_redraw()
 	_emit_state_signals()
@@ -879,8 +876,6 @@ func paste() -> void:
 	if not rows.has(_active_row) or not columns_to_paste.has(_active_column):
 		_active_row = rows[0]
 		_active_column = columns_to_paste[0]
-		_anchor_row = _active_row
-		_anchor_column = _active_column
 		_ensure_row_visible(_active_row)
 		_ensure_col_visible(_active_column)
 	_replace_selection(
@@ -959,7 +954,6 @@ func select_all() -> void:
 		_active_row = _order[0]
 		_active_column = _columns[0].id if not _columns.is_empty() else &""
 	_select_rows(_get_displayed_row_set())
-	_anchor_row = _active_row
 	_ensure_row_visible(_active_row)
 	_ensure_col_visible(_active_column)
 	queue_redraw()
@@ -1359,8 +1353,6 @@ func _update_columns() -> void:
 	if _active_column != &"" and not _column_index_by_id.has(_active_column):
 		_active_row = &""
 		_active_column = &""
-	if not _column_index_by_id.has(_anchor_column):
-		_anchor_column = _active_column
 	_replace_selection(
 		_selected_rows,
 		get_displayed_columns().filter(
@@ -2462,15 +2454,17 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 	var clicked_row := _order[clicked_idx]
 	var clicked_col := _columns[clicked_col_idx].id
 	var previous_row := _active_row
-	_active_row = clicked_row
-	_active_column = clicked_col
+	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
+	var is_select_modifier := event.shift_pressed or event.ctrl_pressed or event.meta_pressed
+	var is_extending := is_multi_select and event.is_shift_pressed() and _active_row != &""
+	if not is_extending:
+		_active_row = clicked_row
+		_active_column = clicked_col
 	_ensure_row_visible(clicked_row)
 	_ensure_col_visible(clicked_col)
 
-	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
-	var is_select_modifier := event.shift_pressed or event.ctrl_pressed or event.meta_pressed
-	if is_multi_select and event.is_shift_pressed() and _anchor_row != &"":
-		_extend_selection()
+	if is_extending:
+		_extend_selection_to(clicked_row, clicked_col)
 		_start_dragging_selection(mouse_pos)
 	elif is_multi_select and (event.is_ctrl_pressed() or event.is_meta_pressed()):
 		_toggle_row_selection(clicked_row)
@@ -2537,16 +2531,14 @@ func _start_dragging_selection(mouse_pos: Vector2) -> void:
 # Goes up to the cell under the mouse. Out of the table, it is the one that would be there, or the
 # nearest one, and the table scrolls to it.
 func _extend_selection_to_mouse() -> void:
-	if _anchor_row == &"" or _columns.is_empty():
+	if _active_row == &"" or _columns.is_empty():
 		return
 	var row_idx := floori((_drag_position.y - _get_row_y(0)) / _row_height)
 	var row := _order[clampi(row_idx, 0, _order.size() - 1)]
 	var column := _columns[_get_nearest_column_index(_drag_position.x)].id
-	if row == _active_row and column == _active_column:
+	_extend_selection_to(row, column)
+	if not _is_selection_changed:
 		return
-	_active_row = row
-	_active_column = column
-	_extend_selection()
 	_ensure_row_visible(row)
 	_ensure_col_visible(column)
 	queue_redraw()
@@ -2619,12 +2611,14 @@ func _handle_header_double_click(mouse_pos: Vector2) -> void:
 
 func _handle_key_input(event: InputEventKey) -> void:
 	var is_any_cell_active := _active_row != &"" and _active_column != &""
-	var active_row_idx := _order.find(_active_row) if _active_row != &"" else -1
-	var active_column_idx := _get_column_index(_active_column) if _active_column != &"" else -1
-
 	if is_any_cell_active and _send_cell_input(event, _active_row, _active_column):
 		accept_event()
 		return
+
+	# The cell that the arrows start from, as column and row indices.
+	var start := Vector2i(_get_column_index(_active_column), _order.find(_active_row))
+	if event.is_shift_pressed() and select_mode == SelectMode.SELECT_MULTI:
+		start = _get_selection_corner()
 
 	# EDIT CELL
 	if event.is_action_pressed(&"ui_accept"):
@@ -2700,43 +2694,38 @@ func _handle_key_input(event: InputEventKey) -> void:
 	elif event.is_action_pressed(&"ui_up", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := maxi(0, active_row_idx - 1)
-		_navigate_to(new_row_idx, active_column_idx, event)
+		_navigate_to(maxi(0, start.y - 1), start.x, event)
 
 	# NAVIGATE DOWN
 	elif event.is_action_pressed(&"ui_down", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := mini(_order.size() - 1, active_row_idx + 1)
-		_navigate_to(new_row_idx, active_column_idx, event)
+		_navigate_to(mini(_order.size() - 1, start.y + 1), start.x, event)
 
 	# NAVIGATE LEFT
 	elif event.is_action_pressed(&"ui_left", true):
 		if not is_any_cell_active:
 			return
-		var new_col_idx := maxi(0, active_column_idx - 1)
-		_navigate_to(active_row_idx, new_col_idx, event)
+		_navigate_to(start.y, maxi(0, start.x - 1), event)
 
 	# NAVIGATE RIGHT
 	elif event.is_action_pressed(&"ui_right", true):
 		if not is_any_cell_active:
 			return
-		var new_col_idx := mini(_columns.size() - 1, active_column_idx + 1)
-		_navigate_to(active_row_idx, new_col_idx, event)
+		_navigate_to(start.y, mini(_columns.size() - 1, start.x + 1), event)
 
 	# NAVIGATE 1 PAGE UP
 	elif event.is_action_pressed(&"ui_page_up", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := maxi(0, active_row_idx - _get_page_row_count())
-		_navigate_to(new_row_idx, active_column_idx, event)
+		_navigate_to(maxi(0, start.y - _get_page_row_count()), start.x, event)
 
 	# NAVIGATE 1 PAGE DOWN
 	elif event.is_action_pressed(&"ui_page_down", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := mini(_order.size() - 1, active_row_idx + _get_page_row_count())
-		_navigate_to(new_row_idx, active_column_idx, event)
+		var new_row_idx := mini(_order.size() - 1, start.y + _get_page_row_count())
+		_navigate_to(new_row_idx, start.x, event)
 
 	else:
 		return
@@ -2752,30 +2741,18 @@ func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> v
 		if (new_col_idx >= 0 and new_col_idx < _columns.size())
 		else &""
 	)
-	var old_row := _active_row
-	var old_col := _active_column
-
-	_active_row = new_row
-	_active_column = new_col
-
-	if key_event.is_shift_pressed() and select_mode == SelectMode.SELECT_MULTI:
-		if _anchor_row == &"":
-			_anchor_row = (
-				old_row
-				if old_row != &""
-				else (_order[0] if not _order.is_empty() else &"")
-			)
-			_anchor_column = old_col
-		if _active_row != &"":
-			_extend_selection()
-	elif key_event.is_command_or_control_pressed():
-		pass
+	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
+	if is_multi_select and key_event.is_shift_pressed() and _active_row != &"":
+		_extend_selection_to(new_row, new_col)
 	else:
-		_select_only(_active_row, _active_column)
+		_active_row = new_row
+		_active_column = new_col
+		if not key_event.is_command_or_control_pressed():
+			_select_only(new_row, new_col)
 
-	if _active_row != &"":
-		_ensure_row_visible(_active_row)
-		_ensure_col_visible(_active_column)
+	if new_row != &"":
+		_ensure_row_visible(new_row)
+		_ensure_col_visible(new_col)
 
 
 func _select_only(row: StringName, column: StringName) -> void:
@@ -2783,8 +2760,6 @@ func _select_only(row: StringName, column: StringName) -> void:
 	if row != &"" and column != &"" and select_mode != SelectMode.SELECT_NONE:
 		rows[row] = true
 	_replace_selection(rows, [column])
-	_anchor_row = row
-	_anchor_column = column
 
 
 # The selected columns stay the same if the active one is among them.
@@ -2793,23 +2768,19 @@ func _select_rows(rows: Dictionary[StringName, bool]) -> void:
 		_replace_selection(rows, _selected_columns)
 	else:
 		_replace_selection(rows, [_active_column])
-		_anchor_column = _active_column
 
 
 # The selected rows stay the same.
 func _select_column(column: StringName) -> void:
 	_replace_selection(_selected_rows, [column])
-	_anchor_column = column
 
 
-# Selects the rows and the columns from the anchor to the active cell.
-func _extend_selection() -> void:
-	if _anchor_column == &"":
-		_anchor_column = _active_column
+# Selects the rows and the columns from the active cell to this one.
+func _extend_selection_to(row: StringName, column: StringName) -> void:
 	var rows: Dictionary[StringName, bool] = { }
-	for row in _get_range(_order, _anchor_row, _active_row):
-		rows[row] = true
-	_replace_selection(rows, _get_range(get_displayed_columns(), _anchor_column, _active_column))
+	for selected_row in _get_range(_order, _active_row, row):
+		rows[selected_row] = true
+	_replace_selection(rows, _get_range(get_displayed_columns(), _active_column, column))
 
 
 static func _get_range(
@@ -2820,6 +2791,34 @@ static func _get_range(
 	var from_idx := maxi(ids.find(from_id), 0)
 	var to_idx := maxi(ids.find(to_id), 0)
 	return ids.slice(mini(from_idx, to_idx), maxi(from_idx, to_idx) + 1)
+
+
+# The corner of the selection opposite to the active cell, as column and row indices. Where the
+# active cell has selected cells on both sides, or isn't selected, it is the active cell itself.
+func _get_selection_corner() -> Vector2i:
+	var corner := Vector2i(_get_column_index(_active_column), _order.find(_active_row))
+	if not _is_in_selection(_active_row, _active_column):
+		return corner
+	var left := _count_selected_cells(corner, Vector2i.LEFT)
+	var right := _count_selected_cells(corner, Vector2i.RIGHT)
+	var above := _count_selected_cells(corner, Vector2i.UP)
+	var below := _count_selected_cells(corner, Vector2i.DOWN)
+	if left == 0 or right == 0:
+		corner.x += right - left
+	if above == 0 or below == 0:
+		corner.y += below - above
+	return corner
+
+
+# Counts the adjacent cells in this direction, until one that isn't selected.
+func _count_selected_cells(from: Vector2i, direction: Vector2i) -> int:
+	var bounds := Rect2i(0, 0, _columns.size(), _order.size())
+	var cell := from + direction
+	var count := 0
+	while bounds.has_point(cell) and _is_in_selection(_order[cell.y], _columns[cell.x].id):
+		count += 1
+		cell += direction
+	return count
 
 
 func _is_in_selection(row: StringName, column: StringName) -> bool:
@@ -2836,8 +2835,6 @@ func _toggle_row_selection(row: StringName) -> void:
 	if not rows.erase(row):
 		rows[row] = true
 	_select_rows(rows)
-	_anchor_row = row
-	_anchor_column = _active_column
 
 
 func _keep_displayed_selection() -> void:
@@ -2850,8 +2847,6 @@ func _keep_displayed_selection() -> void:
 	if not displayed_rows.has(_active_row):
 		_active_row = &""
 		_active_column = &""
-	if not displayed_rows.has(_anchor_row):
-		_anchor_row = &""
 
 
 # Without rows, no column is selected either.

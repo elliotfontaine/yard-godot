@@ -546,11 +546,11 @@ func _select_block(
 ) -> void:
 	var columns := _view.data_table.get_displayed_columns()
 	var event := InputEventKey.new()
-	event.keycode = KEY_LEFT
+	event.keycode = KEY_RIGHT
 	event.shift_pressed = true
 	event.pressed = true
 	_view.data_table.grab_focus()
-	_view.data_table.set_active_cell(rows[0], last_column)
+	_view.data_table.set_active_cell(rows[0], first_column)
 	for _step in columns.find(last_column) - columns.find(first_column):
 		_view.data_table._gui_input(event)
 	_view.data_table.set_selected_rows(rows)

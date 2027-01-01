@@ -108,7 +108,7 @@ func _press_key(keycode: Key, modifiers := 0) -> void:
 	_table._gui_input(event)
 
 
-## Selects the cells between these ones. The last one becomes active.
+## Selects the cells between these ones. The first one becomes active.
 func _select(first_cell: String, last_cell: String) -> void:
 	_table.set_active_cell(first_cell.substr(1), first_cell.left(1))
 	_click(last_cell, KEY_MASK_SHIFT)
@@ -120,42 +120,161 @@ func _assert_selected(rows: String, columns: String, active_cell: String) -> voi
 	assert_str("%s%s" % [_table.get_active_column(), _table.get_active_row()]).is_equal(active_cell)
 
 
-func test_shift_and_arrows_extend_the_selection_from_its_first_cell() -> void:
+func test_shift_and_arrows_extend_the_selection_from_the_active_cell() -> void:
 	_table.set_active_cell(&"3", &"b")
 	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
 	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
 	_press_key(KEY_DOWN, KEY_MASK_SHIFT)
-	_assert_selected("3 4", "b c d", "d4")
+	_assert_selected("3 4", "b c d", "b3")
+	# Past the active cell, on the other side.
 	for _step in 3:
 		_press_key(KEY_LEFT, KEY_MASK_SHIFT)
-	_assert_selected("3 4", "a b", "a4")
+	_assert_selected("3 4", "a b", "b3")
+	for _step in 2:
+		_press_key(KEY_UP, KEY_MASK_SHIFT)
+	_assert_selected("2 3", "a b", "b3")
 	_press_key(KEY_RIGHT)
-	_assert_selected("4", "b", "b4")
+	_assert_selected("3", "c", "c3")
 
 
-func test_shift_click_extends_the_selection_from_its_first_cell() -> void:
+func test_shift_and_arrows_move_the_corner_opposite_to_the_active_cell() -> void:
 	_select("d4", "b2")
-	_assert_selected("2 3 4", "b c d", "b2")
+	_press_key(KEY_DOWN, KEY_MASK_SHIFT)
+	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
+	_assert_selected("3 4", "c d", "d4")
+
+	_select("b4", "d2")
+	_press_key(KEY_UP, KEY_MASK_SHIFT)
+	_press_key(KEY_LEFT, KEY_MASK_SHIFT)
+	_assert_selected("1 2 3 4", "b c", "b4")
+
+
+func test_shift_and_arrows_start_from_an_active_cell_inside_the_selection() -> void:
+	_select("b2", "e5")
+	_click("c3", 0, MOUSE_BUTTON_RIGHT)
+	_press_key(KEY_DOWN, KEY_MASK_SHIFT)
+	_assert_selected("3 4", "c", "c3")
+
+	# Only inside on one axis: the rows still go to the other end.
+	_select("b2", "d5")
+	_click("c2", 0, MOUSE_BUTTON_RIGHT)
+	_press_key(KEY_DOWN, KEY_MASK_SHIFT)
+	_assert_selected("2 3 4 5 6", "c", "c2")
+
+
+func test_shift_and_arrows_start_from_an_active_cell_out_of_the_selection() -> void:
+	_select("b2", "c3")
+	for _step in 2:
+		_press_key(KEY_RIGHT, KEY_MASK_CMD_OR_CTRL)
+	_assert_selected("2 3", "b c", "d2")
+	_press_key(KEY_DOWN, KEY_MASK_SHIFT)
+	_assert_selected("2 3", "d", "d2")
+
+	_table.deselect_all()
+	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
+	_assert_selected("2", "d e", "d2")
+
+
+func test_shift_and_arrows_only_extend_the_rows_next_to_the_active_one() -> void:
+	_table.set_active_cell(&"5", &"b")
+	_table.set_selected_rows([&"2", &"5", &"6", &"9"])
+	_press_key(KEY_DOWN, KEY_MASK_SHIFT)
+	_assert_selected("5 6 7", "b", "b5")
+
+
+func test_shift_and_arrows_shrink_the_selection_of_all_rows() -> void:
+	_table.set_active_cell(&"1", &"b")
+	_table.select_all()
+	_press_key(KEY_UP, KEY_MASK_SHIFT)
+	assert_int(_table.get_selected_rows().size()).is_equal(29)
+	assert_bool(_table.is_row_selected(&"30")).is_false()
+
+	_table.set_active_cell(&"5", &"b")
+	_table.select_all()
+	_press_key(KEY_UP, KEY_MASK_SHIFT)
+	_assert_selected("4 5", "b", "b5")
+
+
+func test_shift_scrolls_to_the_corner_and_not_to_the_active_cell() -> void:
+	_table.size.x = 250.0
+	await get_tree().process_frame
+	_table.set_active_cell(&"2", &"b")
+	for _step in 2:
+		_press_key(KEY_PAGEDOWN, KEY_MASK_SHIFT)
+	assert_bool(_is_in_view(_table.get_selected_rows().back(), &"b")).is_true()
+	assert_bool(_is_in_view(&"2", &"b")).is_false()
+	_press_key(KEY_END, KEY_MASK_SHIFT)
+	assert_int(_table.get_selected_rows().size()).is_equal(29)
+	assert_bool(_is_in_view(&"30", &"e")).is_true()
+
+	_press_key(KEY_HOME, KEY_MASK_SHIFT)
+	_assert_selected("1 2", "a b", "b2")
+	assert_bool(_is_in_view(&"1", &"a")).is_true()
+
+
+func _is_in_view(row: StringName, column: StringName) -> bool:
+	return _table.get_cell_rect(row, column).has_area()
+
+
+func test_shift_click_extends_the_selection_from_the_active_cell() -> void:
+	_select("d4", "b2")
+	_assert_selected("2 3 4", "b c d", "d4")
 	_click("e5", KEY_MASK_SHIFT)
-	_assert_selected("4 5", "d e", "e5")
+	_assert_selected("4 5", "d e", "d4")
+
+
+func test_shift_without_an_active_cell_selects_one_cell() -> void:
+	_click("c3", KEY_MASK_SHIFT)
+	_assert_selected("3", "c", "c3")
+	_table.set_active_cell(&"", &"")
+	_press_key(KEY_END, KEY_MASK_SHIFT)
+	_assert_selected("30", "e", "e30")
 
 
 func test_dragging_selects_up_to_the_cell_under_the_mouse() -> void:
 	_send_mouse_button(_get_center("b2"), true)
 	_assert_selected("2", "b", "b2")
 	_move_mouse(_get_center("d4"))
-	_assert_selected("2 3 4", "b c d", "d4")
+	_assert_selected("2 3 4", "b c d", "b2")
 	_move_mouse(_get_center("a1"))
-	_assert_selected("1 2", "a b", "a1")
+	_assert_selected("1 2", "a b", "b2")
 	_send_mouse_button(_get_center("a1"), false)
 	_move_mouse(_get_center("d4"))
-	_assert_selected("1 2", "a b", "a1")
+	_assert_selected("1 2", "a b", "b2")
 
-	# From the first cell of the selection.
+	# From the active cell.
 	_send_mouse_button(_get_center("c3"), true, KEY_MASK_SHIFT)
 	_move_mouse(_get_center("c4"))
 	_send_mouse_button(_get_center("c4"), false)
-	_assert_selected("2 3 4", "b c", "c4")
+	_assert_selected("2 3 4", "b c", "b2")
+
+
+func test_a_drag_that_changes_nothing_redraws_nothing() -> void:
+	_send_mouse_button(_get_center("b2"), true)
+	_move_mouse(_get_center("c3"))
+	await get_tree().process_frame
+	var events: Array[String] = []
+	_table.draw.connect(
+		func() -> void:
+			events.append("draw"),
+	)
+	_table.selection_changed.connect(
+		func() -> void:
+			events.append("selection_changed"),
+	)
+	_table.active_cell_changed.connect(
+		func(_row: StringName, _column: StringName) -> void:
+			events.append("active_cell_changed"),
+	)
+	_move_mouse(_get_center("c3") + Vector2(3.0, 1.0))
+	# The timer of the drag ticks several times.
+	await get_tree().create_timer(0.2).timeout
+	assert_array(events).is_empty()
+
+	_move_mouse(_get_center("c4"))
+	await get_tree().process_frame
+	assert_array(events).is_equal(["selection_changed", "draw"])
+	_send_mouse_button(_get_center("c4"), false)
 
 
 func test_dragging_out_of_the_table_scrolls_it() -> void:
@@ -165,22 +284,22 @@ func test_dragging_out_of_the_table_scrolls_it() -> void:
 	_send_mouse_button(_get_center("b3"), true)
 	# Where the column c is cut by the edge, then where the column d would be.
 	_move_mouse(Vector2(_table.size.x + 20.0, _get_center("b3").y))
-	_assert_selected("3", "b c", "c3")
+	_assert_selected("3", "b c", "b3")
 	_move_mouse(Vector2(_table.size.x + 20.0, _get_center("c3").y))
-	_assert_selected("3", "b c d", "d3")
-	assert_bool(_table.get_cell_rect(&"3", &"d").has_area()).is_true()
+	_assert_selected("3", "b c d", "b3")
+	assert_bool(_is_in_view(&"3", &"d")).is_true()
 
 	_move_mouse(Vector2(_table.size.x + 2000.0, _table.size.y + 20.0))
-	var reached_row := _table.get_active_row().to_int()
-	assert_str(_table.get_active_column()).is_equal("e")
-	assert_int(reached_row).is_greater(3)
+	var reached_row_count := _table.get_selected_rows().size()
+	assert_str(_table.get_selected_columns().back()).is_equal("e")
+	assert_int(reached_row_count).is_greater(1)
 	# The mouse stays there.
 	await get_tree().create_timer(0.2).timeout
-	assert_int(_table.get_active_row().to_int()).is_greater(reached_row)
+	assert_int(_table.get_selected_rows().size()).is_greater(reached_row_count)
 	assert_float(_table.scroll_vertical).is_greater(0.0)
 
 	_move_mouse(Vector2(50.0, -5000.0))
-	_assert_selected("1 2 3", "a b", "a1")
+	_assert_selected("1 2 3", "a b", "b3")
 	assert_float(_table.scroll_vertical).is_equal(0.0)
 	_send_mouse_button(Vector2.ZERO, false)
 
@@ -204,7 +323,7 @@ func test_ctrl_click_changes_the_columns_only_out_of_the_selected_ones() -> void
 	_assert_selected("2 6 8", "e", "e8")
 	# The next range starts there.
 	_click("d9", KEY_MASK_SHIFT)
-	_assert_selected("8 9", "d e", "d9")
+	_assert_selected("8 9", "d e", "e8")
 
 
 func test_right_click_keeps_the_selected_rows_and_columns_it_clicks_in() -> void:
@@ -218,9 +337,9 @@ func test_right_click_keeps_the_selected_rows_and_columns_it_clicks_in() -> void
 
 
 func test_selecting_rows_keeps_the_columns_if_the_active_one_is_selected() -> void:
-	_select("b2", "c3")
+	_select("c2", "b3")
 	_table.set_selected_rows([&"1", &"5"])
-	_assert_selected("1 5", "b c", "c3")
+	_assert_selected("1 5", "b c", "c2")
 	_table.select_all()
 	assert_int(_table.get_selected_rows().size()).is_equal(30)
 	assert_array(_table.get_selected_columns()).is_equal([&"b", &"c"])
@@ -228,24 +347,24 @@ func test_selecting_rows_keeps_the_columns_if_the_active_one_is_selected() -> vo
 	_press_key(KEY_RIGHT, KEY_MASK_CMD_OR_CTRL)
 	assert_array(_table.get_selected_columns()).is_equal([&"b", &"c"])
 	_table.set_selected_rows([&"1", &"3"])
-	_assert_selected("1 3", "d", "d3")
+	_assert_selected("1 3", "d", "d2")
 
 	_table.deselect_all()
-	_assert_selected("", "", "d3")
+	_assert_selected("", "", "d2")
 
 
 func test_removed_rows_and_columns_are_deselected() -> void:
 	_select("b2", "d3")
-	_table.get_column(&"b").visible = false
-	_assert_selected("2 3", "c d", "d3")
-	# The range started in the hidden column.
+	_table.get_column(&"d").visible = false
+	_assert_selected("2 3", "b c", "b2")
+	# The next column is now the column e.
 	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
-	_assert_selected("2 3", "d e", "e3")
-	_table.remove_column(&"e")
-	_assert_selected("2 3", "d", "")
+	_assert_selected("2 3", "b c e", "b2")
+	_table.remove_column(&"b")
+	_assert_selected("2 3", "c e", "")
 
 	_table.remove_row(&"2")
-	_assert_selected("3", "d", "")
+	_assert_selected("3", "c e", "")
 	_table.remove_row(&"3")
 	_assert_selected("", "", "")
 
@@ -253,14 +372,19 @@ func test_removed_rows_and_columns_are_deselected() -> void:
 func test_moved_columns_stay_selected_in_display_order() -> void:
 	_select("b2", "d2")
 	_table.get_column(&"d").frozen = true
-	_assert_selected("2", "d b c", "d2")
+	_assert_selected("2", "d b c", "b2")
+	# The column a is now between the columns d and b.
+	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
+	_assert_selected("2", "b c e", "b2")
 
 
 func test_other_select_modes_select_one_cell() -> void:
+	_select("b2", "c3")
 	_table.select_mode = DataTable.SelectMode.SELECT_SINGLE
-	_table.set_active_cell(&"2", &"b")
 	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
 	_assert_selected("2", "c", "c2")
+	_click("d3", KEY_MASK_SHIFT)
+	_assert_selected("3", "d", "d3")
 	_send_mouse_button(_get_center("a1"), true)
 	_move_mouse(_get_center("b2"))
 	_send_mouse_button(_get_center("b2"), false)
@@ -281,14 +405,14 @@ func test_selection_changed_follows_the_selected_columns() -> void:
 	_press_key(KEY_RIGHT, KEY_MASK_SHIFT)
 	_press_key(KEY_RIGHT, KEY_MASK_CMD_OR_CTRL)
 	_press_key(KEY_RIGHT)
-	_table.get_column(&"e").visible = false
-	assert_array(changes).is_equal([[&"b", &"c"], [&"e"], []])
+	_table.get_column(&"d").visible = false
+	assert_array(changes).is_equal([[&"b", &"c"], [&"d"], []])
 
 
 func test_every_selected_cell_is_marked_except_the_active_one() -> void:
 	var style := RecordedStyle.new()
 	_table.add_theme_stylebox_override(&"selected_cell", style)
-	_select("b2", "c3")
+	_select("c3", "b2")
 	assert_array(await _get_drawn_cells(style)).contains_exactly_in_any_order(["b2", "b3", "c2"])
 	# The active cell is out of the selected columns, so it would be edited alone.
 	_press_key(KEY_RIGHT, KEY_MASK_CMD_OR_CTRL)
@@ -312,11 +436,11 @@ func test_reset_changes_every_selected_cell() -> void:
 	_select("b2", "c3")
 	_table.reset_cells()
 	assert_array(_edited_cells).is_equal(["b2", "c2", "b3", "c3"])
-	_assert_selected("2 3", "b c", "c3")
+	_assert_selected("2 3", "b c", "b2")
 
 
 func test_an_edit_only_changes_the_active_column() -> void:
-	_select("b2", "c3")
+	_select("c3", "b2")
 	assert_bool(_table.edit_cell(&"3", &"c")).is_true()
 	_assert_selected("2 3", "c", "c3")
 	_table.get_column(&"c").commit_edit("text")
@@ -324,7 +448,7 @@ func test_an_edit_only_changes_the_active_column() -> void:
 
 
 func test_a_cell_out_of_the_selected_columns_is_edited_alone() -> void:
-	_select("b2", "c3")
+	_select("c3", "b2")
 	_press_key(KEY_RIGHT, KEY_MASK_CMD_OR_CTRL)
 	_table.edit_cell(&"3", &"d")
 	_table.get_column(&"d").commit_edit("text")
@@ -334,7 +458,7 @@ func test_a_cell_out_of_the_selected_columns_is_edited_alone() -> void:
 
 
 func test_a_column_that_handles_its_input_edits_the_selected_rows() -> void:
-	_select("d2", "e3")
+	_select("e3", "d2")
 	_press_key(KEY_ENTER)
 	assert_array(_edited_cells).is_equal(["e2", "e3"])
 	_assert_selected("2 3", "e", "e3")
