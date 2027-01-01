@@ -257,6 +257,12 @@ func test_is_assignable() -> void:
 	assert_bool(ClassUtils.is_assignable(load(Fixtures.SWORD_UID), ["YardTestItem"])).is_true()
 	assert_bool(ClassUtils.is_assignable(load(Fixtures.POTION_UID), ["YardTestWeapon"])).is_false()
 	assert_bool(ClassUtils.is_assignable(Gradient.new(), ["Texture2D", "Gradient"])).is_true()
+	# The name or the script of a class isn't an instance of it.
+	assert_bool(ClassUtils.is_assignable("Material", ["Resource"])).is_false()
+	assert_bool(ClassUtils.is_assignable(&"YardTestItem", ["YardTestItem"])).is_false()
+	var item_script: Script = load(Fixtures.ITEM_SCRIPT_PATH)
+	assert_bool(ClassUtils.is_assignable(item_script, ["YardTestItem"])).is_false()
+	assert_bool(ClassUtils.is_assignable(item_script, ["Script"])).is_true()
 
 
 func test_collections_are_assignable_if_their_elements_are() -> void:

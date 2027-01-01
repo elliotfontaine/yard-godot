@@ -576,11 +576,14 @@ static func convert_implicitly(value: Variant, declared_types: Array[String]) ->
 ## (see [method get_property_declared_types]). [code]null[/code] is assignable to any class type.
 ## The elements of an array or a dictionary must have the declared types too.
 static func is_assignable(value: Variant, declared_types: Array[String]) -> bool:
+	# is_class_of() also reads the name and the script of a class, which aren't instances of it.
+	var is_instance := value is Object and value is not Script
 	for declared_type: String in declared_types:
 		if (
 			(is_type_builtin(typeof(value)) and type_string(typeof(value)) == declared_type)
 			or (value is Object and value.is_class(declared_type))
-			or is_class_of(value, declared_type) or (value == null and is_valid(declared_type))
+			or (is_instance and is_class_of(value, declared_type))
+			or (value == null and is_valid(declared_type))
 			or _is_typed_collection_assignable(value, declared_type)
 		):
 			return true
