@@ -1251,7 +1251,9 @@ func _apply_property_edits(edits: Array[Dictionary]) -> Array[Dictionary]:
 			&"file_resource": source.file_resource,
 			&"property": property,
 			&"old_value": old_value,
-			&"new_value": ClassUtils.duplicate_value(new_value),
+			&"new_value": ClassUtils.duplicate_value(
+				ClassUtils.convert_collection(new_value, old_value),
+			),
 		}
 	if changes.is_empty():
 		return refused
