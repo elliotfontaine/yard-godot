@@ -77,6 +77,24 @@ func _select(rows: Array, column: StringName) -> void:
 	_table.set_selected_rows(rows)
 
 
+## Selects the rows in the columns from one to the other. The first cell is active.
+func _select_block(rows: Array, first_column: StringName, last_column: StringName) -> void:
+	_table.set_active_cell(rows[0], last_column)
+	var displayed_columns := _table.get_displayed_columns()
+	for _step in displayed_columns.find(last_column) - displayed_columns.find(first_column):
+		_press_shift_and(KEY_LEFT)
+	_table.set_selected_rows(rows)
+
+
+func _press_shift_and(keycode: Key) -> void:
+	var event := InputEventKey.new()
+	event.keycode = keycode
+	event.shift_pressed = true
+	event.pressed = true
+	_table.grab_focus()
+	_table._gui_input(event)
+
+
 func _get_edited_rows() -> Array:
 	return _edits.map(
 		func(edit: Array) -> StringName:
@@ -325,6 +343,69 @@ func test_columns_are_pasted_to_the_right() -> void:
 	_table.paste()
 	assert_array(_edits).is_equal([[&"1", &"stock", 1]])
 	assert_array(_refused).is_equal([[&"1", &"", "2"]])
+
+
+func test_copied_columns_are_separated_by_tabs() -> void:
+	_select_block([&"1", &"3"], &"weight", &"stock")
+	_table.copy()
+	assert_str(DataTable._get_clipboard()).is_equal("1 kg\t10 kg\n3 kg\t30 kg")
+
+
+func test_a_copied_cell_fills_several_rows_and_columns() -> void:
+	DataTable._set_clipboard("7")
+	_select_block([&"2", &"4"], &"name", &"stock")
+	_table.paste()
+	assert_array(_edits).is_equal(
+		[
+			[&"2", &"name", "7"],
+			[&"2", &"weight", 7],
+			[&"2", &"stock", 7],
+			[&"4", &"name", "7"],
+			[&"4", &"weight", 7],
+			[&"4", &"stock", 7],
+		],
+	)
+	assert_array(_table.get_selected_columns()).is_equal([&"name", &"weight", &"stock"])
+
+
+func test_pasted_columns_follow_the_selected_ones() -> void:
+	# The columns that get each of the two copied texts.
+	var cases: Array[Array] = [
+		[&"name", &"name", [&"name", &"weight"]],
+		[&"name", &"weight", [&"name", &"weight"]],
+		[&"name", &"stock", [&"name", &"weight"]],
+	]
+	for case in cases:
+		DataTable._set_clipboard("5\t6")
+		_select_block([&"1"], case[0], case[1])
+		_table.paste()
+		assert_array(_table.get_selected_columns()).is_equal(case[2])
+		assert_that(_table.get_cell_value(&"1", &"name")).is_equal("5")
+		assert_that(_table.get_cell_value(&"1", &"weight")).is_equal(6)
+		assert_that(_table.get_cell_value(&"1", &"stock")).is_equal(10)
+		_set_numbered_rows()
+
+	DataTable._set_clipboard("5\t6")
+	_table.add_column(WeightColumn.new(&"price"))
+	_table.set_row(&"1", { &"name": "", &"weight": 0, &"stock": 0, &"price": 0 })
+	_edits.clear()
+	_select_block([&"1"], &"name", &"price")
+	_table.paste()
+	assert_array(_edits).is_equal(
+		[[&"1", &"name", "5"], [&"1", &"weight", 6], [&"1", &"stock", 5], [&"1", &"price", 6]],
+	)
+
+
+func test_the_active_cell_stays_in_the_pasted_columns() -> void:
+	DataTable._set_clipboard("5\t6")
+	_select_block([&"1"], &"name", &"stock")
+	_table.set_active_cell(&"1", &"name")
+	for _step in 2:
+		_press_shift_and(KEY_RIGHT)
+	assert_str(_table.get_active_column()).is_equal("stock")
+	_table.paste()
+	assert_str(_table.get_active_column()).is_equal("name")
+	assert_array(_table.get_selected_columns()).is_equal([&"name", &"weight"])
 
 
 func test_cells_that_cant_be_edited_are_refused() -> void:

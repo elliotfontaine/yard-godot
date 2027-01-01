@@ -279,6 +279,24 @@ func test_a_copied_value_fills_the_selected_cells(
 
 
 @warning_ignore("unused_parameter")
+func test_a_pasted_text_fills_several_properties(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var potion: YardTestItem = load(Fixtures.POTION_UID)
+	var sword: YardTestItem = load(Fixtures.SWORD_UID)
+	DataTable._set_clipboard("7")
+	_select_block([&"potion", &"sword"], &"price", &"kind")
+	_view.do_edit_menu_action(EditMenuAction.PASTE_TO_CELL)
+	assert_array(_get_prices()).is_equal([50, 7, 7])
+	assert_array([potion.kind, sword.kind]).is_equal([&"7", &"7"])
+
+	_undo()
+	assert_array(_get_prices()).is_equal([50, 10, 30])
+	assert_array([potion.kind, sword.kind]).is_equal([&"consumable", &"weapon"])
+
+
+@warning_ignore("unused_parameter")
 func test_a_pasted_text_that_a_column_cant_read_changes_nothing(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
@@ -329,6 +347,32 @@ func test_a_string_id_is_only_pasted_alone(
 
 
 @warning_ignore("unused_parameter")
+func test_the_ids_selected_with_other_cells_are_refused(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var registry := _new_registry([Fixtures.POTION_UID, Fixtures.SWORD_UID])
+	_view.current_registry = registry
+	_select_block([&"sword"], RegistryTableView.STRINGID_COLUMN, &"damage")
+	_assert_clipboard_items(_get_clipboard_texts(3), [true, true, true])
+	DataTable._set_clipboard("saber\t\t45")
+	_view.data_table.paste()
+	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"sword"])
+	assert_int(load(Fixtures.SWORD_UID).damage).is_equal(45)
+	_undo()
+
+	# Typing an ID only edits its cell.
+	_select_block([&"sword"], RegistryTableView.STRINGID_COLUMN, &"damage")
+	_view.do_edit_menu_action(EditMenuAction.EDIT_CELLS)
+	await get_tree().process_frame
+	_view.data_table.get_column(RegistryTableView.STRINGID_COLUMN).commit_edit("saber")
+	assert_array(registry.get_all_string_ids()).is_equal([&"potion", &"saber"])
+
+	_view.current_registry = null
+	RegistryCacheData.erase(registry)
+
+
+@warning_ignore("unused_parameter")
 func test_the_menu_edits_the_selected_cells(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
@@ -370,6 +414,23 @@ func test_the_menu_tells_which_cells_can_be_cut_copied_and_pasted(
 		[false, true, true],
 		[false, true, false],
 	)
+
+
+@warning_ignore("unused_parameter")
+func test_the_menu_counts_the_cells_of_every_selected_column(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	_select_block([&"potion", &"sword"], &"price", &"stats")
+	_assert_clipboard_items(_get_clipboard_texts(6), [true, true, true])
+	# A typed value only goes in the active column.
+	var menu := _view.edit_context_menu
+	var edit_idx := menu.get_item_index(EditMenuAction.EDIT_CELLS)
+	assert_str(menu.get_item_text(edit_idx)).is_equal(tr("Edit Cells (%s)") % 2)
+
+	# The IDs can only be copied.
+	_select_block([&"potion"], RegistryTableView.STRINGID_COLUMN, RegistryTableView.UID_COLUMN)
+	_assert_clipboard_items(_get_clipboard_texts(2), [false, true, false])
 
 
 @warning_ignore("unused_parameter")
@@ -477,6 +538,24 @@ func _paste(text: String, rows: Array[StringName], column: StringName) -> void:
 	_view.data_table.paste()
 
 
+## Selects the cells of these rows, between two columns. The first one of them becomes active.
+func _select_block(
+	rows: Array[StringName],
+	first_column: StringName,
+	last_column: StringName,
+) -> void:
+	var columns := _view.data_table.get_displayed_columns()
+	var event := InputEventKey.new()
+	event.keycode = KEY_LEFT
+	event.shift_pressed = true
+	event.pressed = true
+	_view.data_table.grab_focus()
+	_view.data_table.set_active_cell(rows[0], last_column)
+	for _step in columns.find(last_column) - columns.find(first_column):
+		_view.data_table._gui_input(event)
+	_view.data_table.set_selected_rows(rows)
+
+
 func _assert_clipboard_actions(
 	row: StringName,
 	column: StringName,
@@ -489,14 +568,16 @@ func _assert_clipboard_actions(
 		enabled_for_one_cell,
 	)
 	_view.data_table.select_all()
-	_assert_clipboard_items(
-		[
-			tr("Cut Cell Values (%s)") % 3,
-			tr("Copy Cell Values (%s)") % 3,
-			tr("Paste to Cells (%s)") % 3,
-		],
-		enabled_for_three_cells,
-	)
+	_assert_clipboard_items(_get_clipboard_texts(3), enabled_for_three_cells)
+
+
+## The texts of the menu items that cut, copy and paste several cells.
+func _get_clipboard_texts(cell_count: int) -> Array[String]:
+	return [
+		tr("Cut Cell Values (%s)") % cell_count,
+		tr("Copy Cell Values (%s)") % cell_count,
+		tr("Paste to Cells (%s)") % cell_count,
+	]
 
 
 func _assert_clipboard_items(texts: Array[String], enabled: Array[bool]) -> void:
