@@ -37,7 +37,8 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 
 
 func _can_hold(value: Variant) -> bool:
-	if typeof(value) != type:
+	# An int suits a float too, but would be read as radians in a column that shows degrees.
+	if typeof(value) != type and (value is not int or shows_radians_as_degrees()):
 		return false
 	if property_hint != PROPERTY_HINT_RANGE:
 		return true

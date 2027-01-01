@@ -55,6 +55,10 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 	return line_edit
 
 
+func _can_hold(value: Variant) -> bool:
+	return value is String
+
+
 func _parse_text(text: String) -> Variant:
 	return text
 

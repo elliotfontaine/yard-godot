@@ -25,9 +25,15 @@ extends Control
 ## Rows and columns are always referred to by ID, so sorting and filtering never invalidate a
 ## reference. An empty ID ([code]&""[/code]) means "none".
 ## [br][br]
-## [b]Editing:[/b] The user edits the [i]selected cells[/i] together: those of the selected rows, in
-## the column of the active cell. If the row of the active cell isn't selected, only the active cell
-## is edited. See [signal cells_edited].
+## [b]Selection:[/b] The [i]selected cells[/i] are those of the selected rows, in the selected
+## columns. The user selects them by dragging the mouse, or with the click and the arrow keys while
+## holding [kbd]Shift[/kbd]: the active cell stays where the selection starts. A click while holding
+## [kbd]Ctrl[/kbd] only adds or removes a row. See [method get_selected_rows] and
+## [method get_selected_columns].
+## [br][br]
+## [b]Editing:[/b] The user edits the selected cells together: the value given to the active cell
+## goes in all those whose column can hold it. If the active cell isn't one of them, it is edited
+## alone. See [signal cells_edited] and [method DataTableColumn._can_hold].
 ## [br][br]
 ## [b]Clipboard:[/b] The selected cells are copied as text, in the format of the spreadsheets, and
 ## pasted as far as their column accepts it. See [method copy] and [method paste].
@@ -43,10 +49,11 @@ extends Control
 ## [b]Colors:[/b][br]
 ## - [code]font_color[/code] ([theme_item Tree.font_color]): text of the cells.[br]
 ## - [code]font_readonly_color[/code] ([theme_item Tree.font_disabled_color]): text of the cells that can't be edited because of their column. See [method DataTableColumn.draw_text].[br]
-## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the selected rows.[br]
+## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the cells selected with the active one.[br]
 ## - [code]header_font_color[/code] ([theme_item Tree.title_button_color]): text of the headers. Headers of read-only columns use [code]font_readonly_color[/code].[br]
 ## - [code]header_font_filtered_color[/code] ([code]Color(1, 0.85, 0.3)[/code]): text of the header of [member filter_column], while a filter is active.[br]
-## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If fully transparent, no line is drawn.
+## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If fully transparent, no line is drawn.[br]
+## - [code]selection_line_color[/code] ([code]Color(0.44, 0.73, 0.98)[/code]): lines at the left of the selected rows, and under the headers of the selected columns. If fully transparent, no line is drawn.
 ## [br][br]
 ## [b]Constants:[/b][br]
 ## - [code]row_height[/code] ([code]0[/code]): height of the rows, in pixels. If [code]0[/code], twice [code]font_size[/code].[br]
@@ -72,21 +79,20 @@ extends Control
 ## - [code]header_hover[/code] ([theme_item Tree.title_button_hover]): background of the hovered header.[br]
 ## - [code]row[/code] (none): background of the rows.[br]
 ## - [code]row_alternate[/code] ([code]row[/code]): background of every other row.[br]
-## - [code]row_selected[/code] ([theme_item Tree.selected]): drawn over the background of the selected rows, while the table doesn't have focus.[br]
-## - [code]row_selected_focus[/code] ([theme_item Tree.selected_focus]): drawn over the background of the selected rows, while the table has focus.[br]
-## - [code]selected_cell[/code] ([theme_item Tree.selected]): drawn over the background of the selected cells, except the active one.[br]
-## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn over the active cell, while the table has focus.[br]
-## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn over the active cell, while the table doesn't have focus.[br]
+## - [code]selected_cell[/code] ([theme_item Tree.selected]): drawn over the cells selected with the active one. It should be translucent.[br]
+## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn around the active cell and the cells selected with it, while the table has focus.[br]
+## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn around the active cell and the cells selected with it, while the table doesn't have focus.[br]
 ## - [code]missing_cell[/code] (none): background of the cells for which the row has no value.
 
 ## Emitted when the active cell changes. Both IDs are empty if there is no active cell anymore.
 signal active_cell_changed(row: StringName, column: StringName)
-## Emitted when the set of selected rows changes. See [method get_selected_rows].
+## Emitted when the selected rows or columns change. See [method get_selected_rows] and
+## [method get_selected_columns].
 signal selection_changed
 ## Emitted when a cell is clicked with any mouse button, once the active cell and the selection
-## have been updated. A right click also moves the active cell, and selects its row unless it is
-## already selected, so that a context menu can act on the selection. [param at_position] is local
-## to the table.
+## have been updated. A click that extends the selection doesn't move the active cell. A right click
+## moves it, and selects its row and its column unless they already are, so that a context menu can
+## act on the selection. [param at_position] is local to the table.
 signal cell_clicked(
 	row: StringName,
 	column: StringName,
@@ -107,9 +113,10 @@ signal cell_activated(row: StringName, column: StringName)
 ## back to its default value: the table doesn't know it, and shows the previous one until
 ## [method set_cell_value] is called.
 ## [br][br]
-## [param refused] has one for each cell that can't be edited, or can't have its pasted value, with the
-## same keys. See [method DataTableColumn.is_cell_editable] and [method paste]. The [code]row[/code]
-## or the [code]column[/code] is empty for what is pasted past the end of the table.
+## [param refused] has one for each cell that can't be edited, or can't have its new value, with the
+## same keys. See [method DataTableColumn.is_cell_editable], [method DataTableColumn.commit_edit]
+## and [method paste]. The [code]row[/code] or the [code]column[/code] is empty for what is pasted
+## past the end of the table.
 signal cells_edited(edits: Array[Dictionary], refused: Array[Dictionary])
 ## Emitted when a column header is clicked with any mouse button. [param at_position] is local to
 ## the table.
@@ -125,7 +132,7 @@ signal displayed_rows_changed
 enum SelectMode {
 	SELECT_NONE, ## Rows can't be selected. The active cell can still be moved.
 	SELECT_SINGLE, ## Only one row can be selected at a time.
-	SELECT_MULTI, ## Several rows can be selected, by holding [kbd]Shift[/kbd] or [kbd]Ctrl[/kbd].
+	SELECT_MULTI, ## Several rows and columns can be selected.
 }
 
 const DataTableColumn := preload("./data_table_column.gd")
@@ -139,6 +146,7 @@ const _THEME_COLORS: Dictionary[StringName, Variant] = {
 	&"header_font_color": &"title_button_color",
 	&"header_font_filtered_color": Color(1.0, 0.85, 0.3),
 	&"grid_color": Color(0.7, 0.7, 0.7, 0.25),
+	&"selection_line_color": Color(0.44, 0.73, 0.98),
 }
 const _THEME_CONSTANTS: Dictionary[StringName, int] = {
 	&"row_height": 0,
@@ -164,8 +172,6 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 	&"header_hover": &"title_button_hover",
 	&"row": &"",
 	&"row_alternate": &"",
-	&"row_selected": &"selected",
-	&"row_selected_focus": &"selected_focus",
 	&"selected_cell": &"selected",
 	&"active_cell": &"cursor",
 	&"active_cell_unfocused": &"cursor_unfocused",
@@ -173,6 +179,7 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 }
 
 const _DRAWING_ERROR := "A column can only draw while the table draws its cells."
+const _SELECTION_LINE_WIDTH := 3.0
 # A field of tab-separated text, quoted or not, and what ends it.
 const _TSV_FIELD := "(?:\"((?:[^\"]++|\"\")*+)\"|([^\\t\\n]*))(\\t|\\n|\\z)"
 const _SORT_KEY_RANKS: Dictionary[int, int] = {
@@ -304,11 +311,15 @@ var _is_sorted_order_outdated := true
 # Current visible filtered / sorted order
 var _order: Array[StringName] = []
 
-# Active cell and selection. Shift extends the selection from the anchor row.
+# Active cell and selection. Shift and the drags extend the selection from the active cell. The
+# selected columns are in display order.
 var _active_row: StringName = &""
 var _active_column: StringName = &""
 var _selected_rows: Dictionary[StringName, bool] = { }
-var _anchor_row: StringName = &""
+var _selected_columns: Array[StringName] = []
+var _is_dragging_selection := false
+var _drag_position := Vector2.ZERO
+var _drag_scroll_timer: Timer
 
 # What the last signals reported. See _emit_state_signals().
 var _signaled_active_row: StringName = &""
@@ -398,7 +409,7 @@ var _drawn_column: DataTableColumn
 var _drawn_column_idx := -1
 var _drawn_row: StringName = &""
 var _drawn_cell_rect := Rect2()
-var _is_drawn_row_selected := false
+var _is_drawn_cell_selected := false
 var _cells_layer := Node2D.new()
 var _cell_canvases: Array[Node2D] = []
 var _icon_canvases: Dictionary[Vector2i, RID] = { }
@@ -416,6 +427,7 @@ var _font_selected_color := Color.WHITE
 var _header_font_color := Color.WHITE
 var _header_font_filtered_color := Color.WHITE
 var _grid_color := Color.TRANSPARENT
+var _selection_line_color := Color.TRANSPARENT
 var _row_height := 0.0
 var _header_height := 0.0
 var _cell_margin := 0
@@ -429,8 +441,6 @@ var _header_style: StyleBox
 var _header_hover_style: StyleBox
 var _row_style: StyleBox
 var _row_alternate_style: StyleBox
-var _row_selected_style: StyleBox
-var _row_selected_focus_style: StyleBox
 var _selected_cell_style: StyleBox
 var _active_cell_style: StyleBox
 var _active_cell_unfocused_style: StyleBox
@@ -586,6 +596,14 @@ func _draw() -> void:
 			if _header_style:
 				draw_style_box(_header_style, Rect2(0, 0, frozen_width, _header_height))
 			_draw_header_column_range(0, _frozen_column_count, 0.0, 0.0, visible_width)
+	# Under the cells, so that it doesn't hide the rectangle around the selected ones.
+	if _frozen_column_count > 0:
+		draw_line(
+			Vector2(frozen_width, 0),
+			Vector2(frozen_width, minf(_get_row_y(_order.size()), size.y)),
+			_grid_color.darkened(0.2),
+			2.0,
+		)
 
 
 #region PUBLIC METHODS
@@ -695,11 +713,11 @@ func remove_row(row: StringName) -> void:
 		_is_order_changed = true
 	if _selected_rows.erase(row):
 		_is_selection_changed = true
+		if _selected_rows.is_empty():
+			_selected_columns = []
 	if _active_row == row:
 		_active_row = &""
 		_active_column = &""
-	if _anchor_row == row:
-		_anchor_row = &""
 	_update_content_size()
 	queue_redraw()
 	_emit_state_signals()
@@ -755,8 +773,8 @@ func set_cell_value(row: StringName, column: StringName, value: Variant) -> void
 
 
 ## Starts editing the selected cells from the active one, or only the given cell if it isn't active
-## yet: it then becomes active, and its row the only selected one. Returns [code]false[/code] if the
-## cell can't be edited or its column has no editor, without emitting [signal cell_activated]. See
+## yet: it then becomes the only selected one. Returns [code]false[/code] if the cell can't be
+## edited or its column has no editor, without emitting [signal cell_activated]. See
 ## [method DataTableColumn.is_cell_editable].
 func edit_cell(row: StringName, column: StringName) -> bool:
 	if (row != _active_row or column != _active_column) and _order.has(row) and get_column(column):
@@ -785,9 +803,11 @@ func reset_cells() -> void:
 	_end_edit()
 	if _active_row == &"" or _active_column == &"":
 		return
+	var columns_to_reset := _get_columns_edited_with(_active_row, _active_column)
 	var edits: Array[Dictionary] = []
-	for row in _get_rows_edited_with(_active_row):
-		edits.append(_new_edit(row, _active_column))
+	for row in _get_rows_edited_with(_active_row, _active_column):
+		for column in columns_to_reset:
+			edits.append(_new_edit(row, column))
 	_edit_cells(edits)
 
 
@@ -797,9 +817,13 @@ func reset_cells() -> void:
 func copy() -> void:
 	if _active_row == &"" or _active_column == &"":
 		return
+	var columns_to_copy := _get_columns_edited_with(_active_row, _active_column)
 	_copied_rows = []
-	for row in _get_rows_edited_with(_active_row):
-		_copied_rows.append([_get_copied_cell(row, _active_column)])
+	for row in _get_rows_edited_with(_active_row, _active_column):
+		var copied_cells: Array[Dictionary] = []
+		for column in columns_to_copy:
+			copied_cells.append(_get_copied_cell(row, column))
+		_copied_rows.append(copied_cells)
 	var text := _to_tsv(_copied_rows)
 	_copied_text = _with_unix_line_endings(text)
 	_set_clipboard(text)
@@ -821,8 +845,8 @@ func cut() -> void:
 ## default value, unless the column accepts it.
 ## [br][br]
 ## The copied rows are repeated if the number of selected rows is a multiple of theirs. Otherwise, they
-## are pasted once in the selected rows, then below the last one. The copied columns are pasted from
-## the active one, to the right.
+## are pasted once in the selected rows, then below the last one. So are the copied columns, to the
+## right of the last one.
 func paste() -> void:
 	_end_edit()
 	var copied_rows := _get_rows_to_paste()
@@ -831,9 +855,13 @@ func paste() -> void:
 	var copied_column_count := 0
 	for copied_cells in copied_rows:
 		copied_column_count = maxi(copied_column_count, copied_cells.size())
-	var rows := _get_pasted_ids(_get_rows_edited_with(_active_row), _order, copied_rows.size())
+	var rows := _get_pasted_ids(
+		_get_rows_edited_with(_active_row, _active_column),
+		_order,
+		copied_rows.size(),
+	)
 	var columns_to_paste := _get_pasted_ids(
-		[_active_column],
+		_get_columns_edited_with(_active_row, _active_column),
 		get_displayed_columns(),
 		copied_column_count,
 	)
@@ -842,34 +870,46 @@ func paste() -> void:
 	var refused: Array[Dictionary] = []
 	for row_idx in rows.size():
 		var copied_cells := copied_rows[row_idx % copied_rows.size()]
-		for column_idx in mini(columns_to_paste.size(), copied_cells.size()):
+		for column_idx in columns_to_paste.size():
+			var copied_column_idx := column_idx % copied_column_count
+			if copied_column_idx >= copied_cells.size():
+				continue # This line of the text is shorter than the others.
 			var edit := _new_edit(rows[row_idx], columns_to_paste[column_idx])
-			if _set_pasted_value(edit, copied_cells[column_idx]):
+			if _set_pasted_value(edit, copied_cells[copied_column_idx]):
 				edits.append(edit)
 			else:
 				refused.append(edit)
 
-	if not rows.has(_active_row):
+	if not rows.has(_active_row) or not columns_to_paste.has(_active_column):
 		_active_row = rows[0]
-		_anchor_row = rows[0]
+		_active_column = columns_to_paste[0]
 		_ensure_row_visible(_active_row)
-	set_selected_rows(rows)
+		_ensure_col_visible(_active_column)
+	_replace_selection(
+		_get_selectable_rows(rows),
+		columns_to_paste.filter(
+			func(column: StringName) -> bool:
+				return column != &"",
+		),
+	)
+	queue_redraw()
+	_emit_state_signals()
 	_edit_cells(edits, refused)
 
 
-## Moves the active cell, selects its row and scrolls to it. The active cell is the one that
+## Moves the active cell, selects only this cell and scrolls to it. The active cell is the one that
 ## receives keyboard input. If either ID is empty, clears the active cell and the selection.
 func set_active_cell(row: StringName, column: StringName) -> void:
 	if row != &"" and column != &"" and _order.has(row) and get_column(column):
 		_active_row = row
 		_active_column = column
-		_select_only(row)
+		_select_only(row, column)
 		_ensure_row_visible(row)
 		_ensure_col_visible(column)
 	else:
 		_active_row = &""
 		_active_column = &""
-		_select_only(&"")
+		_select_only(&"", &"")
 	queue_redraw()
 	_emit_state_signals()
 
@@ -886,18 +926,10 @@ func get_active_column() -> StringName:
 
 ## Selects the given rows only. [param rows] is an [Array] of row IDs ([StringName]). The active cell
 ## doesn't move. Rows that aren't displayed are left out. With [constant SELECT_SINGLE], only the
-## first row is selected, and with [constant SELECT_NONE], none.
+## first row is selected, and with [constant SELECT_NONE], none. The selected columns don't change if
+## the column of the active cell is one of them. Otherwise, it becomes the only one.
 func set_selected_rows(rows: Array) -> void:
-	var selection: Dictionary[StringName, bool] = { }
-	if select_mode != SelectMode.SELECT_NONE:
-		var displayed_rows := _get_displayed_row_set()
-		for row_id: Variant in rows:
-			var row := StringName(row_id)
-			if displayed_rows.has(row):
-				selection[row] = true
-				if select_mode == SelectMode.SELECT_SINGLE:
-					break
-	_replace_selection(selection)
+	_select_rows(_get_selectable_rows(rows))
 	queue_redraw()
 	_emit_state_signals()
 
@@ -914,25 +946,30 @@ func is_row_selected(row: StringName) -> bool:
 	return _selected_rows.has(row)
 
 
+## Returns the IDs of the selected columns, in display order. Empty if no row is selected.
+func get_selected_columns() -> Array[StringName]:
+	return _selected_columns.duplicate()
+
+
 ## Selects all displayed rows. Requires [constant SELECT_MULTI]. If there is no active cell, the
-## first cell of the first displayed row becomes active.
+## first cell of the first displayed row becomes active. The selected columns change as with
+## [method set_selected_rows].
 func select_all() -> void:
 	if select_mode != SelectMode.SELECT_MULTI or _order.is_empty():
 		return
-	_replace_selection(_get_displayed_row_set())
 	if _active_row == &"":
 		_active_row = _order[0]
 		_active_column = _columns[0].id if not _columns.is_empty() else &""
-	_anchor_row = _active_row
+	_select_rows(_get_displayed_row_set())
 	_ensure_row_visible(_active_row)
 	_ensure_col_visible(_active_column)
 	queue_redraw()
 	_emit_state_signals()
 
 
-## Deselects all rows. The active cell doesn't move.
+## Deselects all rows and columns. The active cell doesn't move.
 func deselect_all() -> void:
-	_replace_selection({ })
+	_replace_selection({ }, [])
 	queue_redraw()
 	_emit_state_signals()
 
@@ -1031,7 +1068,7 @@ func get_font_readonly_color() -> Color:
 	return _font_readonly_color
 
 
-## Returns the text [Color] of the selected rows, from the [code]font_selected_color[/code] theme
+## Returns the text [Color] of the selected cells, from the [code]font_selected_color[/code] theme
 ## item.
 func get_font_selected_color() -> Color:
 	return _font_selected_color
@@ -1048,16 +1085,29 @@ func get_cell_margin() -> int:
 #region PRIVATE METHODS
 
 func _draw_overlay() -> void:
-	if _frozen_column_count > 0:
-		var frozen_width := _get_frozen_width()
-		_overlay.draw_line(
-			Vector2(frozen_width, 0),
-			Vector2(frozen_width, minf(_get_row_y(_order.size()), size.y)),
-			_grid_color.darkened(0.2),
-			2.0,
-		)
+	if _selection_line_color.a > 0.0 and not _columns.is_empty():
+		for rect in _get_selection_line_rects():
+			_overlay.draw_rect(rect, _selection_line_color)
 	if _focus_style and has_focus():
 		_overlay.draw_style_box(_focus_style, Rect2(Vector2.ZERO, size))
+
+
+# At the left of the selected rows, then under the headers of the selected columns.
+func _get_selection_line_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for rows in _get_visible_row_groups(_selected_rows):
+		var top := maxf(_get_row_y(rows.x), _header_height)
+		var bottom := minf(_get_row_y(rows.y), size.y)
+		if top < bottom:
+			rects.append(Rect2(0.0, top, _SELECTION_LINE_WIDTH, bottom - top))
+	if header_visible:
+		var line_y := _header_height - _SELECTION_LINE_WIDTH
+		for column in _selected_columns:
+			var column_rect := _get_visible_column_rect(_get_column_index(column))
+			if column_rect.has_area():
+				var line_x := column_rect.position.x
+				rects.append(Rect2(line_x, line_y, column_rect.size.x, _SELECTION_LINE_WIDTH))
+	return rects
 
 
 func _draw_column_lines() -> void:
@@ -1089,10 +1139,6 @@ func _draw_row_background(row_idx: int, rect: Rect2) -> void:
 	var style := _row_alternate_style if row_idx % 2 == 1 else _row_style
 	if style:
 		draw_style_box(style, rect)
-	if _selected_rows.has(_order[row_idx]):
-		var selected_style := _row_selected_focus_style if has_focus() else _row_selected_style
-		if selected_style:
-			draw_style_box(selected_style, rect.grow_side(SIDE_BOTTOM, -1.0))
 	if _grid_color.a > 0.0:
 		draw_line(Vector2(rect.position.x, rect.end.y), rect.end, _grid_color)
 
@@ -1104,6 +1150,7 @@ func _update_theme_cache() -> void:
 	_header_font_color = _get_color_item(&"header_font_color")
 	_header_font_filtered_color = _get_color_item(&"header_font_filtered_color")
 	_grid_color = _get_color_item(&"grid_color")
+	_selection_line_color = _get_color_item(&"selection_line_color")
 	_cell_margin = _get_constant_item(&"cell_margin")
 	_font = _get_font_item(&"font")
 	_header_font = _get_font_item(&"header_font")
@@ -1128,8 +1175,6 @@ func _update_theme_cache() -> void:
 	_row_alternate_style = _get_style_item(&"row_alternate")
 	if not _row_alternate_style:
 		_row_alternate_style = _row_style
-	_row_selected_style = _get_style_item(&"row_selected")
-	_row_selected_focus_style = _get_style_item(&"row_selected_focus")
 	_selected_cell_style = _get_style_item(&"selected_cell")
 	_active_cell_style = _get_style_item(&"active_cell")
 	_active_cell_unfocused_style = _get_style_item(&"active_cell_unfocused")
@@ -1233,6 +1278,11 @@ func _setup_components() -> void:
 	_double_click_timer.timeout.connect(_on_double_click_timeout)
 	add_child(_double_click_timer)
 
+	_drag_scroll_timer = Timer.new()
+	_drag_scroll_timer.wait_time = 0.05
+	_drag_scroll_timer.timeout.connect(_on_drag_scroll_timeout)
+	add_child(_drag_scroll_timer)
+
 	_filter_line_edit = LineEdit.new()
 	_filter_line_edit.visible = false
 	_filter_line_edit.right_icon = _filter_icon
@@ -1318,6 +1368,13 @@ func _update_columns() -> void:
 	if _active_column != &"" and not _column_index_by_id.has(_active_column):
 		_active_row = &""
 		_active_column = &""
+	_replace_selection(
+		_selected_rows,
+		get_displayed_columns().filter(
+			func(column: StringName) -> bool:
+				return _selected_columns.has(column),
+		),
+	)
 	if _edited_column != &"" and not _column_index_by_id.has(_edited_column):
 		_end_edit()
 	# The sort column, or how it sorts, may have changed.
@@ -1549,18 +1606,34 @@ func _commit_edit(column: DataTableColumn, value: Variant) -> void:
 	if not _is_edited_column(column):
 		return
 	var edits: Array[Dictionary] = []
-	for row in _get_rows_edited_with(_edited_row):
-		var edit := _new_edit(row, _edited_column)
-		edit[&"new_value"] = value
-		edits.append(edit)
+	var refused: Array[Dictionary] = []
+	var is_shared := column._can_hold(value)
+	for column_id in _get_columns_edited_with(_edited_row, _edited_column):
+		var can_hold := (
+			column_id == _edited_column or (is_shared and get_column(column_id)._can_hold(value))
+		)
+		for row in _get_rows_edited_with(_edited_row, _edited_column):
+			var edit := _new_edit(row, column_id)
+			edit[&"new_value"] = value
+			if can_hold:
+				edits.append(edit)
+			else:
+				refused.append(edit)
 	_end_edit()
-	_edit_cells(edits)
+	_edit_cells(edits, refused)
 
 
-func _get_rows_edited_with(row: StringName) -> Array[StringName]:
-	if _selected_rows.has(row):
+# The selected cells are edited together, and the others alone.
+func _get_rows_edited_with(row: StringName, column: StringName) -> Array[StringName]:
+	if _is_in_selection(row, column):
 		return get_selected_rows()
 	return [row]
+
+
+func _get_columns_edited_with(row: StringName, column: StringName) -> Array[StringName]:
+	if _is_in_selection(row, column):
+		return get_selected_columns()
+	return [column]
 
 
 # One of the edits of cells_edited. Without new_value, the cell goes back to its default value.
@@ -1743,21 +1816,23 @@ func _draw_column_cells(col_idx: int) -> void:
 		var cell_rect := Rect2(column_x, _get_row_y(row_idx), _column_widths[col_idx], _row_height)
 		var profiling_start := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
 		var is_active := row == _active_row and column.id == _active_column
-		if _selected_cell_style and not is_active and _is_cell_selected(row, column.id):
+		_is_drawn_cell_selected = not is_active and _is_cell_selected(row, column.id)
+		_dispatch_cell_draw(canvas, cell_rect, row, column)
+		if _selected_cell_style and _is_drawn_cell_selected:
 			# The grid lines stay visible.
 			var selected_rect := cell_rect.grow_individual(0.0, 0.0, -1.0, -1.0)
 			canvas.draw_style_box(_selected_cell_style, selected_rect)
-		_dispatch_cell_draw(canvas, cell_rect, row, column)
 		if _DEBUG_show_cell_draw_profiling:
 			var ms: float = (Time.get_ticks_msec() - profiling_start) / 1000.0
 			canvas.draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
-		if is_active:
-			var active_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
-			if active_style:
-				canvas.draw_style_box(active_style, cell_rect)
 	_drawn_column = null
 	_drawn_column_idx = -1
 	_previous_shaped_texts = { }
+
+	var outline_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
+	if outline_style:
+		for rect in _get_outline_rects(col_idx):
+			canvas.draw_style_box(outline_style, rect)
 
 
 func _dispatch_cell_draw(
@@ -1773,10 +1848,47 @@ func _dispatch_cell_draw(
 	var value: Variant = get_cell_value(row, column.id)
 	if _is_edit_previewed and row == _edited_row and column.id == _edited_column:
 		value = _edit_preview
-	_is_drawn_row_selected = _selected_rows.has(row)
 	_drawn_row = row
 	_drawn_cell_rect = cell_rect
 	column._draw_cell(canvas, cell_rect, row, value)
+
+
+# The rectangles around the active cell and the cells selected with it, as this column shows them: a
+# side where they go on in the next column, or in rows out of view, is moved out of view.
+func _get_outline_rects(col_idx: int) -> Array[Rect2]:
+	var rows: Dictionary[StringName, bool] = { _active_row: true }
+	var outlined_columns: Array[StringName] = [_active_column]
+	if _is_in_selection(_active_row, _active_column):
+		rows = _selected_rows
+		outlined_columns = _selected_columns
+	var rects: Array[Rect2] = []
+	if not outlined_columns.has(_columns[col_idx].id):
+		return rects
+
+	var left := _get_col_x_pos(col_idx)
+	var right := left + _column_widths[col_idx]
+	if col_idx > 0 and outlined_columns.has(_columns[col_idx - 1].id):
+		left -= _row_height
+	if col_idx + 1 < _columns.size() and outlined_columns.has(_columns[col_idx + 1].id):
+		right += _row_height
+	for row_group in _get_visible_row_groups(rows):
+		var top := _get_row_y(row_group.x)
+		rects.append(Rect2(left, top, right - left, _get_row_y(row_group.y) - top))
+	return rects
+
+
+# The groups of adjacent rows among these, as [first, end) indices into _order. Only looks at the
+# visible rows, and at one more on each side.
+func _get_visible_row_groups(rows: Dictionary[StringName, bool]) -> Array[Vector2i]:
+	var groups: Array[Vector2i] = []
+	var visible_rows := _get_visible_row_range()
+	for row_idx in range(maxi(visible_rows.x - 1, 0), mini(visible_rows.y + 1, _order.size())):
+		if not rows.has(_order[row_idx]):
+			continue
+		if groups.is_empty() or groups[-1].y != row_idx:
+			groups.append(Vector2i(row_idx, row_idx))
+		groups[-1].y += 1
+	return groups
 
 
 func _get_visible_column_rect(col_idx: int) -> Rect2:
@@ -1810,7 +1922,7 @@ func _draw_cell_text(
 	if color.a <= 0.0:
 		if column.read_only or not column._is_cell_editable(_drawn_row):
 			color = _font_readonly_color
-		elif _is_drawn_row_selected:
+		elif _is_drawn_cell_selected:
 			color = _font_selected_color
 		else:
 			color = _font_color
@@ -2302,6 +2414,9 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 
 	if _is_capturing_mouse:
 		_send_cell_input(event, _edited_row, _edited_column)
+	elif _is_dragging_selection:
+		_drag_position = m_pos
+		_extend_selection_to_mouse()
 	elif _resizing_column != &"":
 		var column := get_column(_resizing_column)
 		var dragged_width := _resizing_start_width + m_pos.x - _resizing_start_pos
@@ -2374,10 +2489,13 @@ func _handle_left_press(event: InputEventMouseButton) -> void:
 
 func _handle_left_release() -> void:
 	_resizing_column = &""
+	_is_dragging_selection = false
+	_drag_scroll_timer.stop()
 
 
 # Without a selection modifier, the press goes to the column first, once the cell is active and
-# its row selected: if the column handles it, the other selected rows stay selected.
+# selected: if the column handles it, the other selected cells stay selected. Otherwise, the press
+# may start to drag the selection.
 func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> void:
 	_end_edit()
 
@@ -2390,15 +2508,18 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 	var clicked_row := _order[clicked_idx]
 	var clicked_col := _columns[clicked_col_idx].id
 	var previous_row := _active_row
-	_active_row = clicked_row
-	_active_column = clicked_col
+	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
+	var is_select_modifier := event.shift_pressed or event.ctrl_pressed or event.meta_pressed
+	var is_extending := is_multi_select and event.is_shift_pressed() and _active_row != &""
+	if not is_extending:
+		_active_row = clicked_row
+		_active_column = clicked_col
 	_ensure_row_visible(clicked_row)
 	_ensure_col_visible(clicked_col)
 
-	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
-	var is_select_modifier := event.shift_pressed or event.ctrl_pressed or event.meta_pressed
-	if is_multi_select and event.is_shift_pressed() and _anchor_row != &"":
-		_select_range(_anchor_row, clicked_row)
+	if is_extending:
+		_extend_selection_to(clicked_row, clicked_col)
+		_start_dragging_selection(mouse_pos)
 	elif is_multi_select and (event.is_ctrl_pressed() or event.is_meta_pressed()):
 		_toggle_row_selection(clicked_row)
 		if not _selected_rows.has(clicked_row) and not _selected_rows.is_empty():
@@ -2406,12 +2527,16 @@ func _handle_cell_click(mouse_pos: Vector2, event: InputEventMouseButton) -> voi
 			var is_still_selected := _selected_rows.has(previous_row)
 			_active_row = previous_row if is_still_selected else _selected_rows.keys().back()
 	elif is_select_modifier:
-		_select_only(clicked_row)
+		_select_only(clicked_row, clicked_col)
 	else:
 		if not _selected_rows.has(clicked_row):
-			_select_only(clicked_row)
+			_select_only(clicked_row, clicked_col)
+		elif not _selected_columns.has(clicked_col):
+			_select_column(clicked_col)
 		if not _send_cell_input(event, clicked_row, clicked_col):
-			_select_only(clicked_row)
+			_select_only(clicked_row, clicked_col)
+			if is_multi_select:
+				_start_dragging_selection(mouse_pos)
 	queue_redraw()
 	_emit_state_signals()
 	cell_clicked.emit(clicked_row, clicked_col, mouse_pos, MOUSE_BUTTON_LEFT)
@@ -2442,10 +2567,43 @@ func _handle_other_press(mouse_pos: Vector2, button_index: MouseButton) -> void:
 		_active_row = clicked_row
 		_active_column = clicked_col
 		if not _selected_rows.has(clicked_row):
-			_select_only(clicked_row)
+			_select_only(clicked_row, clicked_col)
+		elif not _selected_columns.has(clicked_col):
+			_select_column(clicked_col)
 		queue_redraw()
 		_emit_state_signals()
 	cell_clicked.emit(clicked_row, clicked_col, mouse_pos, button_index)
+
+
+# The release ends the drag.
+func _start_dragging_selection(mouse_pos: Vector2) -> void:
+	_is_dragging_selection = true
+	_drag_position = mouse_pos
+	_drag_scroll_timer.start()
+
+
+# Goes up to the cell under the mouse. Out of the table, it is the one that would be there, or the
+# nearest one, and the table scrolls to it.
+func _extend_selection_to_mouse() -> void:
+	if _active_row == &"" or _columns.is_empty():
+		return
+	var row_idx := floori((_drag_position.y - _get_row_y(0)) / _row_height)
+	var row := _order[clampi(row_idx, 0, _order.size() - 1)]
+	var column := _columns[_get_nearest_column_index(_drag_position.x)].id
+	_extend_selection_to(row, column)
+	if not _is_selection_changed:
+		return
+	_ensure_row_visible(row)
+	_ensure_col_visible(column)
+	queue_redraw()
+	_emit_state_signals()
+
+
+func _get_nearest_column_index(x: float) -> int:
+	for col_idx in _columns.size():
+		if x < _get_col_x_pos(col_idx) + _column_widths[col_idx]:
+			return col_idx
+	return _columns.size() - 1
 
 
 func _emit_empty_click(mouse_pos: Vector2, button_index: MouseButton) -> void:
@@ -2463,11 +2621,7 @@ func _handle_double_click(mouse_pos: Vector2) -> void:
 		var col_idx := _get_col_at_x(mouse_pos.x)
 		if col_idx != -1:
 			var col := _columns[col_idx].id
-			if not (
-				_selected_rows.size() == 1 and _selected_rows.has(row)
-				and _active_row == row and _active_column == col
-			):
-				set_active_cell(row, col)
+			set_active_cell(row, col)
 			if not edit_cell(row, col):
 				cell_activated.emit(row, col)
 
@@ -2507,12 +2661,14 @@ func _handle_header_double_click(mouse_pos: Vector2) -> void:
 
 func _handle_key_input(event: InputEventKey) -> void:
 	var is_any_cell_active := _active_row != &"" and _active_column != &""
-	var active_row_idx := _order.find(_active_row) if _active_row != &"" else -1
-	var active_column_idx := _get_column_index(_active_column) if _active_column != &"" else -1
-
 	if is_any_cell_active and _send_cell_input(event, _active_row, _active_column):
 		accept_event()
 		return
+
+	# The cell that the arrows start from, as column and row indices.
+	var start := Vector2i(_get_column_index(_active_column), _order.find(_active_row))
+	if event.is_shift_pressed() and select_mode == SelectMode.SELECT_MULTI:
+		start = _get_selection_corner()
 
 	# EDIT CELL
 	if event.is_action_pressed(&"ui_accept"):
@@ -2564,7 +2720,7 @@ func _handle_key_input(event: InputEventKey) -> void:
 		if not is_any_cell_active or select_mode == SelectMode.SELECT_NONE:
 			return
 		if select_mode == SelectMode.SELECT_SINGLE and not _selected_rows.has(_active_row):
-			_select_only(_active_row)
+			_select_only(_active_row, _active_column)
 		else:
 			_toggle_row_selection(_active_row)
 
@@ -2588,43 +2744,38 @@ func _handle_key_input(event: InputEventKey) -> void:
 	elif event.is_action_pressed(&"ui_up", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := maxi(0, active_row_idx - 1)
-		_navigate_to(new_row_idx, active_column_idx, event)
+		_navigate_to(maxi(0, start.y - 1), start.x, event)
 
 	# NAVIGATE DOWN
 	elif event.is_action_pressed(&"ui_down", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := mini(_order.size() - 1, active_row_idx + 1)
-		_navigate_to(new_row_idx, active_column_idx, event)
+		_navigate_to(mini(_order.size() - 1, start.y + 1), start.x, event)
 
 	# NAVIGATE LEFT
 	elif event.is_action_pressed(&"ui_left", true):
 		if not is_any_cell_active:
 			return
-		var new_col_idx := maxi(0, active_column_idx - 1)
-		_navigate_to(active_row_idx, new_col_idx, event)
+		_navigate_to(start.y, maxi(0, start.x - 1), event)
 
 	# NAVIGATE RIGHT
 	elif event.is_action_pressed(&"ui_right", true):
 		if not is_any_cell_active:
 			return
-		var new_col_idx := mini(_columns.size() - 1, active_column_idx + 1)
-		_navigate_to(active_row_idx, new_col_idx, event)
+		_navigate_to(start.y, mini(_columns.size() - 1, start.x + 1), event)
 
 	# NAVIGATE 1 PAGE UP
 	elif event.is_action_pressed(&"ui_page_up", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := maxi(0, active_row_idx - _get_page_row_count())
-		_navigate_to(new_row_idx, active_column_idx, event)
+		_navigate_to(maxi(0, start.y - _get_page_row_count()), start.x, event)
 
 	# NAVIGATE 1 PAGE DOWN
 	elif event.is_action_pressed(&"ui_page_down", true):
 		if not is_any_cell_active:
 			return
-		var new_row_idx := mini(_order.size() - 1, active_row_idx + _get_page_row_count())
-		_navigate_to(new_row_idx, active_column_idx, event)
+		var new_row_idx := mini(_order.size() - 1, start.y + _get_page_row_count())
+		_navigate_to(new_row_idx, start.x, event)
 
 	else:
 		return
@@ -2640,84 +2791,144 @@ func _navigate_to(new_idx: int, new_col_idx: int, key_event: InputEventKey) -> v
 		if (new_col_idx >= 0 and new_col_idx < _columns.size())
 		else &""
 	)
-	var old_row := _active_row
-
-	_active_row = new_row
-	_active_column = new_col
-
-	if key_event.is_shift_pressed() and select_mode == SelectMode.SELECT_MULTI:
-		if _anchor_row == &"":
-			_anchor_row = (
-				old_row
-				if old_row != &""
-				else (_order[0] if not _order.is_empty() else &"")
-			)
-		if _active_row != &"":
-			_select_range(_anchor_row, _active_row)
-	elif key_event.is_command_or_control_pressed():
-		pass
+	var is_multi_select := select_mode == SelectMode.SELECT_MULTI
+	if is_multi_select and key_event.is_shift_pressed() and _active_row != &"":
+		_extend_selection_to(new_row, new_col)
 	else:
-		_select_only(_active_row)
+		_active_row = new_row
+		_active_column = new_col
+		if not key_event.is_command_or_control_pressed():
+			_select_only(new_row, new_col)
 
-	if _active_row != &"":
-		_ensure_row_visible(_active_row)
-		_ensure_col_visible(_active_column)
-
-
-func _select_only(row: StringName) -> void:
-	var selection: Dictionary[StringName, bool] = { }
-	if row != &"" and select_mode != SelectMode.SELECT_NONE:
-		selection[row] = true
-	_replace_selection(selection)
-	_anchor_row = row
+	if new_row != &"":
+		_ensure_row_visible(new_row)
+		_ensure_col_visible(new_col)
 
 
-func _select_range(from_row: StringName, to_row: StringName) -> void:
-	var from_idx := _order.find(from_row)
-	var to_idx := _order.find(to_row)
-	var selection: Dictionary[StringName, bool] = { }
-	for i in range(maxi(mini(from_idx, to_idx), 0), maxi(from_idx, to_idx) + 1):
-		selection[_order[i]] = true
-	_replace_selection(selection)
+func _select_only(row: StringName, column: StringName) -> void:
+	var rows: Dictionary[StringName, bool] = { }
+	if row != &"" and column != &"" and select_mode != SelectMode.SELECT_NONE:
+		rows[row] = true
+	_replace_selection(rows, [column])
 
 
+# The selected columns stay the same if the active one is among them.
+func _select_rows(rows: Dictionary[StringName, bool]) -> void:
+	if _active_column == &"" or _selected_columns.has(_active_column):
+		_replace_selection(rows, _selected_columns)
+	else:
+		_replace_selection(rows, [_active_column])
+
+
+# The selected rows stay the same.
+func _select_column(column: StringName) -> void:
+	_replace_selection(_selected_rows, [column])
+
+
+# Selects the rows and the columns from the active cell to this one.
+func _extend_selection_to(row: StringName, column: StringName) -> void:
+	var rows: Dictionary[StringName, bool] = { }
+	for selected_row in _get_range(_order, _active_row, row):
+		rows[selected_row] = true
+	_replace_selection(rows, _get_range(get_displayed_columns(), _active_column, column))
+
+
+static func _get_range(
+	ids: Array[StringName],
+	from_id: StringName,
+	to_id: StringName,
+) -> Array[StringName]:
+	var from_idx := maxi(ids.find(from_id), 0)
+	var to_idx := maxi(ids.find(to_id), 0)
+	return ids.slice(mini(from_idx, to_idx), maxi(from_idx, to_idx) + 1)
+
+
+# The corner of the selection opposite to the active cell, as column and row indices. Where the
+# active cell has selected cells on both sides, or isn't selected, it is the active cell itself.
+func _get_selection_corner() -> Vector2i:
+	var corner := Vector2i(_get_column_index(_active_column), _order.find(_active_row))
+	if not _is_in_selection(_active_row, _active_column):
+		return corner
+	var left := _count_selected_cells(corner, Vector2i.LEFT)
+	var right := _count_selected_cells(corner, Vector2i.RIGHT)
+	var above := _count_selected_cells(corner, Vector2i.UP)
+	var below := _count_selected_cells(corner, Vector2i.DOWN)
+	if left == 0 or right == 0:
+		corner.x += right - left
+	if above == 0 or below == 0:
+		corner.y += below - above
+	return corner
+
+
+# Counts the adjacent cells in this direction, until one that isn't selected.
+func _count_selected_cells(from: Vector2i, direction: Vector2i) -> int:
+	var bounds := Rect2i(0, 0, _columns.size(), _order.size())
+	var cell := from + direction
+	var count := 0
+	while bounds.has_point(cell) and _is_in_selection(_order[cell.y], _columns[cell.x].id):
+		count += 1
+		cell += direction
+	return count
+
+
+func _is_in_selection(row: StringName, column: StringName) -> bool:
+	return _selected_rows.has(row) and _selected_columns.has(column)
+
+
+# The cells edited with the active one: none of them if it isn't in the selection.
 func _is_cell_selected(row: StringName, column: StringName) -> bool:
-	return column == _active_column and _selected_rows.has(row) and _selected_rows.has(_active_row)
+	return _is_in_selection(row, column) and _is_in_selection(_active_row, _active_column)
 
 
 func _toggle_row_selection(row: StringName) -> void:
-	if _selected_rows.has(row):
-		_selected_rows.erase(row)
-	else:
-		_selected_rows[row] = true
-	_is_selection_changed = true
-	_anchor_row = row
+	var rows: Dictionary[StringName, bool] = _selected_rows.duplicate()
+	if not rows.erase(row):
+		rows[row] = true
+	_select_rows(rows)
 
 
 func _keep_displayed_selection() -> void:
 	var displayed_rows := _get_displayed_row_set()
-	for row: StringName in _selected_rows.keys():
-		if not displayed_rows.has(row):
-			_selected_rows.erase(row)
-			_is_selection_changed = true
+	var rows: Dictionary[StringName, bool] = { }
+	for row in _selected_rows:
+		if displayed_rows.has(row):
+			rows[row] = true
+	_replace_selection(rows, _selected_columns)
 	if not displayed_rows.has(_active_row):
 		_active_row = &""
 		_active_column = &""
-	if not displayed_rows.has(_anchor_row):
-		_anchor_row = &""
 
 
-func _replace_selection(selection: Dictionary[StringName, bool]) -> void:
-	if selection.size() == _selected_rows.size():
-		var is_unchanged := true
-		for row in selection:
-			if not _selected_rows.has(row):
-				is_unchanged = false
-				break
-		if is_unchanged:
-			return
-	_selected_rows = selection
+# Without rows, no column is selected either.
+func _replace_selection(
+	rows: Dictionary[StringName, bool],
+	columns_to_select: Array[StringName],
+) -> void:
+	if rows.is_empty():
+		columns_to_select = []
+	if (
+		columns_to_select == _selected_columns and rows.size() == _selected_rows.size()
+		and rows.has_all(_selected_rows.keys())
+	):
+		return
+	_selected_rows = rows
+	_selected_columns = columns_to_select
 	_is_selection_changed = true
+
+
+# The rows that the select mode allows to select, among those displayed.
+func _get_selectable_rows(rows: Array) -> Dictionary[StringName, bool]:
+	var selectable_rows: Dictionary[StringName, bool] = { }
+	if select_mode == SelectMode.SELECT_NONE:
+		return selectable_rows
+	var displayed_rows := _get_displayed_row_set()
+	for row_id: Variant in rows:
+		var row := StringName(row_id)
+		if displayed_rows.has(row):
+			selectable_rows[row] = true
+			if select_mode == SelectMode.SELECT_SINGLE:
+				break
+	return selectable_rows
 
 
 func _emit_state_signals() -> void:
@@ -2761,6 +2972,11 @@ func _on_column_changed(column: DataTableColumn) -> void:
 
 func _on_double_click_timeout() -> void:
 	_click_count = 0
+
+
+# Out of the table, the mouse keeps scrolling it even if it stays still.
+func _on_drag_scroll_timeout() -> void:
+	_extend_selection_to_mouse()
 
 
 func _on_scroll_container_sorted() -> void:

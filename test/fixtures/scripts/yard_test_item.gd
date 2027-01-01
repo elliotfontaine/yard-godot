@@ -12,3 +12,6 @@ const ItemStats := preload("res://test/fixtures/scripts/item_stats.gd")
 @export var price: int = 0
 @export var kind: StringName = &""
 @export var stats: ItemStats
+@export var weight: float = 0.0
+@export var is_stackable: bool = false
+@export var is_cursed: bool = false

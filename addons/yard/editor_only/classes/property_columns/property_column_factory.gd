@@ -47,6 +47,9 @@ const PRIORITY_LIST: Array[GDScript] = [
 	MathColumn,
 ]
 
+# Changing them would cut a resource from its file, or reset its values.
+const _READ_ONLY_PROPERTIES: Array[StringName] = [&"resource_path", &"script"]
+
 
 ## Returns a column that shows the property described by [param property], a dictionary like those
 ## of [method Object.get_property_list]. Its [code]name[/code] is the ID of the column, and its
@@ -68,5 +71,5 @@ static func _new_column(column_script: GDScript, property: Dictionary) -> Proper
 	column.property_hint = property.get(&"hint", PROPERTY_HINT_NONE)
 	column.hint_string = property.get(&"hint_string", "")
 	column.class_string = property.get(&"class_name", "")
-	column.read_only = usage & PROPERTY_USAGE_READ_ONLY != 0
+	column.read_only = usage & PROPERTY_USAGE_READ_ONLY != 0 or id in _READ_ONLY_PROPERTIES
 	return column

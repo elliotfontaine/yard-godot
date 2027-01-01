@@ -149,6 +149,12 @@ func test_the_arrows_work_right_after_enter_or_escape() -> void:
 		assert_str(_table.get_active_row()).is_equal("price")
 
 
+func test_only_strings_can_be_held() -> void:
+	assert_bool(_column._can_hold("Axe")).is_true()
+	assert_bool(_column._can_hold(5)).is_false()
+	assert_bool(_column._can_hold(null)).is_false()
+
+
 func test_setting_the_placeholder_text_emits_changed() -> void:
 	var emitted := { "count": 0 }
 	_column.changed.connect(func() -> void: emitted.count += 1)

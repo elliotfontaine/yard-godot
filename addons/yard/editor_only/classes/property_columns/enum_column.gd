@@ -43,7 +43,7 @@ func _get_sort_key(value: Variant) -> Variant:
 
 
 func _can_hold(value: Variant) -> bool:
-	if typeof(value) != type:
+	if not super(value):
 		return false
 	if _is_numeric(self):
 		return _get_current_choices().has(int(value))
