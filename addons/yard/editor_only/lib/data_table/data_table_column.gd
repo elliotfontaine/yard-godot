@@ -238,6 +238,28 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 		popup.popup()
 
 
+## Virtual method which can be overridden to return the text that [method DataTable.copy] puts in the
+## clipboard for [param value]. [method _parse_text] should be able to read it back. Not called for
+## [code]null[/code], whose text is empty. By default, returns the text of [method _get_text].
+func _get_copied_text(value: Variant) -> String:
+	return _get_text(value)
+
+
+## Virtual method which can be overridden to return whether the cells can have [param value], which
+## was copied from the same table. If so, [method DataTable.paste] gives it to them as is. If not,
+## its text goes through [method _parse_text]. By default, returns [code]false[/code].
+func _can_hold(_value: Variant) -> bool:
+	return false
+
+
+## Virtual method which can be overridden to return the value that [param text], pasted in a cell,
+## stands for, or [code]null[/code] if the cells can't have it. In that case, [method DataTable.paste]
+## refuses the text, or puts the cell back to its default value if the text is empty. By default,
+## returns [code]null[/code].
+func _parse_text(_text: String) -> Variant:
+	return null
+
+
 ## Virtual method which can be overridden to update any local caches. See [method update_cache].
 func _update_cache() -> void:
 	pass

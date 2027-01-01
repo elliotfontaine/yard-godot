@@ -8,8 +8,8 @@ SPDX-License-Identifier: MIT
 # DataTable
 
 A spreadsheet control for Godot 4.4 and later. It displays rows of data in columns, which draw,
-edit, sort and filter their cells. YARD shows its registries with it, but the table depends neither
-on YARD nor on the editor.
+edit, sort, filter, copy and paste their cells. YARD shows its registries with it, but the table
+depends neither on YARD nor on the editor.
 
 | Script                         | What it is                                                   |
 | ------------------------------ | ------------------------------------------------------------ |

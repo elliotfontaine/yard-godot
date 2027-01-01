@@ -64,6 +64,20 @@ func _get_tooltip(row: StringName, value: Variant) -> String:
 	return "\n".join(lines)
 
 
+# A built-in resource has no file to load: its label can't be read back.
+func _get_copied_text(value: Variant) -> String:
+	var res: Resource = value
+	return get_label(res) if res.is_built_in() else res.resource_path
+
+
+func _parse_text(text: String) -> Variant:
+	var path := resolve_path(text)
+	if "::" in path or not ResourceLoader.exists(path):
+		return null
+	var res := load(path)
+	return res if _can_hold(res) else null
+
+
 ## Nothing shows in the table: the Quick Open dialog belongs to the editor.
 func _create_editor(_row: StringName, _value: Variant) -> Node:
 	return Node.new()

@@ -29,6 +29,9 @@ extends Control
 ## the column of the active cell. If the row of the active cell isn't selected, only the active cell
 ## is edited. See [signal cells_edited].
 ## [br][br]
+## [b]Clipboard:[/b] The selected cells are copied as text, in the format of the spreadsheets, and
+## pasted as far as their column accepts it. See [method copy] and [method paste].
+## [br][br]
 ## [b]Theme:[/b] Each theme item below is taken from the theme overrides of the table, or else from
 ## the [code]DataTable[/code] type of its [Theme], or else from the default value in parentheses
 ## (hardcoded or coming from [Tree]). So without overrides, the table follows the theme of the UI
@@ -93,9 +96,9 @@ signal cell_clicked(
 ## Emitted when the user double-clicks a cell, or presses [code]ui_accept[/code] while it is active,
 ## without starting an edit: the cell can't be edited, or its column has no editor.
 signal cell_activated(row: StringName, column: StringName)
-## Emitted once for all the cells that the user changes together, by editing or resetting them. The
-## edit has then ended, so that a handler can replace the rows and the columns. Not emitted by
-## [method set_cell_value].
+## Emitted once for all the cells that the user changes together, by editing, resetting or pasting
+## them. The edit has then ended, so that a handler can replace the rows and the columns. Not emitted
+## by [method set_cell_value].
 ## [br][br]
 ## [param edits] has a [Dictionary] for each cell whose value changes:[br]
 ## - [code]row[/code] and [code]column[/code]: IDs of the cell.[br]
@@ -104,8 +107,9 @@ signal cell_activated(row: StringName, column: StringName)
 ## back to its default value: the table doesn't know it, and shows the previous one until
 ## [method set_cell_value] is called.
 ## [br][br]
-## [param refused] has one for each cell that can't be edited, with the same keys. See
-## [method DataTableColumn.is_cell_editable].
+## [param refused] has one for each cell that can't be edited, or can't have its pasted value, with the
+## same keys. See [method DataTableColumn.is_cell_editable] and [method paste]. The [code]row[/code]
+## or the [code]column[/code] is empty for what is pasted past the end of the table.
 signal cells_edited(edits: Array[Dictionary], refused: Array[Dictionary])
 ## Emitted when a column header is clicked with any mouse button. [param at_position] is local to
 ## the table.
@@ -169,6 +173,8 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 }
 
 const _DRAWING_ERROR := "A column can only draw while the table draws its cells."
+# A field of tab-separated text, quoted or not, and what ends it.
+const _TSV_FIELD := "(?:\"((?:[^\"]++|\"\")*+)\"|([^\\t\\n]*))(\\t|\\n|\\z)"
 const _SORT_KEY_RANKS: Dictionary[int, int] = {
 	TYPE_NIL: 0,
 	TYPE_INT: 1,
@@ -184,6 +190,8 @@ static var _text_overrun_behavior := (
 	if Engine.get_version_info().hex >= 0x040600
 	else int(TextServer.OVERRUN_TRIM_ELLIPSIS)
 ) as TextServer.OverrunBehavior
+# Stands in for the clipboard of the system where there is none, as in headless mode.
+static var _local_clipboard := ""
 
 ## The columns of the table, in order. Frozen columns are displayed first.
 ## [br][br]
@@ -202,6 +210,9 @@ static var _text_overrun_behavior := (
 @export var editable: bool = true
 ## Whether the user can select no row, one row, or several.
 @export var select_mode: SelectMode = SelectMode.SELECT_MULTI
+## If [code]true[/code], the table handles the [code]ui_copy[/code], [code]ui_cut[/code] and
+## [code]ui_paste[/code] shortcuts.
+@export var shortcut_keys_enabled: bool = true
 ## If [code]true[/code], column headers are visible.
 @export var header_visible: bool = true:
 	set(value):
@@ -363,6 +374,11 @@ var _editor: Node
 var _is_capturing_mouse := false
 var _edit_preview: Variant
 var _is_edit_previewed := false
+
+# Clipboard: the cells copied last, by row, and their text. Each cell has its text, and its value
+# unless the cell is missing. They are pasted as long as the clipboard still holds the text.
+var _copied_rows: Array[Array] = []
+var _copied_text := ""
 
 # Click detection (single vs. double click)
 var _double_click_timer: Timer
@@ -771,8 +787,74 @@ func reset_cells() -> void:
 		return
 	var edits: Array[Dictionary] = []
 	for row in _get_rows_edited_with(_active_row):
-		edits.append({ &"row": row, &"column": _active_column })
+		edits.append(_new_edit(row, _active_column))
 	_edit_cells(edits)
+
+
+## Copies the selected cells to the clipboard, as lines of text whose fields are separated by tabs,
+## as spreadsheets do. See [method DataTableColumn._get_copied_text]. The table also keeps the values
+## of the cells, for [method paste].
+func copy() -> void:
+	if _active_row == &"" or _active_column == &"":
+		return
+	_copied_rows = []
+	for row in _get_rows_edited_with(_active_row):
+		_copied_rows.append([_get_copied_cell(row, _active_column)])
+	var text := _to_tsv(_copied_rows)
+	_copied_text = _with_unix_line_endings(text)
+	_set_clipboard(text)
+
+
+## Copies the selected cells, then puts them back to their default value, as with
+## [method reset_cells].
+func cut() -> void:
+	copy()
+	reset_cells()
+
+
+## Pastes the clipboard in the selected cells, then selects the pasted cells.
+## [br][br]
+## The cells copied from this table keep their values, if the column accepts them: see
+## [method DataTableColumn._can_hold]. Else, the column reads their text, as it does for what comes
+## from another program: see [method DataTableColumn._parse_text]. Cells that accept neither don't
+## change, and are in the refused ones of [signal cells_edited]. An empty text puts a cell back to its
+## default value, unless the column accepts it.
+## [br][br]
+## The copied rows are repeated if the number of selected rows is a multiple of theirs. Otherwise, they
+## are pasted once in the selected rows, then below the last one. The copied columns are pasted from
+## the active one, to the right.
+func paste() -> void:
+	_end_edit()
+	var copied_rows := _get_rows_to_paste()
+	if copied_rows.is_empty() or _active_row == &"" or _active_column == &"":
+		return
+	var copied_column_count := 0
+	for copied_cells in copied_rows:
+		copied_column_count = maxi(copied_column_count, copied_cells.size())
+	var rows := _get_pasted_ids(_get_rows_edited_with(_active_row), _order, copied_rows.size())
+	var columns_to_paste := _get_pasted_ids(
+		[_active_column],
+		get_displayed_columns(),
+		copied_column_count,
+	)
+
+	var edits: Array[Dictionary] = []
+	var refused: Array[Dictionary] = []
+	for row_idx in rows.size():
+		var copied_cells := copied_rows[row_idx % copied_rows.size()]
+		for column_idx in mini(columns_to_paste.size(), copied_cells.size()):
+			var edit := _new_edit(rows[row_idx], columns_to_paste[column_idx])
+			if _set_pasted_value(edit, copied_cells[column_idx]):
+				edits.append(edit)
+			else:
+				refused.append(edit)
+
+	if not rows.has(_active_row):
+		_active_row = rows[0]
+		_anchor_row = rows[0]
+		_ensure_row_visible(_active_row)
+	set_selected_rows(rows)
+	_edit_cells(edits, refused)
 
 
 ## Moves the active cell, selects its row and scrolls to it. The active cell is the one that
@@ -1468,7 +1550,9 @@ func _commit_edit(column: DataTableColumn, value: Variant) -> void:
 		return
 	var edits: Array[Dictionary] = []
 	for row in _get_rows_edited_with(_edited_row):
-		edits.append({ &"row": row, &"column": _edited_column, &"new_value": value })
+		var edit := _new_edit(row, _edited_column)
+		edit[&"new_value"] = value
+		edits.append(edit)
 	_end_edit()
 	_edit_cells(edits)
 
@@ -1479,15 +1563,18 @@ func _get_rows_edited_with(row: StringName) -> Array[StringName]:
 	return [row]
 
 
-# Edits the cells that can be, and emits cells_edited. The edits have its keys, except old_value.
-func _edit_cells(edits: Array[Dictionary]) -> void:
+# One of the edits of cells_edited. Without new_value, the cell goes back to its default value.
+func _new_edit(row: StringName, column: StringName) -> Dictionary:
+	return { &"row": row, &"column": column, &"old_value": get_cell_value(row, column) }
+
+
+# Edits the cells that can be, and emits cells_edited.
+func _edit_cells(edits: Array[Dictionary], refused: Array[Dictionary] = []) -> void:
 	var changes: Array[Dictionary] = []
-	var refused: Array[Dictionary] = []
 	for edit in edits:
 		var row: StringName = edit.row
 		var column: StringName = edit.column
-		var old_value: Variant = get_cell_value(row, column)
-		edit[&"old_value"] = old_value
+		var old_value: Variant = edit.old_value
 		if not has_cell(row, column) or not get_column(column).is_cell_editable(row):
 			refused.append(edit)
 		elif not edit.has(&"new_value"):
@@ -1497,6 +1584,103 @@ func _edit_cells(edits: Array[Dictionary]) -> void:
 			changes.append(edit)
 	if not changes.is_empty() or not refused.is_empty():
 		cells_edited.emit(changes, refused)
+
+
+func _get_copied_cell(row: StringName, column: StringName) -> Dictionary:
+	if not has_cell(row, column):
+		return { &"text": "" }
+	var value: Variant = get_cell_value(row, column)
+	var text := "" if value == null else get_column(column)._get_copied_text(value)
+	return { &"text": text, &"value": value }
+
+
+# The copied cells, or those of the text that another program has put in the clipboard since.
+func _get_rows_to_paste() -> Array[Array]:
+	var text := _with_unix_line_endings(_get_clipboard())
+	return _copied_rows if text == _copied_text else _parse_tsv(text)
+
+
+# The IDs of the rows, or of the columns, to paste in. They are empty past the end of the table.
+static func _get_pasted_ids(
+	selected_ids: Array[StringName],
+	displayed_ids: Array[StringName],
+	copied_count: int,
+) -> Array[StringName]:
+	if selected_ids.size() % copied_count == 0:
+		return selected_ids
+	var ids := selected_ids.slice(0, copied_count)
+	var next_idx := displayed_ids.find(ids.back()) + 1
+	while ids.size() < copied_count:
+		ids.append(displayed_ids[next_idx] if next_idx < displayed_ids.size() else &"")
+		next_idx += 1
+	return ids
+
+
+# Returns false if the cell can't have what was copied.
+func _set_pasted_value(edit: Dictionary, copied_cell: Dictionary) -> bool:
+	edit[&"new_value"] = copied_cell.get(&"value", copied_cell.text)
+	if edit.row == &"" or edit.column == &"":
+		return false
+	var column := get_column(edit.column)
+	if copied_cell.has(&"value") and column._can_hold(copied_cell.value):
+		return true
+	var parsed_value: Variant = column._parse_text(copied_cell.text)
+	if parsed_value != null:
+		edit.new_value = parsed_value
+		return true
+	if copied_cell.text.is_empty():
+		edit.erase(&"new_value")
+		return true
+	return false
+
+
+# The last line only ends with a line break if it is empty. See _parse_tsv().
+static func _to_tsv(rows: Array[Array]) -> String:
+	var lines := PackedStringArray()
+	for cells in rows:
+		var fields := PackedStringArray()
+		for cell: Dictionary in cells:
+			var text: String = cell.text
+			if text.contains("\t") or text.contains("\n") or text.contains("\""):
+				text = "\"%s\"" % text.replace("\"", "\"\"")
+			fields.append(text)
+		lines.append("\t".join(fields))
+	var tsv := "\n".join(lines)
+	return tsv + "\n" if tsv.ends_with("\n") else tsv
+
+
+# The cells of each line, which only have a text. Spreadsheets end the last line too.
+static func _parse_tsv(text: String) -> Array[Array]:
+	if text.is_empty():
+		return []
+	var rows: Array[Array] = [[]]
+	var field_expression := RegEx.create_from_string(_TSV_FIELD)
+	for field in field_expression.search_all(text.trim_suffix("\n")):
+		var quoted_text := field.get_string(1).replace("\"\"", "\"")
+		rows.back().append({ &"text": quoted_text + field.get_string(2) })
+		var separator := field.get_string(3)
+		if separator.is_empty():
+			break
+		if separator == "\n":
+			rows.append([])
+	return rows
+
+
+static func _with_unix_line_endings(text: String) -> String:
+	return text.replace("\r\n", "\n")
+
+
+static func _set_clipboard(text: String) -> void:
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		DisplayServer.clipboard_set(text)
+	else:
+		_local_clipboard = text
+
+
+static func _get_clipboard() -> String:
+	if DisplayServer.has_feature(DisplayServer.FEATURE_CLIPBOARD):
+		return DisplayServer.clipboard_get()
+	return _local_clipboard
 
 
 # Called by DataTableColumn.cancel_edit().
@@ -1954,9 +2138,9 @@ static func _compare_sort_keys(a: Variant, b: Variant) -> int:
 
 
 static func _copy_cells(cells: Dictionary) -> Dictionary[StringName, Variant]:
-	var copy: Dictionary[StringName, Variant] = { }
-	copy.assign(cells)
-	return copy
+	var copied_cells: Dictionary[StringName, Variant] = { }
+	copied_cells.assign(cells)
+	return copied_cells
 
 
 func _get_col_at_x(x: float) -> int:
@@ -2345,6 +2529,20 @@ func _handle_key_input(event: InputEventKey) -> void:
 		if not is_any_cell_active:
 			return
 		reset_cells()
+
+	# COPY, CUT AND PASTE
+	elif shortcut_keys_enabled and event.is_action_pressed(&"ui_copy", false, true):
+		if not is_any_cell_active:
+			return
+		copy()
+	elif shortcut_keys_enabled and event.is_action_pressed(&"ui_cut", false, true):
+		if not is_any_cell_active:
+			return
+		cut()
+	elif shortcut_keys_enabled and event.is_action_pressed(&"ui_paste", false, true):
+		if not is_any_cell_active:
+			return
+		paste()
 
 	# SELECT ALL ROWS
 	elif event.is_action_pressed(&"ui_text_select_all"):

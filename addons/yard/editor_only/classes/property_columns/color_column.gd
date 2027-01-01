@@ -66,6 +66,21 @@ func _get_tooltip(row: StringName, value: Variant) -> String:
 	return super(row, value)
 
 
+func _can_hold(value: Variant) -> bool:
+	return value is Color and (value.a == 1.0 or property_hint != PROPERTY_HINT_COLOR_NO_ALPHA)
+
+
+func _get_copied_text(value: Variant) -> String:
+	return "#" + value.to_html()
+
+
+func _parse_text(text: String) -> Variant:
+	if not Color.html_is_valid(text):
+		return null
+	var color := Color.html(text)
+	return Color(color, 1.0) if property_hint == PROPERTY_HINT_COLOR_NO_ALPHA else color
+
+
 func has_editor() -> bool:
 	return true
 

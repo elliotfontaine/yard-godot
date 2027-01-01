@@ -179,12 +179,12 @@ func test_number_sort_key_is_a_float() -> void:
 	assert_that(_number_column(TYPE_INT)._get_sort_key(3)).is_equal(3.0)
 
 
-func test_parse_editor_text() -> void:
-	assert_that(_number_column(TYPE_INT).parse_editor_text("42")).is_equal(42)
+func test_parse_text() -> void:
+	assert_that(_number_column(TYPE_INT)._parse_text("42")).is_equal(42)
 	var float_column := _number_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "-100,100,0.01")
-	assert_that(float_column.parse_editor_text("4.5")).is_equal(4.5)
-	assert_that(_number_column(TYPE_INT).parse_editor_text("abc")).is_null()
-	assert_that(_number_column(TYPE_FLOAT).parse_editor_text("abc")).is_null()
+	assert_that(float_column._parse_text("4.5")).is_equal(4.5)
+	assert_that(_number_column(TYPE_INT)._parse_text("abc")).is_null()
+	assert_that(_number_column(TYPE_FLOAT)._parse_text("abc")).is_null()
 
 
 func test_number_editor_edits_radians_in_degrees_like_the_inspector() -> void:
@@ -192,33 +192,33 @@ func test_number_editor_edits_radians_in_degrees_like_the_inspector() -> void:
 	var line_edit: LineEdit = _edit(column, PI / 4)
 	assert_str(line_edit.text).is_equal("45.0")
 	# The range and step apply in degrees: 45.04° rounds to 45° before going back to radians.
-	assert_float(column.parse_editor_text("45.04")).is_equal_approx(PI / 4, 0.0001)
-	assert_float(column.parse_editor_text("400")).is_equal_approx(PI, 0.0001)
+	assert_float(column._parse_text("45.04")).is_equal_approx(PI / 4, 0.0001)
+	assert_float(column._parse_text("400")).is_equal_approx(PI, 0.0001)
 
 
 func test_int_rounds_decimal_input_like_the_inspector() -> void:
 	var column := _number_column(TYPE_INT)
-	assert_that(column.parse_editor_text("4.5")).is_equal(5)
-	assert_that(column.parse_editor_text("2.7")).is_equal(3)
-	assert_that(column.parse_editor_text("-4.5")).is_equal(-4)
+	assert_that(column._parse_text("4.5")).is_equal(5)
+	assert_that(column._parse_text("2.7")).is_equal(3)
+	assert_that(column._parse_text("-4.5")).is_equal(-4)
 
 
 func test_input_is_rounded_to_the_hint_step() -> void:
 	var column := _number_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
-	assert_that(column.parse_editor_text("1.3")).is_equal(1.5)
+	assert_that(column._parse_text("1.3")).is_equal(1.5)
 	column = _number_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
-	assert_that(column.parse_editor_text("12")).is_equal(10)
+	assert_that(column._parse_text("12")).is_equal(10)
 	column = _number_column(TYPE_INT, PROPERTY_HINT_RANGE, "1,10,2")
-	assert_that(column.parse_editor_text("4")).is_equal(5)
+	assert_that(column._parse_text("4")).is_equal(5)
 
 
 func test_input_is_kept_within_the_hint_range() -> void:
 	var column := _number_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,100,5")
-	assert_that(column.parse_editor_text("250")).is_equal(100)
+	assert_that(column._parse_text("250")).is_equal(100)
 	column = _number_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5")
-	assert_that(column.parse_editor_text("-3.5")).is_equal(0.0)
+	assert_that(column._parse_text("-3.5")).is_equal(0.0)
 	column = _number_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.5,or_less")
-	assert_that(column.parse_editor_text("-3.5")).is_equal(-3.5)
+	assert_that(column._parse_text("-3.5")).is_equal(-3.5)
 
 
 func test_number_editor_shows_floats_rounded_to_the_step_and_commits_the_number() -> void:
@@ -269,9 +269,7 @@ func test_float_rounds_to_the_inspector_default_step(
 	var column := _number_column(TYPE_FLOAT)
 	var line_edit: LineEdit = _edit(column, 1.234567891)
 	assert_str(line_edit.text).is_equal(String.num(1.234567891, step_decimals(default_step)))
-	assert_that(column.parse_editor_text("2.718281828")).is_equal(
-		snappedf(2.718281828, default_step),
-	)
+	assert_that(column._parse_text("2.718281828")).is_equal(snappedf(2.718281828, default_step))
 
 #endregion
 

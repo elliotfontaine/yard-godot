@@ -10,6 +10,9 @@ extends "res://addons/yard/editor_only/lib/data_table/data_table_column.gd"
 ## for a property. By itself, it shows the value as text, which can't be edited.
 
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
+const ClassUtils := Namespace.ClassUtils
+
+const TEXT_TYPES: Array[Variant.Type] = [TYPE_STRING, TYPE_STRING_NAME]
 
 static var _baseline_offsets: Dictionary[Array, float] = { }
 
@@ -53,6 +56,26 @@ func _get_tooltip(_row: StringName, value: Variant) -> String:
 	return var_to_str(value)
 
 
+func _can_hold(value: Variant) -> bool:
+	var compute_types := ClassUtils.get_declared_types.bind(type, property_hint, hint_string)
+	return ClassUtils.is_assignable(value, get_cached(&"declared_types", compute_types))
+
+
+func _get_copied_text(value: Variant) -> String:
+	return str(value) if type in TEXT_TYPES else var_to_str(value)
+
+
+## Also reads the text typed in the editors of [method _create_line_edit].
+func _parse_text(text: String) -> Variant:
+	if type in TEXT_TYPES:
+		return type_convert(text, type)
+	# str_to_var() would create the objects that the text describes, and run their scripts.
+	if RegEx.create_from_string("\\bObject\\b").search(text):
+		return null
+	var value: Variant = str_to_var(text)
+	return value if _can_hold(value) else null
+
+
 ## Covers the cell with a control editor, and selects the text of a LineEdit.
 func _open_editor(editor: Node, rect: Rect2) -> void:
 	super(editor, rect)
@@ -69,13 +92,6 @@ func _update_cache() -> void:
 ## of their own when activated, rather than only reacting to their input.
 func has_editor() -> bool:
 	return false
-
-
-## Virtual method which can be overridden to return the value that [param text], typed in an
-## editor, stands for, or [code]null[/code] if it stands for none. By default, converts it to the
-## type of the column.
-func parse_editor_text(text: String) -> Variant:
-	return type_convert(text, type)
 
 
 ## Generic memoization for the columns to cache their own derived data (parsed hint strings, etc.).
@@ -127,7 +143,7 @@ static func get_text_baseline_y(
 
 ## Returns a LineEdit that edits a cell as text, starting with [param text], which stands for
 ## [param value]. Submitting the text, or leaving the field after changing it, commits what
-## [method parse_editor_text] makes of it, or cancels the edit if that is [code]null[/code].
+## [method _parse_text] makes of it, or cancels the edit if that is [code]null[/code].
 ## Submitting the same text commits [param value], which the text may round. Escape cancels the edit.
 func _create_line_edit(text: String, value: Variant) -> LineEdit:
 	var line_edit := LineEdit.new()
@@ -167,7 +183,7 @@ static func _is_editor_in_use(editor: Node) -> bool:
 
 
 func _commit_editor_text(text: String) -> void:
-	var value: Variant = parse_editor_text(text)
+	var value: Variant = _parse_text(text)
 	if value == null:
 		cancel_edit()
 	else:

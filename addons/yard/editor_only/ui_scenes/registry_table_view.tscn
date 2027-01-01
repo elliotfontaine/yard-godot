@@ -154,6 +154,7 @@ size_flags_vertical = 3
 focus_mode = 2
 mouse_filter = 1
 script = ExtResource("2_wsykm")
+shortcut_keys_enabled = false
 
 [node name="DragAndDropInfoPanel" type="PanelContainer" parent="VBoxContainer/Border" unique_id=1840337053]
 unique_name_in_owner = true
