@@ -522,7 +522,6 @@ func _apply_editor_theme_to_table() -> void:
 		header_color = root.get_theme_color(&"dark_color_1", &"Editor")
 		alternate_row_color = root.get_theme_color(&"dark_color_3", &"Editor")
 	var header_style := _new_flat_style(header_color)
-	var row_selected_style := _new_flat_style(Color(1, 1, 1, 0.20))
 	var active_cell_style := StyleBoxFlat.new()
 	active_cell_style.draw_center = false
 	active_cell_style.anti_aliasing = false
@@ -548,6 +547,7 @@ func _apply_editor_theme_to_table() -> void:
 		&"grid_color",
 		root.get_theme_color(&"dark_color_1", &"Editor").darkened(0.4),
 	)
+	data_table.add_theme_color_override(&"selection_line_color", accent_color)
 	data_table.add_theme_icon_override(&"sort_arrow", root.get_theme_icon(&"Sort", &"EditorIcons"))
 	data_table.add_theme_icon_override(&"filter", root.get_theme_icon(&"Search", &"EditorIcons"))
 	data_table.add_theme_stylebox_override(&"panel", StyleBoxEmpty.new())
@@ -559,8 +559,6 @@ func _apply_editor_theme_to_table() -> void:
 		_new_flat_style(root.get_theme_color(&"base_color", &"Editor")),
 	)
 	data_table.add_theme_stylebox_override(&"row_alternate", _new_flat_style(alternate_row_color))
-	data_table.add_theme_stylebox_override(&"row_selected", row_selected_style)
-	data_table.add_theme_stylebox_override(&"row_selected_focus", row_selected_style)
 	data_table.add_theme_stylebox_override(
 		&"selected_cell",
 		_new_flat_style(Color(accent_color, 0.25)),

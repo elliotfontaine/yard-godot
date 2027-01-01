@@ -317,7 +317,7 @@ func is_cell_editable(row: StringName) -> bool:
 ## If [param color] is fully transparent, uses the first color that applies:
 ## [method DataTable.get_font_readonly_color] if the column is [member read_only] or
 ## [method _is_cell_editable] returns [code]false[/code],
-## [method DataTable.get_font_selected_color] if the row is selected, or else
+## [method DataTable.get_font_selected_color] if the cell is selected with the active one, or else
 ## [method DataTable.get_font_color]. If [param font] is [code]null[/code], uses
 ## [method DataTable.get_font]. If [param text_alignment] is [code]-1[/code], uses the
 ## [member alignment] of the column. Otherwise, it is a [enum HorizontalAlignment] constant.

@@ -49,10 +49,11 @@ extends Control
 ## [b]Colors:[/b][br]
 ## - [code]font_color[/code] ([theme_item Tree.font_color]): text of the cells.[br]
 ## - [code]font_readonly_color[/code] ([theme_item Tree.font_disabled_color]): text of the cells that can't be edited because of their column. See [method DataTableColumn.draw_text].[br]
-## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the selected rows.[br]
+## - [code]font_selected_color[/code] ([theme_item Tree.font_selected_color]): text of the cells selected with the active one.[br]
 ## - [code]header_font_color[/code] ([theme_item Tree.title_button_color]): text of the headers. Headers of read-only columns use [code]font_readonly_color[/code].[br]
 ## - [code]header_font_filtered_color[/code] ([code]Color(1, 0.85, 0.3)[/code]): text of the header of [member filter_column], while a filter is active.[br]
-## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If fully transparent, no line is drawn.
+## - [code]grid_color[/code] ([code]Color(0.7, 0.7, 0.7, 0.25)[/code]): lines between cells. If fully transparent, no line is drawn.[br]
+## - [code]selection_line_color[/code] ([code]Color(0.44, 0.73, 0.98)[/code]): lines at the left of the selected rows, and under the headers of the selected columns. If fully transparent, no line is drawn.
 ## [br][br]
 ## [b]Constants:[/b][br]
 ## - [code]row_height[/code] ([code]0[/code]): height of the rows, in pixels. If [code]0[/code], twice [code]font_size[/code].[br]
@@ -78,11 +79,9 @@ extends Control
 ## - [code]header_hover[/code] ([theme_item Tree.title_button_hover]): background of the hovered header.[br]
 ## - [code]row[/code] (none): background of the rows.[br]
 ## - [code]row_alternate[/code] ([code]row[/code]): background of every other row.[br]
-## - [code]row_selected[/code] ([theme_item Tree.selected]): drawn over the background of the selected rows, while the table doesn't have focus.[br]
-## - [code]row_selected_focus[/code] ([theme_item Tree.selected_focus]): drawn over the background of the selected rows, while the table has focus.[br]
-## - [code]selected_cell[/code] ([theme_item Tree.selected]): drawn over the background of the selected cells, except the active one.[br]
-## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn over the active cell, while the table has focus.[br]
-## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn over the active cell, while the table doesn't have focus.[br]
+## - [code]selected_cell[/code] ([theme_item Tree.selected]): drawn over the cells selected with the active one. It should be translucent.[br]
+## - [code]active_cell[/code] ([theme_item Tree.cursor]): drawn around the active cell and the cells selected with it, while the table has focus.[br]
+## - [code]active_cell_unfocused[/code] ([theme_item Tree.cursor_unfocused]): drawn around the active cell and the cells selected with it, while the table doesn't have focus.[br]
 ## - [code]missing_cell[/code] (none): background of the cells for which the row has no value.
 
 ## Emitted when the active cell changes. Both IDs are empty if there is no active cell anymore.
@@ -146,6 +145,7 @@ const _THEME_COLORS: Dictionary[StringName, Variant] = {
 	&"header_font_color": &"title_button_color",
 	&"header_font_filtered_color": Color(1.0, 0.85, 0.3),
 	&"grid_color": Color(0.7, 0.7, 0.7, 0.25),
+	&"selection_line_color": Color(0.44, 0.73, 0.98),
 }
 const _THEME_CONSTANTS: Dictionary[StringName, int] = {
 	&"row_height": 0,
@@ -171,8 +171,6 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 	&"header_hover": &"title_button_hover",
 	&"row": &"",
 	&"row_alternate": &"",
-	&"row_selected": &"selected",
-	&"row_selected_focus": &"selected_focus",
 	&"selected_cell": &"selected",
 	&"active_cell": &"cursor",
 	&"active_cell_unfocused": &"cursor_unfocused",
@@ -180,6 +178,7 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 }
 
 const _DRAWING_ERROR := "A column can only draw while the table draws its cells."
+const _SELECTION_LINE_WIDTH := 3.0
 # A field of tab-separated text, quoted or not, and what ends it.
 const _TSV_FIELD := "(?:\"((?:[^\"]++|\"\")*+)\"|([^\\t\\n]*))(\\t|\\n|\\z)"
 const _SORT_KEY_RANKS: Dictionary[int, int] = {
@@ -409,7 +408,7 @@ var _drawn_column: DataTableColumn
 var _drawn_column_idx := -1
 var _drawn_row: StringName = &""
 var _drawn_cell_rect := Rect2()
-var _is_drawn_row_selected := false
+var _is_drawn_cell_selected := false
 var _cells_layer := Node2D.new()
 var _cell_canvases: Array[Node2D] = []
 var _icon_canvases: Dictionary[Vector2i, RID] = { }
@@ -427,6 +426,7 @@ var _font_selected_color := Color.WHITE
 var _header_font_color := Color.WHITE
 var _header_font_filtered_color := Color.WHITE
 var _grid_color := Color.TRANSPARENT
+var _selection_line_color := Color.TRANSPARENT
 var _row_height := 0.0
 var _header_height := 0.0
 var _cell_margin := 0
@@ -440,8 +440,6 @@ var _header_style: StyleBox
 var _header_hover_style: StyleBox
 var _row_style: StyleBox
 var _row_alternate_style: StyleBox
-var _row_selected_style: StyleBox
-var _row_selected_focus_style: StyleBox
 var _selected_cell_style: StyleBox
 var _active_cell_style: StyleBox
 var _active_cell_unfocused_style: StyleBox
@@ -597,6 +595,14 @@ func _draw() -> void:
 			if _header_style:
 				draw_style_box(_header_style, Rect2(0, 0, frozen_width, _header_height))
 			_draw_header_column_range(0, _frozen_column_count, 0.0, 0.0, visible_width)
+	# Under the cells, so that it doesn't hide the rectangle around the selected ones.
+	if _frozen_column_count > 0:
+		draw_line(
+			Vector2(frozen_width, 0),
+			Vector2(frozen_width, minf(_get_row_y(_order.size()), size.y)),
+			_grid_color.darkened(0.2),
+			2.0,
+		)
 
 
 #region PUBLIC METHODS
@@ -1061,7 +1067,7 @@ func get_font_readonly_color() -> Color:
 	return _font_readonly_color
 
 
-## Returns the text [Color] of the selected rows, from the [code]font_selected_color[/code] theme
+## Returns the text [Color] of the selected cells, from the [code]font_selected_color[/code] theme
 ## item.
 func get_font_selected_color() -> Color:
 	return _font_selected_color
@@ -1078,16 +1084,29 @@ func get_cell_margin() -> int:
 #region PRIVATE METHODS
 
 func _draw_overlay() -> void:
-	if _frozen_column_count > 0:
-		var frozen_width := _get_frozen_width()
-		_overlay.draw_line(
-			Vector2(frozen_width, 0),
-			Vector2(frozen_width, minf(_get_row_y(_order.size()), size.y)),
-			_grid_color.darkened(0.2),
-			2.0,
-		)
+	if _selection_line_color.a > 0.0 and not _columns.is_empty():
+		for rect in _get_selection_line_rects():
+			_overlay.draw_rect(rect, _selection_line_color)
 	if _focus_style and has_focus():
 		_overlay.draw_style_box(_focus_style, Rect2(Vector2.ZERO, size))
+
+
+# At the left of the selected rows, then under the headers of the selected columns.
+func _get_selection_line_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for rows in _get_visible_row_groups(_selected_rows):
+		var top := maxf(_get_row_y(rows.x), _header_height)
+		var bottom := minf(_get_row_y(rows.y), size.y)
+		if top < bottom:
+			rects.append(Rect2(0.0, top, _SELECTION_LINE_WIDTH, bottom - top))
+	if header_visible:
+		var line_y := _header_height - _SELECTION_LINE_WIDTH
+		for column in _selected_columns:
+			var column_rect := _get_visible_column_rect(_get_column_index(column))
+			if column_rect.has_area():
+				var line_x := column_rect.position.x
+				rects.append(Rect2(line_x, line_y, column_rect.size.x, _SELECTION_LINE_WIDTH))
+	return rects
 
 
 func _draw_column_lines() -> void:
@@ -1119,10 +1138,6 @@ func _draw_row_background(row_idx: int, rect: Rect2) -> void:
 	var style := _row_alternate_style if row_idx % 2 == 1 else _row_style
 	if style:
 		draw_style_box(style, rect)
-	if _selected_rows.has(_order[row_idx]):
-		var selected_style := _row_selected_focus_style if has_focus() else _row_selected_style
-		if selected_style:
-			draw_style_box(selected_style, rect.grow_side(SIDE_BOTTOM, -1.0))
 	if _grid_color.a > 0.0:
 		draw_line(Vector2(rect.position.x, rect.end.y), rect.end, _grid_color)
 
@@ -1134,6 +1149,7 @@ func _update_theme_cache() -> void:
 	_header_font_color = _get_color_item(&"header_font_color")
 	_header_font_filtered_color = _get_color_item(&"header_font_filtered_color")
 	_grid_color = _get_color_item(&"grid_color")
+	_selection_line_color = _get_color_item(&"selection_line_color")
 	_cell_margin = _get_constant_item(&"cell_margin")
 	_font = _get_font_item(&"font")
 	_header_font = _get_font_item(&"header_font")
@@ -1158,8 +1174,6 @@ func _update_theme_cache() -> void:
 	_row_alternate_style = _get_style_item(&"row_alternate")
 	if not _row_alternate_style:
 		_row_alternate_style = _row_style
-	_row_selected_style = _get_style_item(&"row_selected")
-	_row_selected_focus_style = _get_style_item(&"row_selected_focus")
 	_selected_cell_style = _get_style_item(&"selected_cell")
 	_active_cell_style = _get_style_item(&"active_cell")
 	_active_cell_unfocused_style = _get_style_item(&"active_cell_unfocused")
@@ -1801,21 +1815,23 @@ func _draw_column_cells(col_idx: int) -> void:
 		var cell_rect := Rect2(column_x, _get_row_y(row_idx), _column_widths[col_idx], _row_height)
 		var profiling_start := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
 		var is_active := row == _active_row and column.id == _active_column
-		if _selected_cell_style and not is_active and _is_cell_selected(row, column.id):
+		_is_drawn_cell_selected = not is_active and _is_cell_selected(row, column.id)
+		_dispatch_cell_draw(canvas, cell_rect, row, column)
+		if _selected_cell_style and _is_drawn_cell_selected:
 			# The grid lines stay visible.
 			var selected_rect := cell_rect.grow_individual(0.0, 0.0, -1.0, -1.0)
 			canvas.draw_style_box(_selected_cell_style, selected_rect)
-		_dispatch_cell_draw(canvas, cell_rect, row, column)
 		if _DEBUG_show_cell_draw_profiling:
 			var ms: float = (Time.get_ticks_msec() - profiling_start) / 1000.0
 			canvas.draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
-		if is_active:
-			var active_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
-			if active_style:
-				canvas.draw_style_box(active_style, cell_rect)
 	_drawn_column = null
 	_drawn_column_idx = -1
 	_previous_shaped_texts = { }
+
+	var outline_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
+	if outline_style:
+		for rect in _get_outline_rects(col_idx):
+			canvas.draw_style_box(outline_style, rect)
 
 
 func _dispatch_cell_draw(
@@ -1831,10 +1847,47 @@ func _dispatch_cell_draw(
 	var value: Variant = get_cell_value(row, column.id)
 	if _is_edit_previewed and row == _edited_row and column.id == _edited_column:
 		value = _edit_preview
-	_is_drawn_row_selected = _selected_rows.has(row)
 	_drawn_row = row
 	_drawn_cell_rect = cell_rect
 	column._draw_cell(canvas, cell_rect, row, value)
+
+
+# The rectangles around the active cell and the cells selected with it, as this column shows them: a
+# side where they go on in the next column, or in rows out of view, is moved out of view.
+func _get_outline_rects(col_idx: int) -> Array[Rect2]:
+	var rows: Dictionary[StringName, bool] = { _active_row: true }
+	var outlined_columns: Array[StringName] = [_active_column]
+	if _is_in_selection(_active_row, _active_column):
+		rows = _selected_rows
+		outlined_columns = _selected_columns
+	var rects: Array[Rect2] = []
+	if not outlined_columns.has(_columns[col_idx].id):
+		return rects
+
+	var left := _get_col_x_pos(col_idx)
+	var right := left + _column_widths[col_idx]
+	if col_idx > 0 and outlined_columns.has(_columns[col_idx - 1].id):
+		left -= _row_height
+	if col_idx + 1 < _columns.size() and outlined_columns.has(_columns[col_idx + 1].id):
+		right += _row_height
+	for row_group in _get_visible_row_groups(rows):
+		var top := _get_row_y(row_group.x)
+		rects.append(Rect2(left, top, right - left, _get_row_y(row_group.y) - top))
+	return rects
+
+
+# The groups of adjacent rows among these, as [first, end) indices into _order. Only looks at the
+# visible rows, and at one more on each side.
+func _get_visible_row_groups(rows: Dictionary[StringName, bool]) -> Array[Vector2i]:
+	var groups: Array[Vector2i] = []
+	var visible_rows := _get_visible_row_range()
+	for row_idx in range(maxi(visible_rows.x - 1, 0), mini(visible_rows.y + 1, _order.size())):
+		if not rows.has(_order[row_idx]):
+			continue
+		if groups.is_empty() or groups[-1].y != row_idx:
+			groups.append(Vector2i(row_idx, row_idx))
+		groups[-1].y += 1
+	return groups
 
 
 func _get_visible_column_rect(col_idx: int) -> Rect2:
@@ -1868,7 +1921,7 @@ func _draw_cell_text(
 	if color.a <= 0.0:
 		if column.read_only or not column._is_cell_editable(_drawn_row):
 			color = _font_readonly_color
-		elif _is_drawn_row_selected:
+		elif _is_drawn_cell_selected:
 			color = _font_selected_color
 		else:
 			color = _font_color
