@@ -249,6 +249,14 @@ func test_leaving_the_number_editor_unchanged_keeps_the_decimals_it_hides() -> v
 	assert_that(_table.get_cell_value(&"row", &"column")).is_equal(1.23456)
 
 
+func test_submitting_an_unchanged_number_keeps_the_decimals_it_hides() -> void:
+	var column := _number_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.01")
+	var line_edit: LineEdit = _edit(column, 1.23456)
+	line_edit.text_submitted.emit(line_edit.text)
+	assert_bool(_table.is_editing()).is_false()
+	assert_that(_table.get_cell_value(&"row", &"column")).is_equal(1.23456)
+
+
 @warning_ignore("unused_parameter")
 func test_float_rounds_to_the_inspector_default_step(
 	do_skip := not Engine.is_editor_hint(),

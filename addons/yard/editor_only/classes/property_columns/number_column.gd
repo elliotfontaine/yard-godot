@@ -33,7 +33,7 @@ func has_editor() -> bool:
 
 
 func _create_editor(_row: StringName, value: Variant) -> Node:
-	return _create_line_edit(get_number_text(value))
+	return _create_line_edit(get_number_text(value), value)
 
 
 ## Text that isn't a number stands for none, so the edit is canceled.

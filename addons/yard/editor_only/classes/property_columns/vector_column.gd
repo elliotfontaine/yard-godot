@@ -77,13 +77,13 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 	focused_field.select_all()
 
 
-## The value that the fields of [param editor] make. Components whose text doesn't parse keep
-## their previous value.
+## The value that the fields of [param editor] make. Components whose text hasn't changed, which may
+## round them, or doesn't parse keep their previous value.
 func read_editor_value(editor: HBoxContainer) -> Variant:
 	var components := get_components(editor.get_meta(VALUE_META))
 	for i: int in editor.get_child_count():
 		var text := (editor.get_child(i) as LineEdit).text.strip_edges()
-		if text.is_valid_float():
+		if text.is_valid_float() and text != format_number(components[i]):
 			components[i] = snap_number(text.to_float())
 	return make_value(type, components)
 

@@ -20,7 +20,7 @@ func has_editor() -> bool:
 
 
 func _create_editor(_row: StringName, value: Variant) -> Node:
-	var line_edit := _create_line_edit(str(value) if value != null else "")
+	var line_edit := _create_line_edit(str(value) if value != null else "", value)
 	line_edit.placeholder_text = get_placeholder()
 	return line_edit
 
