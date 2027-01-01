@@ -68,6 +68,18 @@ func test_create_column_copies_the_property() -> void:
 	assert_object(name_only.get_script()).is_same(PropertyColumn)
 
 
+func test_the_file_and_the_script_of_a_resource_are_read_only() -> void:
+	var resource: Resource = load("res://test/fixtures/items/potion.tres")
+	var editable: Array[StringName] = []
+	var read_only: Array[StringName] = []
+	for property in resource.get_property_list():
+		if property.usage & PROPERTY_USAGE_EDITOR:
+			var column := PropertyColumnFactory.create_column(property)
+			(read_only if column.read_only else editable).append(column.id)
+	assert_array(read_only).contains_exactly_in_any_order([&"resource_path", &"script"])
+	assert_array(editable).contains([&"resource_name", &"price"])
+
+
 func test_create_column_picks_the_most_specific_class() -> void:
 	var expected_classes: Array[Array] = [
 		[_column(TYPE_INT, PROPERTY_HINT_RANGE, "0,10"), RangeColumn],
