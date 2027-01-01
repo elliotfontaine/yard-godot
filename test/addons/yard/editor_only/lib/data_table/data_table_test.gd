@@ -84,13 +84,14 @@ class EditedColumn extends DataTableColumn:
 		return editor
 
 
-## Records the rects it is drawn in.
+## Records the cells it is drawn in.
 class RecordedStyle extends StyleBox:
-	var rects: Array[Rect2] = []
+	var table: DataTable
+	var cells: Array[Array] = []
 
 
-	func _draw(_canvas_item: RID, rect: Rect2) -> void:
-		rects.append(rect)
+	func _draw(_canvas_item: RID, _rect: Rect2) -> void:
+		cells.append([table._drawn_row, table._drawn_column.id])
 
 
 ## Edited by a control that cancels the edit when it closes.
@@ -808,6 +809,7 @@ func test_ctrl_click_that_removes_a_row_moves_the_active_cell_to_a_selected_one(
 
 func test_selected_cells_are_marked_except_the_active_one() -> void:
 	var style := RecordedStyle.new()
+	style.table = _table
 	_table.add_theme_stylebox_override(&"selected_cell", style)
 	_table.set_active_cell(&"sword", &"price")
 	_table.set_selected_rows([&"potion", &"sword"])
@@ -905,15 +907,11 @@ func _click(
 ## The cells that a [RecordedStyle] is drawn in, once the table is drawn again.
 func _get_drawn_cells(style: RecordedStyle) -> Array[Array]:
 	await get_tree().process_frame
-	style.rects.clear()
+	style.cells.clear()
 	_table.queue_redraw()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var cells: Array[Array] = []
-	for rect in style.rects:
-		var center := rect.get_center()
-		cells.append([_table.get_row_at_position(center), _table.get_column_at_position(center)])
-	return cells
+	return style.cells
 
 
 func test_edit_cell_opens_the_editor_of_the_column_over_the_cell() -> void:

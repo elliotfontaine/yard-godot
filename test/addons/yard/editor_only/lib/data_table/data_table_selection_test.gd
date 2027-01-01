@@ -40,13 +40,14 @@ class SliderColumn extends DataTableTextColumn:
 		return false
 
 
-## Records the rects it is drawn in.
+## Records the cells it is drawn in.
 class RecordedStyle extends StyleBox:
-	var rects: Array[Rect2] = []
+	var table: DataTable
+	var cells: Array[String] = []
 
 
-	func _draw(_canvas_item: RID, rect: Rect2) -> void:
-		rects.append(rect)
+	func _draw(_canvas_item: RID, _rect: Rect2) -> void:
+		cells.append(table._drawn_column.id + table._drawn_row)
 
 
 func before_test() -> void:
@@ -425,6 +426,7 @@ func test_selection_changed_follows_the_selected_columns() -> void:
 
 func test_every_selected_cell_is_marked_except_the_active_one() -> void:
 	var style := RecordedStyle.new()
+	style.table = _table
 	_table.add_theme_stylebox_override(&"selected_cell", style)
 	_select("c3", "b2")
 	assert_array(await _get_drawn_cells(style)).contains_exactly_in_any_order(["b2", "b3", "c2"])
@@ -435,15 +437,11 @@ func test_every_selected_cell_is_marked_except_the_active_one() -> void:
 
 func _get_drawn_cells(style: RecordedStyle) -> Array[String]:
 	await get_tree().process_frame
-	style.rects.clear()
+	style.cells.clear()
 	_table.queue_redraw()
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var cells: Array[String] = []
-	for rect in style.rects:
-		var center := rect.get_center()
-		cells.append(_table.get_column_at_position(center) + _table.get_row_at_position(center))
-	return cells
+	return style.cells
 
 
 func test_reset_changes_every_selected_cell() -> void:

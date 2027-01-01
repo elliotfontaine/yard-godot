@@ -180,6 +180,7 @@ const _THEME_STYLES: Dictionary[StringName, StringName] = {
 
 const _DRAWING_ERROR := "A column can only draw while the table draws its cells."
 const _SELECTION_LINE_WIDTH := 3.0
+const _MAX_SHAPED_TEXTS := 200 # Per column. Should be more than the texts in view.
 # A field of tab-separated text, quoted or not, and what ends it.
 const _TSV_FIELD := "(?:\"((?:[^\"]++|\"\")*+)\"|([^\\t\\n]*))(\\t|\\n|\\z)"
 const _SORT_KEY_RANKS: Dictionary[int, int] = {
@@ -353,23 +354,23 @@ var _divider_width := 5
 var _sort_icon: Texture2D
 var _filter_icon: Texture2D
 
-# Hover state of the header. Only the header shows it, so the table is redrawn when it changes,
-# not at each mouse motion.
+# Hover state of the header. Only the header shows it, so it is redrawn when it changes, not at each
+# mouse motion.
 var _mouse_over_divider := -1:
 	set(value):
 		if value != _mouse_over_divider:
 			_mouse_over_divider = value
-			queue_redraw()
+			_header_canvas.queue_redraw()
 var _hovered_header_col: StringName = &"":
 	set(value):
 		if value != _hovered_header_col:
 			_hovered_header_col = value
-			queue_redraw()
+			_header_canvas.queue_redraw()
 var _is_sort_icon_hovered := false:
 	set(value):
 		if value != _is_sort_icon_hovered:
 			_is_sort_icon_hovered = value
-			queue_redraw()
+			_header_canvas.queue_redraw()
 
 # Column filter (double-click a header to search within that column). While several sort and
 # filter properties change at once, the rows are sorted and filtered once, at the end.
@@ -402,23 +403,25 @@ var _click_position_threshold := 5 # pixels
 var _tooltip_row: StringName = &""
 var _tooltip_col: StringName = &""
 
-# Rendering: the cell being drawn; the canvas on which each displayed column draws its cells, and
-# the canvas items that draw icons with a filter of their own, by column index and by filter; the
-# node that draws over the cells.
+# Rendering: the cell being drawn, and from back to front, the canvases that draw the backgrounds of
+# the rows, the headers with the lines between columns, the cells of each displayed column, and what
+# goes over them. Scrolling moves the strips that the canvases hold: see VerticalStrip.
 var _drawn_column: DataTableColumn
 var _drawn_column_idx := -1
 var _drawn_row: StringName = &""
 var _drawn_cell_rect := Rect2()
+var _drawn_canvas: Node2D
 var _is_drawn_cell_selected := false
+var _background_canvas := Node2D.new()
+var _background_strip := VerticalStrip.new(_draw_row_background)
+var _header_canvas := Node2D.new()
 var _cells_layer := Node2D.new()
 var _cell_canvases: Array[Node2D] = []
-var _icon_canvases: Dictionary[Vector2i, RID] = { }
+var _cell_strips: Array[VerticalStrip] = []
 var _overlay := Node2D.new()
 
-# Texts shaped by each canvas, by text and font, until the theme changes. A canvas reuses those of
-# its previous draw and forgets those it doesn't draw again.
+# Texts shaped for each column, by text and font, until the theme changes.
 var _shaped_texts: Array[Dictionary] = []
-var _previous_shaped_texts: Dictionary = { }
 
 # Theme items resolved by _update_theme_cache().
 var _font_color := Color.WHITE
@@ -451,8 +454,13 @@ var _baseline_offsets: Dictionary[Array, float] = { }
 
 
 func _init() -> void:
+	_background_canvas.add_child(_background_strip)
+	add_child(_background_canvas, false, INTERNAL_MODE_FRONT)
+	add_child(_header_canvas, false, INTERNAL_MODE_FRONT)
 	add_child(_cells_layer, false, INTERNAL_MODE_FRONT)
 	add_child(_overlay, false, INTERNAL_MODE_FRONT)
+	_background_canvas.draw.connect(_draw_backgrounds)
+	_header_canvas.draw.connect(_draw_header)
 	_overlay.draw.connect(_draw_overlay)
 
 
@@ -478,9 +486,6 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_PREDELETE:
-			for canvas: RID in _icon_canvases.values():
-				RenderingServer.free_rid(canvas)
 		NOTIFICATION_THEME_CHANGED:
 			_update_theme_cache()
 			_update_column_caches()
@@ -566,44 +571,12 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	_overlay.queue_redraw()
-	for canvas in _cell_canvases:
-		canvas.queue_redraw()
+	_background_strip.invalidate()
+	for strip in _cell_strips:
+		strip.invalidate()
+	_queue_scroll_redraw()
 	if _panel_style:
 		draw_style_box(_panel_style, Rect2(Vector2.ZERO, size))
-	if _columns.is_empty():
-		return
-
-	var frozen_width := _get_frozen_width()
-	var visible_width := _get_visible_width()
-	var visible_rows := _get_visible_row_range()
-	for row_idx in range(visible_rows.x, visible_rows.y):
-		_draw_row_background(row_idx, Rect2(0, _get_row_y(row_idx), visible_width, _row_height))
-	if _grid_color.a > 0.0:
-		_draw_column_lines()
-
-	if header_visible:
-		if _header_style:
-			draw_style_box(_header_style, Rect2(0, 0, size.x, _header_height))
-		_draw_header_column_range(
-			_frozen_column_count,
-			_columns.size(),
-			frozen_width - _scroll_container.scroll_horizontal,
-			frozen_width,
-			visible_width,
-		)
-		if _frozen_column_count > 0:
-			if _header_style:
-				draw_style_box(_header_style, Rect2(0, 0, frozen_width, _header_height))
-			_draw_header_column_range(0, _frozen_column_count, 0.0, 0.0, visible_width)
-	# Under the cells, so that it doesn't hide the rectangle around the selected ones.
-	if _frozen_column_count > 0:
-		draw_line(
-			Vector2(frozen_width, 0),
-			Vector2(frozen_width, minf(_get_row_y(_order.size()), size.y)),
-			_grid_color.darkened(0.2),
-			2.0,
-		)
 
 
 #region PUBLIC METHODS
@@ -1084,6 +1057,64 @@ func get_cell_margin() -> int:
 
 #region PRIVATE METHODS
 
+# Unlike queue_redraw(), only draws the rows that come into view, and moves the others.
+func _queue_scroll_redraw() -> void:
+	_background_canvas.queue_redraw()
+	_header_canvas.queue_redraw()
+	for canvas in _cell_canvases:
+		canvas.queue_redraw()
+	_overlay.queue_redraw()
+
+
+func _draw_backgrounds() -> void:
+	var visible_width := _get_visible_width()
+	var body := Rect2(0.0, _header_height, visible_width, maxf(0.0, size.y - _header_height))
+	_clip_canvas(_background_canvas, body)
+	_background_strip.position.y = _get_row_y(0)
+	_background_strip.show_rows(
+		_get_visible_row_range() if not _columns.is_empty() else Vector2i.ZERO,
+		_row_height,
+	)
+
+
+# Has to be called at each draw, which resets the clipping.
+func _clip_canvas(canvas: Node2D, rect: Rect2) -> void:
+	RenderingServer.canvas_item_set_clip(canvas.get_canvas_item(), true)
+	RenderingServer.canvas_item_set_custom_rect(canvas.get_canvas_item(), true, rect)
+
+
+func _draw_header() -> void:
+	if _columns.is_empty():
+		return
+	var frozen_width := _get_frozen_width()
+	var visible_width := _get_visible_width()
+	if _grid_color.a > 0.0:
+		_draw_column_lines()
+	if header_visible:
+		if _header_style:
+			_header_canvas.draw_style_box(_header_style, Rect2(0, 0, size.x, _header_height))
+		_draw_header_column_range(
+			_frozen_column_count,
+			_columns.size(),
+			frozen_width - _scroll_container.scroll_horizontal,
+			frozen_width,
+			visible_width,
+		)
+		if _frozen_column_count > 0:
+			if _header_style:
+				var frozen_rect := Rect2(0, 0, frozen_width, _header_height)
+				_header_canvas.draw_style_box(_header_style, frozen_rect)
+			_draw_header_column_range(0, _frozen_column_count, 0.0, 0.0, visible_width)
+	# Under the cells, so that it doesn't hide the rectangle around the selected ones.
+	if _frozen_column_count > 0:
+		_header_canvas.draw_line(
+			Vector2(frozen_width, 0),
+			Vector2(frozen_width, minf(_get_row_y(_order.size()), size.y)),
+			_grid_color.darkened(0.2),
+			2.0,
+		)
+
+
 func _draw_overlay() -> void:
 	if _selection_line_color.a > 0.0 and not _columns.is_empty():
 		for rect in _get_selection_line_rects():
@@ -1118,16 +1149,16 @@ func _draw_column_lines() -> void:
 	for col_idx in _columns.size():
 		var x := _get_col_x_pos(col_idx)
 		if x >= _get_scrolled_columns_left(col_idx) and x < visible_width:
-			draw_line(Vector2(x, _header_height), Vector2(x, bottom), _grid_color)
+			_header_canvas.draw_line(Vector2(x, _header_height), Vector2(x, bottom), _grid_color)
 	var last_idx := _columns.size() - 1
 	var end_x := _get_col_x_pos(last_idx) + _column_widths[last_idx]
 	if end_x > _get_scrolled_columns_left(last_idx) and end_x <= visible_width:
-		draw_line(Vector2(end_x, _header_height), Vector2(end_x, bottom), _grid_color)
+		_header_canvas.draw_line(Vector2(end_x, _header_height), Vector2(end_x, bottom), _grid_color)
 	if _mouse_over_divider >= 0 and _mouse_over_divider < _columns.size():
 		var divider_x := _get_col_x_pos(_mouse_over_divider) + _column_widths[_mouse_over_divider]
 		var left := _get_scrolled_columns_left(_mouse_over_divider)
 		if divider_x > left and divider_x <= visible_width:
-			draw_line(
+			_header_canvas.draw_line(
 				Vector2(divider_x, _header_height),
 				Vector2(divider_x, bottom),
 				_grid_color,
@@ -1135,12 +1166,13 @@ func _draw_column_lines() -> void:
 			)
 
 
-func _draw_row_background(row_idx: int, rect: Rect2) -> void:
+func _draw_row_background(canvas: Node2D, row_idx: int) -> void:
+	var rect := Rect2(0.0, 0.0, _get_visible_width(), _row_height)
 	var style := _row_alternate_style if row_idx % 2 == 1 else _row_style
 	if style:
-		draw_style_box(style, rect)
+		canvas.draw_style_box(style, rect)
 	if _grid_color.a > 0.0:
-		draw_line(Vector2(rect.position.x, rect.end.y), rect.end, _grid_color)
+		canvas.draw_line(Vector2(0.0, rect.end.y), rect.end, _grid_color)
 
 
 func _update_theme_cache() -> void:
@@ -1385,12 +1417,8 @@ func _update_columns() -> void:
 
 func _update_cell_canvases() -> void:
 	while _cell_canvases.size() > _columns.size():
-		var col_idx := _cell_canvases.size() - 1
-		for key: Vector2i in _icon_canvases.keys():
-			if key.x == col_idx:
-				RenderingServer.free_rid(_icon_canvases[key])
-				_icon_canvases.erase(key)
 		var canvas: Node2D = _cell_canvases.pop_back()
+		_cell_strips.pop_back()
 		_shaped_texts.pop_back()
 		# Out of the tree, queue_free() goes to a tree that may never process it.
 		if canvas.is_inside_tree():
@@ -1400,7 +1428,11 @@ func _update_cell_canvases() -> void:
 			canvas.free()
 	while _cell_canvases.size() < _columns.size():
 		var canvas := Node2D.new()
-		canvas.draw.connect(_draw_column_cells.bind(_cell_canvases.size()))
+		canvas.draw.connect(_draw_column.bind(_cell_canvases.size()))
+		var strip := VerticalStrip.new(_draw_cell.bind(_cell_canvases.size()))
+		strip.show_behind_parent = true # The canvas draws the outlines of the cells.
+		canvas.add_child(strip)
+		_cell_strips.append(strip)
 		_cells_layer.add_child(canvas)
 		_cell_canvases.append(canvas)
 		_shaped_texts.append({ })
@@ -1494,7 +1526,7 @@ func _apply_scroll() -> void:
 		_scroll_container.scroll_vertical != vertical
 		or _scroll_container.scroll_horizontal != horizontal
 	)
-	queue_redraw()
+	_queue_scroll_redraw()
 
 
 func _get_scrolled_columns_left(col_idx: int) -> float:
@@ -1793,52 +1825,52 @@ func _send_cell_input(event: InputEvent, row: StringName, col: StringName) -> bo
 func _queue_column_redraw(column: DataTableColumn) -> void:
 	var col_idx := _get_column_index(column.id)
 	if col_idx >= 0:
+		_cell_strips[col_idx].invalidate()
 		_cell_canvases[col_idx].queue_redraw()
 
 
-func _draw_column_cells(col_idx: int) -> void:
-	for key: Vector2i in _icon_canvases:
-		if key.x == col_idx:
-			RenderingServer.canvas_item_clear(_icon_canvases[key])
+func _draw_column(col_idx: int) -> void:
 	if col_idx >= _columns.size():
 		return
 	var canvas := _cell_canvases[col_idx]
 	var visible_rect := _get_visible_column_rect(col_idx)
-	RenderingServer.canvas_item_set_clip(canvas.get_canvas_item(), true)
-	RenderingServer.canvas_item_set_custom_rect(canvas.get_canvas_item(), true, visible_rect)
+	_clip_canvas(canvas, visible_rect)
 	if not visible_rect.has_area():
-		_shaped_texts[col_idx].clear()
 		return
-
-	var column := _columns[col_idx]
-	var column_x := _get_col_x_pos(col_idx)
-	var visible_rows := _get_visible_row_range()
-	_drawn_column = column
-	_drawn_column_idx = col_idx
-	_previous_shaped_texts = _shaped_texts[col_idx]
-	_shaped_texts[col_idx] = { }
-	for row_idx in range(visible_rows.x, visible_rows.y):
-		var row := _order[row_idx]
-		var cell_rect := Rect2(column_x, _get_row_y(row_idx), _column_widths[col_idx], _row_height)
-		var profiling_start := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
-		var is_active := row == _active_row and column.id == _active_column
-		_is_drawn_cell_selected = not is_active and _is_cell_selected(row, column.id)
-		_dispatch_cell_draw(canvas, cell_rect, row, column)
-		if _selected_cell_style and _is_drawn_cell_selected:
-			# The grid lines stay visible.
-			var selected_rect := cell_rect.grow_individual(0.0, 0.0, -1.0, -1.0)
-			canvas.draw_style_box(_selected_cell_style, selected_rect)
-		if _DEBUG_show_cell_draw_profiling:
-			var ms: float = (Time.get_ticks_msec() - profiling_start) / 1000.0
-			canvas.draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
-	_drawn_column = null
-	_drawn_column_idx = -1
-	_previous_shaped_texts = { }
+	var strip := _cell_strips[col_idx]
+	strip.position = Vector2(_get_col_x_pos(col_idx), _get_row_y(0))
+	strip.show_rows(_get_visible_row_range(), _row_height)
 
 	var outline_style := _active_cell_style if has_focus() else _active_cell_unfocused_style
 	if outline_style:
 		for rect in _get_outline_rects(col_idx):
 			canvas.draw_style_box(outline_style, rect)
+
+
+func _draw_cell(canvas: Node2D, row_idx: int, col_idx: int) -> void:
+	# A canvas may be drawn before the table updates its rows.
+	if col_idx >= _columns.size() or row_idx >= _order.size():
+		return
+	var column := _columns[col_idx]
+	var row := _order[row_idx]
+	var cell_rect := Rect2(0.0, 0.0, _column_widths[col_idx], _row_height)
+	var profiling_start := Time.get_ticks_msec() if _DEBUG_show_cell_draw_profiling else 0
+	var is_active := row == _active_row and column.id == _active_column
+	_drawn_column = column
+	_drawn_column_idx = col_idx
+	_drawn_canvas = canvas
+	_is_drawn_cell_selected = not is_active and _is_cell_selected(row, column.id)
+	_dispatch_cell_draw(canvas, cell_rect, row, column)
+	if _selected_cell_style and _is_drawn_cell_selected:
+		# The grid lines stay visible.
+		var selected_rect := cell_rect.grow_individual(0.0, 0.0, -1.0, -1.0)
+		canvas.draw_style_box(_selected_cell_style, selected_rect)
+	if _DEBUG_show_cell_draw_profiling:
+		var ms: float = (Time.get_ticks_msec() - profiling_start) / 1000.0
+		canvas.draw_rect(cell_rect, Color(1.0, 0.0, 0.0, ms * 100), true)
+	_drawn_column = null
+	_drawn_column_idx = -1
+	_drawn_canvas = null
 
 
 func _dispatch_cell_draw(
@@ -1936,22 +1968,22 @@ func _draw_cell_text(
 		column.alignment if text_alignment == -1 else text_alignment as HorizontalAlignment
 	)
 	var key := [text, text_font]
-	var line: TextLine = _shaped_texts[_drawn_column_idx].get(key)
+	var shaped_texts := _shaped_texts[_drawn_column_idx]
+	var line: TextLine = shaped_texts.get(key)
 	if not line:
-		line = _previous_shaped_texts.get(key)
-		if not line:
-			line = TextLine.new()
-			line.add_string(text, text_font, _font_size)
-			line.text_overrun_behavior = _text_overrun_behavior
-		_shaped_texts[_drawn_column_idx][key] = line
+		line = TextLine.new()
+		line.add_string(text, text_font, _font_size)
+		line.text_overrun_behavior = _text_overrun_behavior
+		if shaped_texts.size() >= _MAX_SHAPED_TEXTS:
+			shaped_texts.clear()
+		shaped_texts[key] = line
 	# Setting the width trims the text again, even to the same width.
 	if line.width != area.size.x:
 		line.width = area.size.x
 	line.alignment = alignment
 	var baseline_y := _get_text_baseline_y(text_font, _font_size, area.position.y, area.size.y)
 	var top_y := baseline_y - line.get_line_ascent()
-	var canvas := _cell_canvases[_drawn_column_idx]
-	line.draw(canvas.get_canvas_item(), Vector2(area.position.x, top_y), color)
+	line.draw(_drawn_canvas.get_canvas_item(), Vector2(area.position.x, top_y), color)
 
 	var width := minf(line.get_line_width(), area.size.x)
 	var x := area.position.x
@@ -1987,10 +2019,10 @@ func _draw_cell_icon(
 		icon_position.x = area.end.x - icon_size.x
 	var icon_rect := Rect2(icon_position, icon_size)
 	if filter == CanvasItem.TEXTURE_FILTER_PARENT_NODE:
-		var canvas := _cell_canvases[_drawn_column_idx]
-		canvas.draw_texture_rect(texture, icon_rect, false, icon_modulate)
+		_drawn_canvas.draw_texture_rect(texture, icon_rect, false, icon_modulate)
 	else:
-		texture.draw_rect(_get_icon_canvas(filter), icon_rect, false, icon_modulate)
+		var icon_canvas := _cell_strips[_drawn_column_idx].get_icon_canvas(_drawn_canvas, filter)
+		texture.draw_rect(icon_canvas, icon_rect, false, icon_modulate)
 	return icon_rect
 
 
@@ -1999,23 +2031,6 @@ func _get_cell_content_area(rect: Rect2) -> Rect2:
 	if not rect.has_area() or not content.has_area():
 		return Rect2()
 	return rect.intersection(content)
-
-
-# A child of the canvas of the column, so that it is clipped with it.
-func _get_icon_canvas(filter: CanvasItem.TextureFilter) -> RID:
-	var key := Vector2i(_drawn_column_idx, filter)
-	if not _icon_canvases.has(key):
-		var canvas := RenderingServer.canvas_item_create()
-		RenderingServer.canvas_item_set_parent(
-			canvas,
-			_cell_canvases[_drawn_column_idx].get_canvas_item(),
-		)
-		RenderingServer.canvas_item_set_default_texture_filter(
-			canvas,
-			int(filter) as RenderingServer.CanvasItemTextureFilter,
-		)
-		_icon_canvases[key] = canvas
-	return _icon_canvases[key]
 
 
 # Measured on a reference text, so that all texts get the same baseline.
@@ -2041,10 +2056,10 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 	var is_sorted := column.id == sort_column
 	var is_hovered := column.id == _hovered_header_col
 	if is_hovered and _header_hover_style:
-		draw_style_box(_header_hover_style, Rect2(cell_x, 0, width, _header_height))
+		_header_canvas.draw_style_box(_header_hover_style, Rect2(cell_x, 0, width, _header_height))
 	if _grid_color.a > 0.0:
-		draw_line(Vector2(cell_x, 0), Vector2(cell_x, _header_height), _grid_color)
-		draw_line(
+		_header_canvas.draw_line(Vector2(cell_x, 0), Vector2(cell_x, _header_height), _grid_color)
+		_header_canvas.draw_line(
 			Vector2(cell_x, _header_height),
 			Vector2(minf(cell_x + width, vis_w), _header_height),
 			_grid_color,
@@ -2063,7 +2078,7 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 		sort_icon_rect = _get_sort_icon_rect(cell_x, width)
 		text_width = sort_icon_rect.position.x - (cell_x + _cell_margin)
 	var baseline_y := _get_text_baseline_y(_header_font, _header_font_size, 0.0, _header_height)
-	draw_string(
+	_header_canvas.draw_string(
 		_header_font,
 		Vector2(cell_x + _cell_margin, baseline_y),
 		header_text,
@@ -2076,19 +2091,19 @@ func _draw_header_cell(col_idx: int, cell_x: float, vis_w: float) -> void:
 	if show_sort_icon:
 		# Mirror it around its horizontal center line for ascending.
 		if not is_sorted or (is_sorted and sort_ascending):
-			draw_set_transform(
+			_header_canvas.draw_set_transform(
 				Vector2(0.0, sort_icon_rect.get_center().y * 2.0),
 				0.0,
 				Vector2(1.0, -1.0),
 			)
 		var is_icon_active := is_sorted or (is_hovered and _is_sort_icon_hovered)
 		var icon_modulate := Color.WHITE if is_icon_active else Color(1.0, 1.0, 1.0, 0.5)
-		draw_texture_rect(_sort_icon, sort_icon_rect, false, icon_modulate)
-		draw_set_transform_matrix(Transform2D.IDENTITY)
+		_header_canvas.draw_texture_rect(_sort_icon, sort_icon_rect, false, icon_modulate)
+		_header_canvas.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 	var divider_x := cell_x + width
 	if col_idx < _columns.size() - 1 and divider_x < vis_w and _grid_color.a > 0.0:
-		draw_line(
+		_header_canvas.draw_line(
 			Vector2(divider_x, 0),
 			Vector2(divider_x, _header_height),
 			_grid_color,
@@ -2997,7 +3012,7 @@ func _on_scroll_value_changed(_value: float) -> void:
 	if _editor:
 		grab_focus() # The editor saves its text when it loses the focus.
 		_end_edit()
-	queue_redraw()
+	_queue_scroll_redraw()
 
 
 func _on_filter_focus_exited() -> void:
@@ -3011,3 +3026,84 @@ func _on_filter_editing_toggled(toggled_on: bool) -> void:
 		_filter_line_edit.visible = false
 
 #endregion
+
+
+# The cells of one column, or the backgrounds of the rows, from top to bottom. Each row has its own
+# canvas, so that scrolling only has to move the strip and to draw the rows that come into view, on
+# the canvases of those that went out of view.
+class VerticalStrip extends Node2D:
+	# The row at an index is always drawn by the canvas at this index modulo their number.
+	var _canvases: Array[Node2D] = []
+	var _row_indices := PackedInt32Array() # By canvas. -1 for those without a row.
+	var _shown_rows := -Vector2i.ONE # Negative if all rows have to be drawn again.
+	var _draw_row: Callable
+	# Canvas items that draw icons with a filter of their own, by canvas then by filter.
+	var _icon_canvases: Dictionary[Node2D, Dictionary] = { }
+
+
+	# draw_row takes a canvas, and the index of the row to draw at its origin.
+	func _init(draw_row: Callable) -> void:
+		_draw_row = draw_row
+
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			for canvas_by_filter: Dictionary in _icon_canvases.values():
+				for icon_canvas: RID in canvas_by_filter.values():
+					RenderingServer.free_rid(icon_canvas)
+
+
+	func invalidate() -> void:
+		_shown_rows = -Vector2i.ONE
+
+
+	# Takes a range as [first, end) indices.
+	func show_rows(rows: Vector2i, row_height: float) -> void:
+		if rows == _shown_rows:
+			return
+		if rows.y - rows.x > _canvases.size():
+			# One more, as scrolling can show two rows cut in half instead of a whole one.
+			_add_canvases(rows.y - rows.x + 1 - _canvases.size())
+			invalidate()
+		if _shown_rows.x < 0:
+			_row_indices.fill(-1)
+			for canvas in _canvases:
+				canvas.queue_redraw()
+		for row_idx in range(rows.x, rows.y):
+			if row_idx < _shown_rows.x or row_idx >= _shown_rows.y:
+				var canvas_idx := row_idx % _canvases.size()
+				_row_indices[canvas_idx] = row_idx
+				_canvases[canvas_idx].position.y = row_idx * row_height
+				_canvases[canvas_idx].queue_redraw()
+		_shown_rows = rows
+
+
+	# A child of the canvas, so that it is clipped and moved with it.
+	func get_icon_canvas(canvas: Node2D, filter: CanvasItem.TextureFilter) -> RID:
+		var canvas_by_filter: Dictionary = _icon_canvases.get_or_add(canvas, { })
+		if not canvas_by_filter.has(filter):
+			var icon_canvas := RenderingServer.canvas_item_create()
+			RenderingServer.canvas_item_set_parent(icon_canvas, canvas.get_canvas_item())
+			RenderingServer.canvas_item_set_default_texture_filter(
+				icon_canvas,
+				int(filter) as RenderingServer.CanvasItemTextureFilter,
+			)
+			canvas_by_filter[filter] = icon_canvas
+		return canvas_by_filter[filter]
+
+
+	func _add_canvases(count: int) -> void:
+		for _count in count:
+			var canvas := Node2D.new()
+			canvas.draw.connect(_draw_canvas.bind(_canvases.size()))
+			add_child(canvas)
+			_canvases.append(canvas)
+		_row_indices.resize(_canvases.size())
+
+
+	func _draw_canvas(canvas_idx: int) -> void:
+		var canvas := _canvases[canvas_idx]
+		for icon_canvas: RID in _icon_canvases.get(canvas, { }).values():
+			RenderingServer.canvas_item_clear(icon_canvas)
+		if _row_indices[canvas_idx] >= 0:
+			_draw_row.call(canvas, _row_indices[canvas_idx])

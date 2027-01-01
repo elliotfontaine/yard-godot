@@ -131,6 +131,9 @@ func _init(p_id: StringName = &"", p_title: String = "") -> void:
 ## grid and the selection are drawn by the table. By default, draws the text returned by
 ## [method _get_text].
 ## [br][br]
+## [b]Note:[/b] The table keeps what is drawn while it scrolls. If it depends on something other than
+## [param value], call [method queue_redraw] when that changes.
+## [br][br]
 ## [b]Note:[/b] Use [param value] rather than [method DataTable.get_cell_value], as it can be a
 ## preview of the current edit. For the fonts and colors of the table, see [method get_table].
 func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Variant) -> void:

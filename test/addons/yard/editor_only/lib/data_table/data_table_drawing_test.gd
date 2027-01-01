@@ -42,6 +42,32 @@ func _draw_cell(draw: Callable) -> void:
 	await get_tree().process_frame
 
 
+## Shows rows of 40 pixels, 9 of which fit in the table. Their cells in the first column are drawn
+## with [param draw], which takes the index of the row and the rect of the cell.
+func _show_rows(count: int, draw: Callable) -> void:
+	_table.add_theme_constant_override(&"row_height", 40)
+	_table.add_theme_constant_override(&"header_height", 40)
+	await _wait_for_drawing()
+	var rows: Dictionary[StringName, Dictionary] = { }
+	for row in count:
+		var draw_row := func(_drawn_column: DataTableColumn, rect: Rect2) -> void:
+			draw.call(row, rect)
+		rows[StringName(str(row))] = { &"drawing": draw_row }
+	_table.set_rows(rows)
+	await _wait_for_drawing()
+
+
+func _sorted(rows: Array[int]) -> Array:
+	var sorted_rows: Array = rows.duplicate()
+	sorted_rows.sort()
+	return sorted_rows
+
+
+func _wait_for_drawing() -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
 func _get_text_width(text: String) -> float:
 	var font_size := _table.get_font_size()
 	return _table.get_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
@@ -190,22 +216,81 @@ func test_columns_know_their_table() -> void:
 
 
 
-func test_each_column_draws_on_its_own_canvas_in_the_coordinates_of_the_table() -> void:
-	var other := CallingColumn.new(&"other", "Other")
-	_table.add_column(other)
-	var draw := func(_drawn_column: DataTableColumn, _rect: Rect2) -> void:
-		pass
-	_table.set_rows({ &"row": { &"drawing": draw, &"other": draw } })
+func test_each_cell_draws_on_its_own_canvas_which_follows_the_scroll() -> void:
+	var drawn := { }
+	await _show_rows(
+		30,
+		func(row: int, rect: Rect2) -> void:
+			drawn[row] = [(_column as CallingColumn).drawn_canvas, rect],
+	)
+	assert_object(drawn[3][0]).is_not_same(drawn[4][0])
+	for scroll: float in [0.0, 2.5]:
+		_table.scroll_vertical = scroll
+		await _wait_for_drawing()
+		var canvas: Node2D = drawn[4][0]
+		var drawn_rect: Rect2 = canvas.get_global_transform() * (drawn[4][1] as Rect2)
+		assert_that(_table.get_global_transform() * _table.get_cell_rect(&"4", &"drawing")) \
+				.is_equal(drawn_rect)
+
+
+func test_scrolling_draws_only_the_rows_that_come_into_view() -> void:
+	var drawn_rows: Array[int] = []
+	await _show_rows(30, func(row: int, _rect: Rect2) -> void: drawn_rows.append(row))
+	drawn_rows.clear()
 	_table.queue_redraw()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var canvas := (_column as CallingColumn).drawn_canvas
-	assert_object(canvas).is_not_null()
-	assert_object(canvas).is_not_same(_table)
-	assert_object(other.drawn_canvas).is_not_null()
-	assert_object(other.drawn_canvas).is_not_same(canvas)
-	var transform := canvas.get_global_transform()
-	assert_bool(transform.is_equal_approx(_table.get_global_transform())).is_true()
+	await _wait_for_drawing()
+	assert_array(_sorted(drawn_rows)).is_equal(range(9))
+	# Each position, with the rows that it draws.
+	var steps := [[0.5, [9]], [1.0, []], [3.0, [10, 11]], [2.0, [2]], [20.0, range(20, 29)]]
+	for step: Array in steps:
+		drawn_rows.clear()
+		_table.scroll_vertical = step[0]
+		await _wait_for_drawing()
+		assert_array(_sorted(drawn_rows)).override_failure_message(
+			"Rows drawn after a scroll to %s: %s" % [step[0], drawn_rows],
+		).is_equal(step[1])
+
+
+func test_a_column_scrolled_out_of_view_is_drawn_again_if_it_changed() -> void:
+	var other := CallingColumn.new(&"other", "Other")
+	other.width = 2000.0
+	_table.add_column(other)
+	var drawn_rows: Array[int] = []
+	await _show_rows(3, func(row: int, _rect: Rect2) -> void: drawn_rows.append(row))
+	for is_changed: bool in [false, true]:
+		_table.scroll_horizontal = 500
+		await _wait_for_drawing()
+		drawn_rows.clear()
+		if is_changed:
+			_table.queue_redraw()
+			await _wait_for_drawing()
+		assert_array(drawn_rows).is_empty()
+		_table.scroll_horizontal = 0
+		await _wait_for_drawing()
+		assert_array(_sorted(drawn_rows)).is_equal(range(3) if is_changed else [])
+
+
+func test_rows_that_leave_the_table_are_erased() -> void:
+	var canvases: Array[Node2D] = []
+	await _show_rows(
+		30,
+		func(_row: int, rect: Rect2) -> void:
+			canvases.append((_column as CallingColumn).drawn_canvas)
+			canvases[-1].draw_rect(rect, Color.RED),
+	)
+	canvases.clear()
+	_table.queue_redraw()
+	await _wait_for_drawing()
+	var get_drawn_count := func() -> int:
+		return canvases.filter(
+			func(canvas: Node2D) -> bool:
+				var item := canvas.get_canvas_item()
+				return RenderingServer.debug_canvas_item_get_rect(item).has_area(),
+		).size()
+	assert_int(get_drawn_count.call()).is_equal(9)
+	_table.clear_rows()
+	await _wait_for_drawing()
+	assert_int(get_drawn_count.call()).is_equal(0)
 
 
 func test_a_column_can_redraw_its_cells_alone() -> void:
@@ -254,12 +339,13 @@ func test_drawing_is_clipped_to_the_visible_part_of_the_column() -> void:
 	assert_bool(_table._get_visible_column_rect(1).has_area()).is_false()
 
 
-func test_mouse_motion_redraws_only_when_the_hover_of_the_header_changes() -> void:
-	var drawn := { "count": 0 }
+func test_mouse_motion_redraws_the_header_only_when_its_hover_changes() -> void:
+	var drawn := { "cells": 0, "count": 0 }
 	await _draw_cell(
 		func(_drawn_column: DataTableColumn, _rect: Rect2) -> void:
-			drawn.count += 1,
+			drawn.cells += 1,
 	)
+	_table._header_canvas.draw.connect(func() -> void: drawn.count += 1)
 	var cell := _table.get_cell_rect(&"row", &"drawing")
 	var header := _table.get_header_rect(&"drawing")
 	var divider := Vector2(header.end.x, header.get_center().y)
@@ -273,6 +359,7 @@ func test_mouse_motion_redraws_only_when_the_hover_of_the_header_changes() -> vo
 		[divider + Vector2(-1.0, 0.0), 0],
 		[cell.get_center(), 1],
 	]
+	var cell_count: int = drawn.cells
 	for motion: Array in motions:
 		var count_before: int = drawn.count
 		var event := InputEventMouseMotion.new()
@@ -283,14 +370,13 @@ func test_mouse_motion_redraws_only_when_the_hover_of_the_header_changes() -> vo
 		assert_int(drawn.count - count_before).override_failure_message(
 			"Redraws after a motion to %s" % motion[0],
 		).is_equal(motion[1])
+	assert_int(drawn.cells).is_equal(cell_count)
 
 
 func test_leaving_the_table_removes_the_hover_of_a_divider() -> void:
 	var drawn := { "count": 0 }
-	await _draw_cell(
-		func(_drawn_column: DataTableColumn, _rect: Rect2) -> void:
-			drawn.count += 1,
-	)
+	await _draw_cell(func(_drawn_column: DataTableColumn, _rect: Rect2) -> void: pass)
+	_table._header_canvas.draw.connect(func() -> void: drawn.count += 1)
 	var header := _table.get_header_rect(&"drawing")
 	var event := InputEventMouseMotion.new()
 	event.position = Vector2(header.end.x, header.get_center().y)
