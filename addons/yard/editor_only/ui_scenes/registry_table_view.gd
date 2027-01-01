@@ -402,6 +402,7 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	var col := data_table.get_active_column()
 	var has_selected_cell := row != &"" and col != &""
 	var has_selected_row := row != &""
+	var has_several_rows := data_table.get_selected_rows().size() > 1
 	var in_subresource := is_in_subresource_view()
 	var cell_count := _get_edited_cell_count()
 	var has_editable_property := _get_edited_columns().any(_is_editable_property)
@@ -421,15 +422,15 @@ func toggle_edit_menu_items(edit_menu: PopupMenu) -> void:
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.COPY_STRING_ID),
-		!has_selected_row,
+		!has_selected_row or has_several_rows,
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.COPY_UID),
-		!has_selected_row or in_subresource,
+		!has_selected_row or in_subresource or has_several_rows,
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.SHOW_IN_FILESYSTEM),
-		!has_selected_row or in_subresource,
+		!has_selected_row or in_subresource or has_several_rows,
 	)
 	edit_menu.set_item_disabled(
 		edit_menu.get_item_index(EditMenuAction.EDIT_CELLS),

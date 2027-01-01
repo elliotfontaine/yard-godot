@@ -67,6 +67,11 @@ msgstr "复制字符串 ID"
 msgid "Copy UID"
 msgstr "复制 UID"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Show Entry in FileSystem"
+msgstr "在文件系统中显示条目"
+
 #: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn

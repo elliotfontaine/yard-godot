@@ -461,6 +461,26 @@ func test_the_menu_edits_the_selected_cells(
 
 
 @warning_ignore("unused_parameter")
+func test_the_actions_on_one_entry_are_disabled_for_several(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var menu := _view.edit_context_menu
+	_view.data_table.set_active_cell(&"sword", &"price")
+	for several_rows: bool in [false, true]:
+		if several_rows:
+			_view.data_table.select_all()
+		_view.toggle_edit_menu_items(menu)
+		for action: EditMenuAction in [
+			EditMenuAction.COPY_STRING_ID,
+			EditMenuAction.COPY_UID,
+			EditMenuAction.SHOW_IN_FILESYSTEM,
+		]:
+			var idx := menu.get_item_index(action)
+			assert_bool(menu.is_item_disabled(idx)).is_equal(several_rows)
+
+
+@warning_ignore("unused_parameter")
 func test_the_menu_tells_which_cells_can_be_cut_copied_and_pasted(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,

@@ -67,6 +67,11 @@ msgstr "Text-ID kopieren"
 msgid "Copy UID"
 msgstr "UID kopieren"
 
+#: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
+#: addons/yard/editor_only/ui_scenes/registry_editor.tscn
+msgid "Show Entry in FileSystem"
+msgstr "Eintrag im Dateisystem anzeigen"
+
 #: addons/yard/editor_only/ui_scenes/registry_table_view.gd
 #: addons/yard/editor_only/ui_scenes/registry_table_view.tscn
 #: addons/yard/editor_only/ui_scenes/registry_editor.tscn
