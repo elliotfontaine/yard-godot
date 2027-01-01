@@ -1234,10 +1234,10 @@ func _apply_property_edit(
 	undo_redo.add_do_property(res, property, new_value)
 	undo_redo.add_undo_property(res, property, old_value)
 	if file_resource and file_resource != res:
-		# A built-in resource is only saved with its file, and the editor only saves edited
-		# files. The action also keeps file_resource loaded until it is saved.
-		undo_redo.add_do_method(EditorInterface, &"set_object_edited", file_resource, true)
-		undo_redo.add_undo_method(EditorInterface, &"set_object_edited", file_resource, true)
+		# A built-in resource is only saved with its file, and the editor only saves edited files.
+		# Calling file_resource in the action marks it as edited, and keeps it loaded.
+		undo_redo.add_do_method(file_resource, &"emit_changed")
+		undo_redo.add_undo_method(file_resource, &"emit_changed")
 	# The table shows a copy of the values (DataTable._rows): update it on redo as well as undo.
 	undo_redo.add_do_method(self, &"_update_after_edit", res, property)
 	undo_redo.add_undo_method(self, &"_update_after_edit", res, property)

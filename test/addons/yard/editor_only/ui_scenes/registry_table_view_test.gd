@@ -113,6 +113,28 @@ func test_editing_a_cell_updates_only_its_row(
 
 
 @warning_ignore("unused_parameter")
+func test_editing_a_sub_resource_marks_its_entry_as_changed(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var potion: Resource = load(Fixtures.POTION_UID)
+	var stats: Resource = potion.get(&"stats")
+	var changes: Array = []
+	# The editor saves the entry, and the sub-resource with it, only if the action calls the entry.
+	potion.changed.connect(
+		func() -> void:
+			changes.append(stats.get(&"power")),
+	)
+	_view.show_subresource_path([&"stats"])
+	_view.data_table.cell_edited.emit(&"potion", &"power", 3, 4)
+	assert_array(changes).is_equal([4])
+
+	var undo_redo := EditorInterface.get_editor_undo_redo()
+	undo_redo.get_history_undo_redo(undo_redo.get_object_history_id(stats)).undo()
+	assert_array(changes).is_equal([4, 3])
+
+
+@warning_ignore("unused_parameter")
 func test_editing_an_entry_in_the_inspector_updates_only_its_row(
 	do_skip := not Engine.is_editor_hint(),
 	skip_reason := REQUIRES_EDITOR,
