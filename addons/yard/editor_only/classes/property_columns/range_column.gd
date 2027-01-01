@@ -90,7 +90,7 @@ func _draw_cell(canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varian
 			Color.BLACK,
 		)
 	var border_color := table.get_theme_color(&"extra_border_color_2", &"Editor")
-	canvas.draw_rect(bar, border_color, false, 1.0 * scale)
+	_draw_border(canvas, bar, border_color, scale)
 
 
 func _get_tooltip(_row: StringName, _value: Variant) -> String:
@@ -134,6 +134,16 @@ func _compute_drag_value(mouse_x: float, rect: Rect2) -> Variant:
 	var weight := (mouse_x - bar_x) / bar_width
 	var number := snap_number(lerpf(range_config.min, range_config.max, weight))
 	return type_convert(from_displayed_number(number), type)
+
+
+# Made of filled rects, as an unfilled one is slow to draw: it creates a buffer on the GPU.
+static func _draw_border(canvas: CanvasItem, rect: Rect2, color: Color, thickness: float) -> void:
+	var outer := rect.grow(thickness / 2.0)
+	var inner := rect.grow(-thickness / 2.0)
+	canvas.draw_rect(Rect2(outer.position, Vector2(outer.size.x, thickness)), color)
+	canvas.draw_rect(Rect2(outer.position.x, inner.end.y, outer.size.x, thickness), color)
+	canvas.draw_rect(Rect2(outer.position.x, inner.position.y, thickness, inner.size.y), color)
+	canvas.draw_rect(Rect2(inner.end.x, inner.position.y, thickness, inner.size.y), color)
 
 
 static func _get_covered_text(text: String, font: Font, size: int, covered_width: float) -> String:
