@@ -105,7 +105,7 @@ func _cell_input(event: InputEvent, rect: Rect2, _row: StringName, value: Varian
 		if mouse_button.pressed:
 			_press_position = mouse_button.position
 			_is_dragging = false
-		else:
+		elif _is_dragging:
 			commit_edit(value)
 		return true
 

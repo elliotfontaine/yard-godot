@@ -107,6 +107,15 @@ func test_multiline_editor_opens_from_the_cell_and_commits_when_the_focus_leaves
 	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("xa\nb")
 
 
+func test_leaving_the_multiline_editor_unchanged_keeps_the_carriage_returns_it_drops() -> void:
+	var column := _column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT)
+	var text_edit: TextEdit = _edit(column, "a\r\nb")
+	assert_str(text_edit.text).is_equal("a\nb")
+	text_edit.release_focus()
+	assert_bool(_table.is_editing()).is_false()
+	assert_str(_table.get_cell_value(&"row", &"column")).is_equal("a\r\nb")
+
+
 func test_enter_commits_the_multiline_editor_and_shift_enter_adds_a_line() -> void:
 	var text_edit: TextEdit = _edit(_column(TYPE_STRING, PROPERTY_HINT_MULTILINE_TEXT), "ab")
 	# As when the Enter that opened the editor is held down.

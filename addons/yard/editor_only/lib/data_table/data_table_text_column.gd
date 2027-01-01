@@ -8,8 +8,9 @@ extends "./data_table_column.gd"
 ## A [DataTable] column that displays text and edits it in a [LineEdit].
 ##
 ## Cells display the text returned by [method DataTableColumn._get_text]. The user edits a cell by
-## double-clicking it, or by pressing [code]ui_accept[/code] while it is active. [kbd]Enter[/kbd] or
-## a click elsewhere saves the text, and [kbd]Escape[/kbd] cancels the edit.
+## double-clicking it, or by pressing [code]ui_accept[/code] while it is active. [kbd]Enter[/kbd]
+## saves the text, and so does a click elsewhere if the text has changed. [kbd]Escape[/kbd] cancels
+## the edit.
 ## [br][br]
 ## [b]Note:[/b] An edit saves a [String], whatever the type of the previous value.
 
@@ -32,13 +33,17 @@ func _draw_cell(_canvas: CanvasItem, rect: Rect2, _row: StringName, value: Varia
 
 func _create_editor(_row: StringName, value: Variant) -> Node:
 	var line_edit := LineEdit.new()
-	line_edit.text = _get_text(value)
+	var text := _get_text(value)
+	line_edit.text = text
 	line_edit.placeholder_text = placeholder_text
 	line_edit.alignment = alignment
 	line_edit.text_submitted.connect(commit_edit)
 	line_edit.focus_exited.connect(
 		func() -> void:
-			commit_edit(line_edit.text)
+			if line_edit.text == text:
+				cancel_edit()
+			else:
+				commit_edit(line_edit.text)
 	)
 	line_edit.gui_input.connect(
 		func(event: InputEvent) -> void:

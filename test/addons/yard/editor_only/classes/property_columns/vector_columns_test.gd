@@ -209,6 +209,15 @@ func test_vector_editor_commits_as_soon_as_the_focus_leaves_it() -> void:
 	assert_that(_table.get_cell_value(&"row", column.id)).is_equal(Vector2i(5, 2))
 
 
+func test_leaving_the_vector_editor_unchanged_keeps_the_decimals_it_hides() -> void:
+	var column := _vector_column(TYPE_VECTOR2, PROPERTY_HINT_RANGE, "0,10,0.01")
+	var editor := _edit(column, Vector2(1.23456, 2.0))
+	assert_array(_field_texts(editor)).is_equal(["1.23", "2.0"])
+	_table.grab_focus()
+	assert_bool(_table.is_editing()).is_false()
+	assert_that(_table.get_cell_value(&"row", column.id)).is_equal(Vector2(1.23456, 2.0))
+
+
 func test_escape_cancels_the_vector_editor() -> void:
 	var column := _vector_column(TYPE_VECTOR2I)
 	var editor := _edit(column, Vector2i(1, 2))

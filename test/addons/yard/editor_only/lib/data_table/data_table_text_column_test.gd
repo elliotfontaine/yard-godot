@@ -97,6 +97,13 @@ func test_a_click_elsewhere_saves_the_text() -> void:
 	assert_array(_edits).is_equal([[&"sword", "Sword", "Saber"]])
 
 
+func test_a_click_elsewhere_saves_nothing_if_the_text_is_unchanged() -> void:
+	assert_str(_edit(&"price").text).is_equal("5")
+	_table.grab_focus()
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(_edits).is_empty()
+
+
 func test_a_right_click_on_a_header_or_a_cell_saves_the_text() -> void:
 	_edit(&"sword").text = "Saber"
 	_press(_table.get_header_rect(&"name").get_center(), MOUSE_BUTTON_RIGHT)

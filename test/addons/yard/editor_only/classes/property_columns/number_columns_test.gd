@@ -240,6 +240,15 @@ func test_number_editor_cancels_text_that_is_not_a_number() -> void:
 	assert_that(_table.get_cell_value(&"row", &"column")).is_equal(42)
 
 
+func test_leaving_the_number_editor_unchanged_keeps_the_decimals_it_hides() -> void:
+	var column := _number_column(TYPE_FLOAT, PROPERTY_HINT_RANGE, "0,10,0.01")
+	var line_edit: LineEdit = _edit(column, 1.23456)
+	assert_str(line_edit.text).is_equal("1.23")
+	line_edit.release_focus()
+	assert_bool(_table.is_editing()).is_false()
+	assert_that(_table.get_cell_value(&"row", &"column")).is_equal(1.23456)
+
+
 @warning_ignore("unused_parameter")
 func test_float_rounds_to_the_inspector_default_step(
 	do_skip := not Engine.is_editor_hint(),
@@ -298,4 +307,33 @@ func test_dragging_a_range_previews_the_value_then_commits_it_on_release(
 	assert_array(edits).is_equal([[10, 75]])
 	assert_int(typeof(_table.get_cell_value(&"row", &"column"))).is_equal(TYPE_INT)
 
+
+@warning_ignore("unused_parameter")
+func test_a_click_on_a_range_commits_nothing(
+	do_skip := not Engine.is_editor_hint(),
+	skip_reason := REQUIRES_EDITOR,
+) -> void:
+	var column: RecordedRangeColumn = _set_hint(
+		RecordedRangeColumn.new(&"column", "", TYPE_INT),
+		PROPERTY_HINT_RANGE,
+		"0,100,1",
+	)
+	_show(column, 10)
+	var center := _table.get_cell_rect(&"row", &"column").get_center()
+	_table._gui_input(_mouse_button(center, true))
+	assert_bool(_table.is_editing()).is_true()
+	_table._gui_input(_mouse_button(center, false))
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(column.committed_values).is_empty()
+
 #endregion
+
+
+## Records the values it commits: the table ignores those that change nothing.
+class RecordedRangeColumn extends RangeColumn:
+	var committed_values: Array = []
+
+
+	func commit_edit(value: Variant) -> void:
+		committed_values.append(value)
+		super(value)

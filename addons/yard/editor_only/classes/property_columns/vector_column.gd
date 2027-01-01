@@ -45,7 +45,8 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 
 
 ## Places the fields over the cell, each with its label, and focuses the one under the mouse.
-## Moving between the fields keeps the edit going: leaving all of them commits it.
+## Moving between the fields keeps the edit going: leaving all of them commits it if a number
+## has changed.
 func _open_editor(editor: Node, rect: Rect2) -> void:
 	var box: HBoxContainer = editor
 	box.position = rect.position
@@ -57,13 +58,18 @@ func _open_editor(editor: Node, rect: Rect2) -> void:
 		_add_label(line_edit, labels[i], _get_label_color(line_edit, i), margin)
 
 	var viewport := box.get_viewport()
-	var commit_if_focus_left := func(new_focus: Control) -> void:
-		if not box.is_queued_for_deletion() and not box.is_ancestor_of(new_focus):
+	var initial_value: Variant = read_editor_value(box)
+	var end_edit_if_focus_left := func(new_focus: Control) -> void:
+		if box.is_queued_for_deletion() or box.is_ancestor_of(new_focus):
+			return
+		if read_editor_value(box) == initial_value:
+			cancel_edit()
+		else:
 			_commit_fields(box)
-	viewport.gui_focus_changed.connect(commit_if_focus_left)
+	viewport.gui_focus_changed.connect(end_edit_if_focus_left)
 	box.tree_exiting.connect(
 		func() -> void:
-			viewport.gui_focus_changed.disconnect(commit_if_focus_left)
+			viewport.gui_focus_changed.disconnect(end_edit_if_focus_left)
 	)
 
 	var focused_field: LineEdit = box.get_child(_get_clicked_index(rect, box.get_child_count()))

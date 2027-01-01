@@ -26,8 +26,15 @@ func _create_editor(_row: StringName, value: Variant) -> Node:
 	var text_edit := TextEdit.new()
 	text_edit.text = str(value) if value != null else ""
 	text_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	var initial_text := text_edit.text # Not the value: a TextEdit drops the carriage returns.
 	text_edit.text_set.connect(_commit_text.bind(text_edit))
-	text_edit.focus_exited.connect(_commit_text.bind(text_edit))
+	text_edit.focus_exited.connect(
+		func() -> void:
+			if text_edit.text == initial_text:
+				cancel_edit()
+			else:
+				_commit_text(text_edit)
+	)
 	text_edit.gui_input.connect(
 		func(event: InputEvent) -> void:
 			if event.is_action_pressed(&"ui_text_submit", true, true):

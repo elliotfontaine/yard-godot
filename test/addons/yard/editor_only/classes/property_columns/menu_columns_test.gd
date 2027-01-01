@@ -275,6 +275,14 @@ func test_flags_toggle_in_the_menu_and_commit_when_it_closes() -> void:
 	assert_array(_edits).is_equal([[1, 4]])
 
 
+func test_closing_the_flags_menu_unchanged_saves_nothing() -> void:
+	# An empty cell: the table ignores a commit of the value that a cell already has.
+	var popup_menu := _get_menu(_edit(_flags_column(PROPERTY_HINT_FLAGS, "A,B"), null))
+	await _close(popup_menu)
+	assert_bool(_table.is_editing()).is_false()
+	assert_array(_edits).is_empty()
+
+
 func test_escape_in_the_flags_menu_cancels_the_edit() -> void:
 	var popup_menu := _get_menu(_edit(_flags_column(PROPERTY_HINT_FLAGS, "A,B,C"), 1))
 	popup_menu.index_pressed.emit(2)
