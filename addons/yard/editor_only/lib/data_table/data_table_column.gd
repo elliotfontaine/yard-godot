@@ -373,3 +373,11 @@ func update_cache() -> void:
 	var table := get_table()
 	if table:
 		table.queue_redraw()
+
+
+## Redraws the cells of the column, without the rest of the table. Does nothing if the column is
+## hidden or not in a table.
+func queue_redraw() -> void:
+	var table := get_table()
+	if table:
+		table._queue_column_redraw(self)

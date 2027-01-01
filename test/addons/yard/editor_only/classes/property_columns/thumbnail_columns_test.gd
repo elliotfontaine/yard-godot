@@ -22,6 +22,15 @@ var _table: DataTable
 var _edits: Array = []
 
 
+## Records the columns whose cells are drawn.
+class RecordedThumbnailColumn extends ThumbnailColumn:
+	var drawn_columns: Array[StringName]
+
+
+	func _draw_cell(_canvas: CanvasItem, _rect: Rect2, _row: StringName, _value: Variant) -> void:
+		drawn_columns.append(id)
+
+
 func _path_column(hint: PropertyHint, hint_string: String = "") -> PathColumn:
 	var column := PathColumn.new(&"column", "", TYPE_STRING)
 	column.property_hint = hint
@@ -58,6 +67,33 @@ func test_thumbnails_are_kept_until_the_cache_is_updated() -> void:
 	assert_object(column.get_thumbnail("res://icon.png")).is_same(texture)
 	column.update_cache()
 	assert_dict(column._thumbnails).is_empty()
+
+
+func test_a_new_thumbnail_redraws_only_its_column() -> void:
+	var drawn_columns: Array[StringName] = []
+	var columns: Array[DataTableColumn] = []
+	for id: StringName in [&"thumbnail", &"other"]:
+		var column := RecordedThumbnailColumn.new(id)
+		column.drawn_columns = drawn_columns
+		columns.append(column)
+	_table = auto_free(DataTable.new())
+	add_child(_table)
+	_table.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_table.size = Vector2(800.0, 400.0)
+	_table.columns = columns
+	_table.set_rows({ &"row": { &"thumbnail": "", &"other": "" } })
+	await get_tree().process_frame
+	await get_tree().process_frame
+	drawn_columns.clear()
+	await (columns[0] as ThumbnailColumn)._on_thumbnail_ready(
+		"res://icon.png",
+		null,
+		PlaceholderTexture2D.new(),
+		{ },
+	)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_array(drawn_columns).is_equal([&"thumbnail"])
 
 
 func test_an_invalidated_preview_is_made_again() -> void:

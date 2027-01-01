@@ -208,6 +208,31 @@ func test_each_column_draws_on_its_own_canvas_in_the_coordinates_of_the_table() 
 	assert_bool(transform.is_equal_approx(_table.get_global_transform())).is_true()
 
 
+func test_a_column_can_redraw_its_cells_alone() -> void:
+	var other := CallingColumn.new(&"other", "Other")
+	_table.add_column(other)
+	var drawn_columns: Array[StringName] = []
+	var draw := func(column: DataTableColumn, _rect: Rect2) -> void:
+		drawn_columns.append(column.id)
+	_table.set_rows({ &"row": { &"drawing": draw, &"other": draw } })
+	await get_tree().process_frame
+	await get_tree().process_frame
+	drawn_columns.clear()
+	other.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_array(drawn_columns).is_equal([&"other"])
+
+	_table.remove_column(&"other")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	drawn_columns.clear()
+	other.queue_redraw()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_array(drawn_columns).is_empty()
+
+
 func test_drawing_is_clipped_to_the_visible_part_of_the_column() -> void:
 	var frozen := DataTableColumn.new(&"frozen", "Frozen")
 	frozen.width = 300.0

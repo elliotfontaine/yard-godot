@@ -52,7 +52,7 @@ func draw_thumbnail_and_text(
 
 
 ## The thumbnail of the file at [param file_path], or null until the resource previewer has
-## made it: the table is then redrawn. Without a preview, the thumbnail is the icon of the class
+## made it: the column is then redrawn. Without a preview, the thumbnail is the icon of the class
 ## of the resource, [param type_name] if given.
 func get_thumbnail(file_path: String, type_name: String = "") -> Texture2D:
 	if _thumbnails.has(file_path):
@@ -120,5 +120,4 @@ func _on_thumbnail_ready(
 	if not table or not table.is_inside_tree():
 		return
 	await table.get_tree().create_timer(0.01).timeout
-	if is_instance_valid(table):
-		table.queue_redraw()
+	queue_redraw()

@@ -1790,6 +1790,12 @@ func _send_cell_input(event: InputEvent, row: StringName, col: StringName) -> bo
 	return is_handled
 
 
+func _queue_column_redraw(column: DataTableColumn) -> void:
+	var col_idx := _get_column_index(column.id)
+	if col_idx >= 0:
+		_cell_canvases[col_idx].queue_redraw()
+
+
 func _draw_column_cells(col_idx: int) -> void:
 	for key: Vector2i in _icon_canvases:
 		if key.x == col_idx:
