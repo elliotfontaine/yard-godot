@@ -1396,6 +1396,9 @@ func _end_edit() -> void:
 		# Hidden at once, the editor gives up the focus, whose loss can call back the column, which
 		# then finds no edit to end.
 		editor.queue_free()
+		var focus_owner := get_viewport().gui_get_focus_owner()
+		if focus_owner and (focus_owner == editor or editor.is_ancestor_of(focus_owner)):
+			grab_focus()
 		if editor is CanvasItem:
 			(editor as CanvasItem).hide()
 		elif editor is Window:

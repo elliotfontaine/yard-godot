@@ -132,6 +132,15 @@ func test_escape_cancels_the_edit() -> void:
 	assert_that(_table.get_cell_value(&"sword", &"name")).is_equal("Sword")
 
 
+func test_the_arrows_work_right_after_enter_or_escape() -> void:
+	for keycode: Key in [KEY_ENTER, KEY_ESCAPE]:
+		_edit(&"sword")
+		get_viewport().push_input(_key(keycode))
+		assert_bool(_table.has_focus()).is_true()
+		get_viewport().push_input(_key(KEY_DOWN))
+		assert_str(_table.get_active_row()).is_equal("price")
+
+
 func test_setting_the_placeholder_text_emits_changed() -> void:
 	var emitted := { "count": 0 }
 	_column.changed.connect(func() -> void: emitted.count += 1)

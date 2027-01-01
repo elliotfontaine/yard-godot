@@ -205,6 +205,7 @@ func test_vector_editor_commits_as_soon_as_the_focus_leaves_it() -> void:
 	# Synchronously: the table discards the edit when the click that took the focus reaches it.
 	other_control.grab_focus()
 	assert_bool(_table.is_editing()).is_false()
+	assert_bool(other_control.has_focus()).is_true()
 	assert_that(_table.get_cell_value(&"row", column.id)).is_equal(Vector2i(5, 2))
 
 
@@ -217,6 +218,7 @@ func test_escape_cancels_the_vector_editor() -> void:
 	escape.pressed = true
 	get_viewport().push_input(escape)
 	assert_bool(_table.is_editing()).is_false()
+	assert_bool(_table.has_focus()).is_true()
 	assert_that(_table.get_cell_value(&"row", column.id)).is_equal(Vector2i(1, 2))
 
 
