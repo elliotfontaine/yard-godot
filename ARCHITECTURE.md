@@ -77,7 +77,7 @@ The libraries under `lib/` are the exception to these imports: see below.
 - They reference nothing of YARD (`Registry`, `ClassUtils`...) nor of the editor (`EditorInterface`, editor icons...). YARD applies the editor's look from the outside, as `RegistryTableView` does with theme overrides on the table.
 - Like the rest of `editor_only/`, they declare no `class_name`.
 
-For `DataTable`, `data_table_independence_test.gd` checks the first two rules.
+`lib_independence_test.gd` checks the first two rules.
 
 ## UI layer architecture
 

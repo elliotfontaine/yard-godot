@@ -26,12 +26,18 @@ func _ready() -> void:
 			&"table_odd_row_bg",
 			get_theme_color(&"separator_color", &"Editor"),
 		)
+		markdown_label.add_theme_icon_override(
+			&"image_placeholder",
+			get_theme_icon(&"FileDeadBigThumb", &"EditorIcons"),
+		)
 
 		markdown_label.h2.font_color = get_theme_color(&"accent_color", &"Editor")
 		markdown_label.h3.font_color = get_theme_color(&"font_focus_color", &"Editor")
 
 		markdown_label.code_color = get_theme_color(&"warning_color", &"Editor")
 		markdown_label.code_background_color = get_theme_color(&"background", &"Editor")
+		var highlighter := GDScriptSyntaxHighlighter.new()
+		markdown_label.code_highlighters = { "gdscript": highlighter, "gd": highlighter }
 
 		markdown_label.skip_lines = 28 # Ignore up to "# Overview" title
 		markdown_label.display_file(README_PATH)

@@ -15,7 +15,7 @@ extends RichTextLabel
 ## [br][br]
 ## You can still use BBCode tags that don't have a Markdown equivalent, such as `[u]underlined text[/u]`, allowing you to have the full functionality of RichTextLabel with the simplicity and readibility of Markdown.
 ## [br][br]
-## Images can be written as [code]![alt](url "title")[/code] or as HTML [code]<img src="url" alt="alt" width="100" height="50">[/code]. Images with an [code]http(s)://[/code] URL are downloaded and kept in memory (PNG, JPEG, WebP, BMP and SVG only); their alt text is shown if the download fails.
+## Images can be written as [code]![alt](url "title")[/code] or as HTML [code]<img src="url" alt="alt" width="100" height="50">[/code]. Images with an [code]http(s)://[/code] URL are downloaded and kept in memory (PNG, JPEG, WebP, BMP and SVG only). Until then, they show the [code]image_placeholder[/code] theme icon, taken from the theme overrides or from the [RichTextLabel] type of the theme. If the download fails, they show their alt text.
 ## [br][br]
 ## Check out the full guide in the Github repo readme file (linked below). If encountering any unreported bug or unexpected bahaviour, please ensure that your Markdown is written as clean as possible, following best practices.
 ##
@@ -143,6 +143,11 @@ signal task_checkbox_clicked(id: int, line: int, checked: bool, task_string: Str
 @export var code_background_color: Color = Color.BLACK:
 	set(new_value):
 		code_background_color = new_value
+		queue_update()
+## Syntax highlighters of code blocks. The keys are the languages written after the opening fence, in lowercase (e.g. [code]gdscript[/code]). Text without a color of its own has the [code]font_color[/code] of [CodeEdit], not [member code_color].
+@export var code_highlighters: Dictionary[String, SyntaxHighlighter] = { }:
+	set(new_value):
+		code_highlighters = new_value
 		queue_update()
 
 #endregion
@@ -362,7 +367,9 @@ func _convert_markdown(source_text: String = "") -> String:
 		source_text = "\n".join(source_text.split("\n").slice(skip_lines))
 	_converted_text = ""
 	var lines := source_text.split("\n")
-	var code_block_widths := _scan_code_block_widths(lines)
+	var code_blocks := _scan_code_blocks(lines)
+	var code_block_widths := _get_code_block_widths(code_blocks)
+	var code_colors := _get_code_colors(lines, code_blocks)
 	_debug("code_block_widths: %s" % code_block_widths)
 	_current_line = 0
 	_indent_level = -1
@@ -428,7 +435,10 @@ func _convert_markdown(source_text: String = "") -> String:
 				_debug("... opening tilde block")
 				continue
 		if within_code_block: #ignore any formatting inside code block
-			_converted_text += _pad_code_line(_escape_bbcode(line), current_code_block_width)
+			_converted_text += _pad_code_line(
+				_color_code_line(line, code_colors.get(_current_line, { })),
+				current_code_block_width - line.length(),
+			)
 			continue
 
 		var _processed_line := line
@@ -769,7 +779,7 @@ func _add_remote_image(image: Dictionary) -> void:
 	var texture: Texture2D = _remote_textures.get(url)
 	var is_placeholder := not texture
 	if is_placeholder:
-		texture = get_theme_icon(&"FileDeadBigThumb", &"EditorIcons")
+		texture = get_theme_icon(&"image_placeholder")
 		_download_remote_image(url)
 	# The URL is the key, so update_image() can swap in the texture once downloaded.
 	# Padding keeps the placeholder at its own size inside the image's box.
@@ -1089,37 +1099,94 @@ func _denotes_fenced_code_block(line: String, character: String) -> bool:
 		return false
 
 
-## Maps each fenced code block's opening line index to the max raw character
-## length found among its content lines. Used to right-pad shorter lines so
-## the block's background renders as a rectangle instead of hugging text.
-func _scan_code_block_widths(lines: PackedStringArray) -> Dictionary[int, int]:
-	var widths: Dictionary[int, int] = { }
+# Maps the line number of each opening fence to the lines of code below it.
+func _scan_code_blocks(lines: PackedStringArray) -> Dictionary[int, PackedStringArray]:
+	var code_blocks: Dictionary[int, PackedStringArray] = { }
 	var open_line := -1
 	var open_char := ""
-	var max_width := 0
 	for i in lines.size():
 		if open_line == -1:
 			if _denotes_fenced_code_block(lines[i], "`"):
 				open_line = i
 				open_char = "`"
-				max_width = 0
 			elif _denotes_fenced_code_block(lines[i], "~"):
 				open_line = i
 				open_char = "~"
-				max_width = 0
 		elif _denotes_fenced_code_block(lines[i], open_char):
-			widths[open_line + 1] = max_width
+			code_blocks[open_line + 1] = lines.slice(open_line + 1, i)
 			open_line = -1
-		else:
-			max_width = maxi(max_width, lines[i].length())
+	return code_blocks
+
+
+# Shorter lines are padded to the width of their block, so that its background is a rectangle.
+func _get_code_block_widths(
+	code_blocks: Dictionary[int, PackedStringArray],
+) -> Dictionary[int, int]:
+	var widths: Dictionary[int, int] = { }
+	for fence_line: int in code_blocks:
+		var width := 0
+		for code_line: String in code_blocks[fence_line]:
+			width = maxi(width, code_line.length())
+		widths[fence_line] = width
 	return widths
 
 
-func _pad_code_line(escaped_line: String, width: int) -> String:
-	var missing := width - escaped_line.length()
-	if missing <= 0:
-		return escaped_line
-	return escaped_line + "[color=#00000000]" + "-".repeat(missing) + "[/color]"
+func _pad_code_line(bbcode_line: String, missing_length: int) -> String:
+	if missing_length <= 0:
+		return bbcode_line
+	return bbcode_line + "[color=#00000000]" + "-".repeat(missing_length) + "[/color]"
+
+
+func _get_code_block_language(fence_line: String) -> String:
+	return fence_line.strip_edges().lstrip("`~").strip_edges().get_slice(" ", 0).to_lower()
+
+
+# Maps the number of each highlighted line to its colors, by the column where they start.
+func _get_code_colors(
+	lines: PackedStringArray,
+	code_blocks: Dictionary[int, PackedStringArray],
+) -> Dictionary[int, Dictionary]:
+	var code_colors: Dictionary[int, Dictionary] = { }
+	var font_color := get_theme_color(&"font_color", &"CodeEdit")
+	for fence_line: int in code_blocks:
+		var code_language := _get_code_block_language(lines[fence_line - 1])
+		var highlighter: SyntaxHighlighter = code_highlighters.get(code_language)
+		if not highlighter:
+			continue
+		var code_lines := code_blocks[fence_line]
+		var text_edit := TextEdit.new()
+		text_edit.add_theme_color_override(&"font_color", font_color)
+		# Outside of the tree, CodeHighlighter only sees the override after this notification.
+		text_edit.notification(NOTIFICATION_THEME_CHANGED)
+		text_edit.text = "\n".join(code_lines)
+		# A highlighter works for one TextEdit at a time, and this one may already have its own.
+		highlighter = highlighter.duplicate()
+		text_edit.syntax_highlighter = highlighter
+		for line_idx in code_lines.size():
+			# Highlighters leave out the first color of a line when it is black.
+			var line_colors: Dictionary[int, Color] = { 0: font_color }
+			var highlighting := highlighter.get_line_syntax_highlighting(line_idx)
+			for column: int in highlighting:
+				line_colors[column] = highlighting[column].get("color", font_color)
+			code_colors[fence_line + 1 + line_idx] = line_colors
+		text_edit.free()
+	return code_colors
+
+
+func _color_code_line(line: String, colors: Dictionary) -> String:
+	if colors.is_empty():
+		return _escape_bbcode(line)
+	var colored_line := ""
+	var columns := colors.keys()
+	for i in columns.size():
+		var start: int = columns[i]
+		var end: int = columns[i + 1] if i + 1 < columns.size() else line.length()
+		var color: Color = colors[start]
+		colored_line += "[color=#%s]%s[/color]" % [
+			color.to_html(),
+			_escape_bbcode(line.substr(start, end - start)),
+		]
+	return colored_line
 
 
 func _process_escaped_characters(line: String) -> String:

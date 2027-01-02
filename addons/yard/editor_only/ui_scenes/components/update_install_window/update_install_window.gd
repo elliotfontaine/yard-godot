@@ -13,6 +13,7 @@ signal refresh_requested
 const Namespace := preload("res://addons/yard/editor_only/namespace.gd")
 const Compat := Namespace.Compat
 const EditorThemeUtils := Namespace.EditorThemeUtils
+const MarkdownLabel := Namespace.MarkdownLabel
 const UpdateManager := Namespace.UpdateManager
 const YardSettings := Namespace.YardSettings
 
@@ -26,7 +27,7 @@ var current_info := { }
 var _channel_names: PackedStringArray = []
 var _last_known_channel := ""
 
-@onready var content: RichTextLabel = %Content
+@onready var content: MarkdownLabel = %Content
 @onready var install_button: Button = %Install
 @onready var loading_icon: TextureRect = %LoadingIcon
 @onready var state_label: Label = %State
@@ -64,12 +65,18 @@ func _ready() -> void:
 		&"table_odd_row_bg",
 		get_theme_color(&"separator_color", &"Editor"),
 	)
+	content.add_theme_icon_override(
+		&"image_placeholder",
+		get_theme_icon(&"FileDeadBigThumb", &"EditorIcons"),
+	)
 
 	content.h2.font_color = get_theme_color(&"accent_color", &"Editor")
 	content.h3.font_color = get_theme_color(&"font_focus_color", &"Editor")
 
 	content.code_color = get_theme_color(&"warning_color", &"Editor")
 	content.code_background_color = get_theme_color(&"background", &"Editor")
+	var highlighter := GDScriptSyntaxHighlighter.new()
+	content.code_highlighters = { "gdscript": highlighter, "gd": highlighter }
 
 	_populate_channel_option_button()
 	_last_known_channel = _get_current_channel()

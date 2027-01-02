@@ -39,4 +39,4 @@ use these names.
 
 The scripts preload each other by relative paths, and name nothing of YARD or of the editor. See
 "Standalone libraries in `lib/`" in [ARCHITECTURE.md](../../../../../ARCHITECTURE.md).
-`data_table_independence_test.gd` checks it.
+`lib_independence_test.gd` checks it.
